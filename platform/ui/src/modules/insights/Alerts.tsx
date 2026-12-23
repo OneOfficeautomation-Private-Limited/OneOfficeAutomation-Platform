@@ -7,6 +7,7 @@ import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory,
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { listTime } from "../../components/time";
 
 /**
  * Monitor > Alerts: real-time monitoring alerts on processes, queues and machines, and
@@ -32,7 +33,7 @@ const KINDS: Record<AlertKind, { label: string; scope: Scope; threshold?: [strin
   agent_raised: { label: "An agent raises an alert", scope: "agent", hint: "Sent when an agent's Raise alert step runs, with the agent's message and severity. It stays until someone acknowledges it." },
   // 29 Nov 2026: a schedule's run did not start (a holiday skip is meant, so it raises nothing)
   schedule_missed: { label: "A schedule did not run", scope: "schedule",
-    hint: "When a run was skipped because its time was missed or the previous run was still going, or could not be started (owner disabled, no runner, a licence limit). Holidays raise nothing. It stays until someone acknowledges it." },
+    hint: "When a run was skipped because its time was missed or the previous run was still going, or could not be started (owner disabled, no runner, a license limit). Holidays raise nothing. It stays until someone acknowledges it." },
   // run review X6 (21 Dec 2026): starts that wait, runner health, and work that could not start
   run_waiting: { label: "A run waits too long to start", scope: "agent", window: ["Waiting longer than (minutes)", 15], hint: "One alert for each run still queued after this time (no free runner, a lock held, a runner offline). Clears when it starts." },
   runner_old_version: { label: "A runner runs an older version", scope: "runner", hint: "Compared with the newest version any runner reports. Clears when the runner is updated." },
@@ -51,7 +52,7 @@ const STATUS: Record<Alert["status"], string> = { open: "Open", acknowledged: "A
 const whoText = (p: string) => p.startsWith("user:") ? p.slice(5) : p.startsWith("role:") ? "role " + p.slice(5) : p;
 const whos = (l: string[]) => l.map(whoText).join(", ");
 /** Server texts carry times in UTC: shown in the reader's own time. */
-const localTimes = (t: string) => t.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z/g, (x) => new Date(x).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }));
+const localTimes = (t: string) => t.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z/g, (x) => listTime(x));
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const sentTo = (d: Alert["delivery"]) => !d ? "" : [d.bell?.length ? "Bell: " + whos(d.bell) : "", d.inbox?.length ? "Inbox: " + whos(d.inbox) : "", d.emailed?.length ? "E-mail: " + d.emailed.join(", ") : "",

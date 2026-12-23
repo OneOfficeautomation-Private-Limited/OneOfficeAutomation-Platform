@@ -17,12 +17,7 @@ export const PUBLIC_COLUMNS: Column[] = [{ key: "type", label: "Type" }, { key: 
   { key: "out", label: "Checked out" }, { key: "changed", label: "Last modified" }, { key: "by", label: "Modified by" }];
 export const PUBLIC_HIDDEN_KEY = "automation.public.columns.hidden";
 export const PUBLIC_HIDDEN = ["platform", "label", "analysis", "size", "by"];
-/** A time in a list, short so rows stay on one line at 1366 px: "Nov 1, 8:30 AM", with the year only when it is not this one. */
-export const listTime = (t?: string | null) => {
-  if (!t) return "";
-  const d = new Date(t);
-  return d.toLocaleString(undefined, { ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" as const } : {}), month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-};
+export { listTime } from "../components/time";
 /** An item of the agent repository's type, from its file name. */
 export const typeOf = (path: string) => /\.process\.json$/.test(path) ? "Workflow" : /\.form\.json$/.test(path) ? "Form" : "Agent";
 

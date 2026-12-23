@@ -42,7 +42,7 @@ export const PAGE_INTROS: Record<string, string> = {
   "page:policies": "Rules that agents in a folder must follow when they are built and run.",
   "page:audit": "Who did what and when, kept for review and export.",
   "page:events": "Systems told at once when something happens here.",
-  "page:licenses": "The licence, its seats, and who and what is using them.",
+  "page:licenses": "The license, its seats, and who and what is using them.",
   "page:chat": "Ask in plain words, and start agents from the conversation.",
   "page:connections": "The AI models agents may use, their keys and their cost.",
   "page:aliases": "The model names services ask for, and the connections behind them.",

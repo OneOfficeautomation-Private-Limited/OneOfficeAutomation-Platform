@@ -31,6 +31,20 @@ than administrator; empty and very full lists (layer 2). Contrast was not measur
 | L1-15 | Low | AI governance | The path reads "AI governance > AI governance"; the figures end in a half-empty second row | Group and page have the same name; 8 figures in rows of 6 |
 | L1-16 | Low | Licenses | "Licenses" in the menu, "licence" on the page; an extra empty column in the Seats table | Two spellings; an empty heading for the row menu |
 
+### Fixed, 23 December
+
+All 16. The new screens were measured on the same data at the same five widths with `docs/research/tools/measure-pages.js`
+(it only opens pages; use it again after each round):
+
+- No page scrolls sideways at any width, and no list is squeezed.
+- At 1366 and 1920 every list fits. Below 1366 a wide table scrolls in its own box, with the row menu always in view.
+- To fit 1366, minor columns show above 1440 pixels only: Agents: Type; Triggers: Listens on, Times fired; Agent APIs: Waits
+  up to; AI agents: AI steps, Tokens, Feedback; AI governance: Tools used, Fingerprint. Their
+  values stay in the details or in Export CSV. Document Automation shows Today and Rejected per process above 1500 pixels.
+- L1-12: lists write times one way ("Dec 22, 9:07 AM", the year only when it is another one), in the person's own language
+  and clock, from one place in the code. Audit records keep the seconds.
+- L1-16: "license" is the one spelling on screens and in the user and functional guides. Stored names keep theirs.
+
 ### For the owner to decide
 
 | # | Where | What | Choice |

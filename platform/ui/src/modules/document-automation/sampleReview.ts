@@ -30,7 +30,7 @@ const PAGE1: Item[] = [
   { x: 60, y: 460, size: 16, bold: true, text: "Description" }, { x: 600, y: 460, size: 16, bold: true, text: "Qty" },
   { x: 940, y: 460, size: 16, bold: true, end: true, text: "Amount" },
 ];
-const LINES = [["Printer toner", "9", "2,382.93"], ["Cloud backup (1 yr)", "10", "6,613.20"], ["RPA licence", "9", "29,837.52"], ["On-site training", "2", "2,880.56"]];
+const LINES = [["Printer toner", "9", "2,382.93"], ["Cloud backup (1 yr)", "10", "6,613.20"], ["RPA license", "9", "29,837.52"], ["On-site training", "2", "2,880.56"]];
 const CELLS: Item[][] = LINES.map(([d, q, a], i) => {
   const y = 510 + i * 50;
   return [{ x: 60, y, size: 18, text: d }, { x: 600, y, size: 18, text: q }, { x: 940, y, size: 18, end: true, text: a }];

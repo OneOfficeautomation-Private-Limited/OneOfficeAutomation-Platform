@@ -6,6 +6,7 @@ import { WhyFailedAnswer } from "../../console/WhyFailed";
 import { AiFeedback, Button, HelpButton, TextInput, type HelpTopic } from "../../components";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { listTime } from "../../components/time";
 
 /**
  * Run > One Chat: run agents and check your runs in plain words. Runs start as the person, with their permissions; anything
@@ -198,7 +199,7 @@ export function Chat({ api, onOpenRuns, pollMs = 10000 }: { api: CrApi; onOpenRu
         {pastErr && <p className="cc-chat-history-error" role="alert">{pastErr}</p>}
         {past.chats.length === 0 ? <p className="cc-chat-history-none">{pastQ.trim() ? "No kept chat says that." : "No kept chats. Chats are kept as long as your administrator set."}</p>
           : <ul>{past.chats.map((c) => <li key={c.id}><button type="button" className="cc-link" onClick={() => reopen(c.id)} aria-current={c.id === session ? "true" : undefined}>
-              {c.title || "Chat"}</button><span className="cc-chat-history-meta">{" \u00b7 " + new Date(c.last_used).toLocaleString() + " \u00b7 " + c.messages + " messages"}</span>
+              {c.title || "Chat"}</button><span className="cc-chat-history-meta">{" \u00b7 " + listTime(c.last_used) + " \u00b7 " + c.messages + " messages"}</span>
               <button type="button" className="cc-link cc-chat-history-delete" aria-label={"Delete " + (c.title || "chat")} onClick={() => setDeleting(c.id)}>Delete</button></li>)}</ul>}
         {past.total > PAST_PAGE && <div className="cc-chat-history-pager">
           <span>{(past.offset + 1) + "\u2013" + Math.min(past.total, past.offset + past.chats.length) + " of " + past.total}</span>

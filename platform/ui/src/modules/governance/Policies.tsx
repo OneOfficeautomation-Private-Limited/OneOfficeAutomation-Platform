@@ -7,6 +7,7 @@ import { RefreshButton, RowMenu, rowClick, CloseView } from "../../console/ListP
 import { CodeRules, codeReportCsv, ruleText, rulesToSave } from "../../console/RepoTools";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { listDay, listTime } from "../../components/time";
 
 /**
  * Manage > Policies (item 5, drawn on the design canvas and approved 1 Nov 2026): named policies given
@@ -66,7 +67,7 @@ const HELP_POLICY: HelpTopic = {
   ] };
 
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const when = (iso?: string) => iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+const when = listDay;
 const summary = (p: Policy) => {
   if (p.kind === "ai") {
     const g = p.rules as unknown as Guardrails;
@@ -338,7 +339,7 @@ function Versions({ api, policy, edit, onRestored }: { api: CrApi; policy: Polic
     {error && <PageError text={error} />}
     <table className="st-table" aria-label="Policy versions"><thead><tr><th scope="col">Version</th><th scope="col">Saved</th><th scope="col">By</th><th scope="col">Name</th>
       <th scope="col">Folders</th><th scope="col">Note</th><th scope="col"><span className="st-sr">Restore</span></th></tr></thead>
-      <tbody>{(list ?? []).map((v) => <tr key={v.version}><td>{v.version}{v.version === latest ? " (current)" : ""}</td><td>{new Date(v.saved).toLocaleString()}</td>
+      <tbody>{(list ?? []).map((v) => <tr key={v.version}><td>{v.version}{v.version === latest ? " (current)" : ""}</td><td>{listTime(v.saved)}</td>
         <td>{v.saved_by ?? ""}</td><td>{v.name}</td><td>{v.folders.join(", ") || <span className="cc-none">None</span>}</td><td>{v.note ?? ""}</td>
         <td>{edit && v.version !== latest && <Button kind="plain" aria-label={"Restore version " + v.version} onClick={() => restore(v)}>Restore</Button>}</td></tr>)}
         {list && !list.length && <tr><td colSpan={7} className="cc-none">No versions kept yet.</td></tr>}
@@ -373,7 +374,7 @@ function Stopped({ api, policy }: { api: CrApi; policy: Policy }) {
       {masked.length > 0 && <table className="st-table" aria-label="Personal data masked"><thead><tr><th scope="col">Kind</th><th scope="col">Masked</th></tr></thead>
         <tbody>{masked.map(([k, v]) => <tr key={k}><td>{ENTITY[k] ?? k}</td><td>{v}</td></tr>)}</tbody></table>}
       <table className="st-table" aria-label="Steps stopped"><thead><tr><th scope="col">Event time</th><th scope="col">Agent</th><th scope="col">Why</th><th scope="col">Run</th></tr></thead>
-        <tbody>{s.stopped.map((x) => <tr key={x.run_id}><td>{new Date(x.created).toLocaleString()}</td><td>{x.agent.replace(/\.(flow|process)\.json$/, "")}</td>
+        <tbody>{s.stopped.map((x) => <tr key={x.run_id}><td>{listTime(x.created)}</td><td>{x.agent.replace(/\.(flow|process)\.json$/, "")}</td>
           <td title={x.message}>{STOP_WHY[x.code] ?? x.code}</td>
           <td><a href={"#/activity?run=" + encodeURIComponent(x.run_id)}>{x.run_id.slice(0, 12)}…</a></td></tr>)}
           {!s.stopped.length && <tr><td colSpan={4} className="cc-none">Nothing stopped in the period.</td></tr>}</tbody></table>

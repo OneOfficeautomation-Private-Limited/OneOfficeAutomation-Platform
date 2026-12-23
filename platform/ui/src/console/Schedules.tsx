@@ -289,7 +289,7 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
                   <td className="cc-check"><input type="checkbox" aria-label={"Select " + s.name} checked={selected.includes(s.id)}
                     onChange={(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /></td>
                   <td><span className={"cc-pill is-" + (s.enabled ? "active" : "disabled")}><span className="cc-pill-dot" />{s.enabled ? "Enabled" : "Disabled"}</span></td>
-                  <td><strong>{s.name}</strong></td><td><span className="cc-aico" aria-hidden="true">A</span>{agentName(s.bot_path)}</td><td>{runsOn(s)}</td>
+                  <td><strong>{s.name}</strong></td><td><span className="cc-aico" aria-hidden="true">A</span>{agentName(s.bot_path)}</td><td className="cc-clip cc-cap" title={runsOn(s)}>{runsOn(s)}</td>
                   <td title={repeats(s)}>{repeats(s, true)}{s.holiday_calendar ? ", not on " + s.holiday_calendar : ""}</td>
                   <td>{s.enabled ? when(s.next_run) : <span className="cc-none">–</span>}</td><td>{s.last_run_id ? <a className="cc-last-run" href={"#/activity?run=" + encodeURIComponent(s.last_run_id)} title="Open this run in Agent activity">
                     <span className={"cc-pill is-" + (LAST[s.last_status ?? ""]?.[1] ?? "pending")}><span className="cc-pill-dot" />{LAST[s.last_status ?? ""]?.[0] ?? s.last_status}</span> {when(s.last_run)}</a>

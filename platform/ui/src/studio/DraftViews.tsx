@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { errorText, type DraftInfo, type EarlierSave, type Flow, type PackageManifest, type StudioApi } from "../api/client";
 import { Button, Dialog, Icon, StepDiff, type DiffFlow } from "../components";
 import { describeAction } from "./toolkits";
+import { listTime } from "../components/time";
 
 type Content = Flow | string;
 
@@ -9,7 +10,7 @@ type Content = Flow | string;
 export function whenText(iso: string, now = new Date()): string {
   const d = new Date(iso);
   return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    : listTime(d);
 }
 const nameOf = (path: string) => path.split("/").pop()!.replace(/\.(flow|form|process|doc|objects)\.json$/i, "");
 

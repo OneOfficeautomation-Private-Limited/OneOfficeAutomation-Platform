@@ -7,6 +7,7 @@ import { RefreshButton, RowMenu } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 import { csvCell } from "../../components/csv";
+import { listTime } from "../../components/time";
 
 /**
  * Monitor > Dashboards, rebuilt from today's console (reviewed 31 Oct 2026): dashboards of widgets over the KPIs agents record and over the
@@ -268,7 +269,7 @@ function DashboardEditor({ api, d, copy, kpis, agents, onClose, onSaved }: { api
 const WEEKDAYS: [string, string][] = [["MON", "Monday"], ["TUE", "Tuesday"], ["WED", "Wednesday"], ["THU", "Thursday"], ["FRI", "Friday"], ["SAT", "Saturday"], ["SUN", "Sunday"]];
 const whenText = (m: DashMail) => (m.every === "day" ? "Each day" : m.every === "week" ? "Each " + (WEEKDAYS.find(([k]) => k === m.weekday)?.[1] ?? m.weekday) : "On the 1st of each month")
   + " at " + m.at_time + " (" + m.time_zone + ")";
-const at = (t?: string | null) => t ? new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+const at = (t?: string | null) => t ? listTime(t) : "";
 
 /** A dashboard e-mailed on a schedule: its schedules (send now, stop) and a new one. */
 export function MailDialog({ api, user, d, onClose, onNotice }: { api: CrApi; user: CrUser; d: CustomDashboard; onClose: () => void; onNotice: (t: string) => void }) {

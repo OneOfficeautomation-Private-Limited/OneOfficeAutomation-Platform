@@ -306,7 +306,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
                 <td><input type="radio" name="st-pick-version" aria-label={"Version " + v.version} checked={picking.version === v.version}
                   onChange={() => setPicking({ ...picking, version: v.version })} /></td>
                 <td>v{v.version}{v.version === picking.agent.production_version && <strong> · live</strong>}</td><td>{v.author}</td>
-                <td>{v.created ? new Date(v.created).toLocaleString() : ""}</td><td>{v.comment}</td></tr>))}</tbody>
+                <td>{listTime(v.created)}</td><td>{v.comment}</td></tr>))}</tbody>
           </table>
         </Dialog>
       )}

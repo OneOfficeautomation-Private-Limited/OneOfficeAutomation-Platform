@@ -189,11 +189,11 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
                 <tr key={t.id} className={open?.id === t.id ? "is-open" : undefined} onClick={rowClick(() => setOpen(t))}>
                   {tab === "open" && <td className="cc-check"><input type="checkbox" aria-label={"Select " + t.title} disabled={!t.can_act} checked={picked.has(t.id)}
                     onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(t.id); else n.delete(t.id); setPicked(n); }} /></td>}
-                  <td title={t.description ?? undefined}>{tile(t.kind)}<strong>{t.title}</strong><span className="st-sr"> ({KIND[t.kind] ?? t.kind})</span>
+                  <td className="cc-main-text" title={t.description ?? undefined}>{tile(t.kind)}<strong>{t.title}</strong><span className="st-sr"> ({KIND[t.kind] ?? t.kind})</span>
                     {t.priority ? <span className="cc-pill is-pending" title="Priority from its workflow step">P{t.priority}</span> : null}</td>
                   <td>{comesFrom(t) || <span className="cc-none">–</span>}</td>
                   {tab === "open" && <td>{t.claimed_by ? <span className="cc-pill is-active"><span className="cc-pill-dot" />Taken by {t.claimed_by === user.username ? "you" : t.claimed_by}</span> : <span className="cc-pill is-stopped">Waiting</span>}</td>}
-                  <td title={t.assignee ?? undefined}>{assigneeText(t.assignee)}{t.delegated_from ? <span className="cc-none"> · for {t.delegated_from} (delegated)</span> : null}</td>
+                  <td className="cc-clip cc-cap" title={t.assignee ? assigneeText(t.assignee) : undefined}>{assigneeText(t.assignee)}{t.delegated_from ? <span className="cc-none"> · for {t.delegated_from} (delegated)</span> : null}</td>
                   {tab === "open" ? <><td>{t.overdue && <span className="cc-pill is-failed"><span className="cc-pill-dot" />Overdue</span>}{t.at_risk && <span className="cc-pill is-pending" title="Less than a quarter of its time is left"><span className="cc-pill-dot" />Due soon</span>} {t.due ? when(t.due) : <span className="cc-none">–</span>}</td><td>{when(t.created)}</td></>
                     : <><td title={t.task_comment ?? undefined}>{OUTCOME[t.outcome ?? ""] ?? OUTCOME[t.status] ?? t.outcome ?? t.status}{t.task_comment ? <span className="cc-none"> · {t.task_comment.length > 60 ? t.task_comment.slice(0, 60) + "…" : t.task_comment}</span> : null}</td><td>{BY[t.completed_by ?? ""] ?? t.completed_by ?? ""}</td><td>{when(t.completed)}</td></>}
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.title} items={rowMenu(t)} /></td>

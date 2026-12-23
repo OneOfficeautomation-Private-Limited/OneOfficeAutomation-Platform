@@ -44,7 +44,7 @@ const HELP: HelpTopic = { title: "Event subscriptions", about: "One CommandCente
     { name: "Addresses", text: "https:// addresses on the public internet. Settings > E-mail, proxy and SIEM > Event subscriptions can allow http:// (test systems), list "
       + "receivers inside your own network one by one (host names or address ranges), or allow every private address. Events go to the address that was checked, "
       + "so a name that answers differently a moment later cannot send them elsewhere." },
-    { name: "Metrics", text: "GET /metrics gives One CommandCenter's figures in the Prometheus format (runs, durations, queues, runners, alerts, licence seats, memory). "
+    { name: "Metrics", text: "GET /metrics gives One CommandCenter's figures in the Prometheus format (runs, durations, queues, runners, alerts, license seats, memory). "
       + "Prometheus, or the OpenTelemetry Collector's Prometheus receiver, reads it with the metrics token as a bearer token. Each node answers for itself with its node label." },
     { name: "Trace export", text: "Sends each finished run's trace to an OpenTelemetry collector (OTLP over HTTP, JSON; /v1/traces is added to an address with no path): "
       + "the run, its child agents and tool runs, each step with its times, status and error code, and each AI call with its model, tokens and cost under OpenTelemetry's GenAI names. "

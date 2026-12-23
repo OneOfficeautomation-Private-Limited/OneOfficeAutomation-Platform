@@ -7,6 +7,7 @@ import { CloseView, RefreshButton, rowClick } from "../../console/ListParts";
 import { govCost } from "./Governance";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { listDay, listTime } from "../../components/time";
 
 /**
  * Monitor > AI agents (Phase 4.13, without evaluation scores): each live agent with AI agent steps, with its folder,
@@ -36,6 +37,8 @@ const HELP: HelpTopic = { title: "AI agents", about: "Each live agent that has A
 const COLS: [string, string | null][] = [["Agent", "name"], ["Folder", "folder"], ["AI steps", null], ["Model connection", null], ["Runs", "runs"], ["Success rate", "success_rate"],
   ["AI calls", "ai_calls"], ["Tokens", "tokens"], ["Cost", "cost"], ["Feedback", "feedback"], ["Last run", "last_run"], ["Findings", null]];
 const NUM = ["Runs", "Success rate", "AI calls", "Tokens", "Cost"];
+/** Shown on wide screens only (above 1440 px): the agent's own panel has them, and the list fits a laptop without them. */
+const WIDE = ["AI steps", "Tokens", "Feedback"];
 
 export function AiAgentsPage({ api, onNotice, permissions }: { api: CrApi; onNotice?: (t: string) => void; permissions?: string[] }) {
   // without the signed-in person's permissions (a page test) everything shows; the server checks each call anyway
@@ -80,7 +83,7 @@ export function AiAgentsPage({ api, onNotice, permissions }: { api: CrApi; onNot
     } catch (e) { setError(message(e)); }
   };
   const head = (label: string, k: string | null) => {
-    const cls = NUM.includes(label) ? "cc-num" : undefined;
+    const cls = [NUM.includes(label) ? "cc-num" : "", WIDE.includes(label) ? "cc-wide-only" : ""].filter(Boolean).join(" ") || undefined;
     if (!k) return <th key={label} scope="col" className={cls}>{label}</th>;
     const on = (f.sort ?? "").replace(/^-/, "") === k, desc = on && (f.sort ?? "").startsWith("-");
     return <th key={label} scope="col" className={cls} aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
@@ -114,12 +117,12 @@ export function AiAgentsPage({ api, onNotice, permissions }: { api: CrApi; onNot
             <tbody>
               {rows.map((r) => <tr key={r.path} className={open === r.path ? "is-selected" : undefined} title="Open this agent's steps" onClick={rowClick(() => setOpen(r.path))}>
                 <td><button type="button" className="cc-link" onClick={() => setOpen(r.path)}>{r.name}</button></td>
-                <td>{r.folder || "—"}</td><td>{r.steps.length}</td><td className="cc-clip" title={connections(r.connections)}>{connections(r.connections)}</td>
+                <td className="cc-clip cc-cap" title={r.folder || undefined}>{r.folder || "—"}</td><td className="cc-wide-only">{r.steps.length}</td><td className="cc-clip" title={connections(r.connections)}>{connections(r.connections)}</td>
                 <td className="cc-num">{n(r.runs)}</td><td className="cc-num">{rate(r.success_rate)}</td><td className="cc-num">{n(r.ai_calls)}</td>
-                <td className="cc-num">{n(r.input_tokens + r.output_tokens)}</td><td className="cc-num">{govCost(r.cost)}</td>
-                <td><span aria-label={r.feedback.up + " up, " + r.feedback.down + " down"}>{"+" + r.feedback.up + " / −" + r.feedback.down}</span></td>
+                <td className="cc-num cc-wide-only">{n(r.input_tokens + r.output_tokens)}</td><td className="cc-num">{govCost(r.cost)}</td>
+                <td className="cc-wide-only"><span aria-label={r.feedback.up + " up, " + r.feedback.down + " down"}>{"+" + r.feedback.up + " / −" + r.feedback.down}</span></td>
                 <td>{r.last_run ? <a className="cc-link" href={"#/activity?run=" + encodeURIComponent(r.last_run.id)} onClick={(e) => e.stopPropagation()}>
-                  {(STATUS[r.last_run.status] ?? r.last_run.status) + ", " + new Date(r.last_run.created).toLocaleDateString()}</a> : "—"}</td>
+                  {(STATUS[r.last_run.status] ?? r.last_run.status) + ", " + listDay(r.last_run.created)}</a> : "—"}</td>
                 <td>{r.findings ? (r.findings.errors + r.findings.warnings ? findingsText(r.findings) : "None") : "—"}</td>
               </tr>)}
               {!rows.length && <tr className="is-static"><td colSpan={12} className="cc-none">{f.q ? "No AI agent matches the search." : "No live agent has AI agent steps, or none in folders you may see."}</td></tr>}
@@ -184,7 +187,7 @@ function AiAgentPanel({ api, path, days, onClose }: { api: CrApi; path: string; 
           {d.comments.length ? <ul className="cc-aiagent-comments" aria-label="Latest feedback comments">
             {d.comments.map((c, i) => <li key={i}><span className={"cc-aiagent-rating" + (c.rating > 0 ? " is-up" : " is-down")}>{c.rating > 0 ? "Up" : "Down"}</span>
               <span>{c.comment}</span>
-              <span className="cc-none">{new Date(c.ts).toLocaleString()} · {c.username}{c.step_id ? " · step " + c.step_id : ""}
+              <span className="cc-none">{listTime(c.ts)} · {c.username}{c.step_id ? " · step " + c.step_id : ""}
                 {c.run_id ? <> · <a className="cc-link" href={"#/activity?run=" + encodeURIComponent(c.run_id)}>run</a></> : null}</span></li>)}
           </ul> : <p className="cc-none">No comments yet. People add them with the thumbs on an AI agent step's answer in the run view.</p>}
         </>}

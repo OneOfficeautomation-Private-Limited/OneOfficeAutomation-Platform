@@ -6,6 +6,7 @@ import { Button, DateRange, HelpButton, Pager, Select, TextInput, rangeDays, ran
 import { RefreshButton, RowMenu, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { listTime } from "../../components/time";
 
 /**
  * Monitor > Business > Agents (item 7 step 2, 1 Nov 2026), Business dashboards: every agent whose
@@ -16,7 +17,7 @@ const CHOICES: DateRangeValue["key"][] = ["today", "yesterday", "7d", "30d", "90
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const when = (t?: string | null) => t ? new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+const when = (t?: string | null) => t ? listTime(t) : "";
 const day = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 const num = (n?: number | null) => n == null ? "–" : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const rate = (x?: number | null) => x == null ? "–" : x + "%";

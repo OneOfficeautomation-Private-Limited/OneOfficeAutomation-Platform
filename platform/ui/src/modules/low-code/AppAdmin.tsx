@@ -56,8 +56,8 @@ export function AppFolders({ apps, folder, onFolder }: { apps: AppInfo[]; folder
     return <li key={p}>
       <div className={"cc-tree-row" + (folder === p ? " is-on" : "")} style={{ paddingLeft: 6 + 16 * depth }}>
         {children.length ? <button type="button" className="cc-tree-chev" aria-expanded={open} aria-label={(open ? "Close " : "Open ") + name} onClick={() => toggle(p)}>{open ? "▾" : "▸"}</button> : <span className="cc-tree-chev" />}
-        <button type="button" className="cc-tree-name" aria-current={folder === p ? "page" : undefined} onClick={() => onFolder(p)}>
-          <FolderIcon open={open && children.length > 0} />{name}<span className="cc-tree-n">{count(p)}</span></button>
+        <button type="button" className="cc-tree-name" title={name} aria-current={folder === p ? "page" : undefined} onClick={() => onFolder(p)}>
+          <FolderIcon open={open && children.length > 0} /><span className="cc-tree-text">{name}</span><span className="cc-tree-n">{count(p)}</span></button>
       </div>
       {open && children.length > 0 && <ul>{children.map((c) => node(c, depth + 1))}</ul>}
     </li>;

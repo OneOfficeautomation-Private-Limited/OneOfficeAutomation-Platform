@@ -2,15 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AiCall, BulkResult, CrApi, CrUser, Run, RunEvent, RunSource, RunTraceData, Schedule } from "../api/cr";
 import { AiFeedback, Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, PrincipalPicker, principalDirectory, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, periodChip, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
-import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView, costText, bulkProblems } from "./ListParts";
-/** A run's time, short enough for the list at 1366 px: "13 Nov, 08:49" (the year only when it is not this year); in full on hover. */
-function when(t?: string | null) {
-  if (!t) return "";
-  const d = new Date(t);
-  if (isNaN(d.getTime())) return whenLong(t);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }) + ", " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
-}
+import { RefreshButton, RowMenu, rowClick, when, CloseView, costText, bulkProblems } from "./ListParts";
 import { repeats } from "./Schedules";
 import { logFields } from "../studio/flowEdit";
 import { SuspendedRuns, waitsFor } from "./SuspendedRuns";
@@ -441,7 +433,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         <button type="button" className="cc-sum" onClick={() => go("completed", { period: "24h" })}><strong>{summary.ended}</strong>
           <span>Ended in the last 24 hours{summary.succeeded + summary.failed ? " · " + Math.round(100 * summary.succeeded / (summary.succeeded + summary.failed)) + "% completed" : ""}</span></button>
         {summary.schedulesOn != null && <button type="button" className="cc-sum" onClick={() => go("scheduled")}>
-          <strong className="cc-sum-text">{summary.next ? new Date(summary.next.next_run!).toLocaleString() : "None"}</strong>
+          <strong className="cc-sum-text">{summary.next ? when(summary.next.next_run) : "None"}</strong>
           <span>{summary.next ? "Next scheduled: " + name(summary.next.bot_path) : "No schedule is on"}</span></button>}
       </div>}
       <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Agent activity">

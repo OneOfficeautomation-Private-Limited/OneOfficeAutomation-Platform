@@ -1,8 +1,14 @@
 [
   {
     "date": "2026-12-23",
+    "title": "Lists that fit your screen",
+    "text": "Every list fits a laptop screen: minor columns show on wide screens only, long folder names shorten without hiding their count, and Apps and Mail accounts use the whole width. On a phone no page scrolls sideways and every tab is in view. Times are written one way everywhere.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-23",
     "title": "Folders, clearer and safer",
-    "text": "Folder permissions can be given to teams, and two people saving at once no longer overwrite each other. A folder you may open is shown even under one you may not. Buttons you may not use in a folder are no longer offered, and import asks for the same licence seat as check-in.",
+    "text": "Folder permissions can be given to teams, and two people saving at once no longer overwrite each other. A folder you may open is shown even under one you may not. Buttons you may not use in a folder are no longer offered, and import asks for the same license seat as check-in.",
     "doc": "user-guide/06-administrators-guide"
   },
   {

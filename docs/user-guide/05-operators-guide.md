@@ -135,7 +135,7 @@ With `runs.stop`, each line has two buttons, asked first:
 | **Stop** | The run is stopped and its wait is cancelled; it will not carry on. **Stop** on a suspended run elsewhere does the same. |
 
 Both are written to the audit trail (`run.resume`, `run.wait_cancel`). A run that cannot carry on (its user was
-disabled, its runner removed or disabled, no licence) ends **Failed** with `LONGRUN.RESUME_FAILED` and the reason.
+disabled, its runner removed or disabled, no license) ends **Failed** with `LONGRUN.RESUME_FAILED` and the reason.
 
 ### The Completed tab
 
@@ -961,10 +961,10 @@ it up; the calls are described in
 | `AI.BUDGET_REACHED` | The model connection's monthly token budget is used up | An administrator raises the budget, or wait for next month |
 | `AI.CALL_LIMIT` | The run made more AI calls than the connection allows per run | Tell the builder or the administrator |
 | `AI.CONTENT_FLAGGED` | The provider's moderation flagged the answer | Check the input data |
-| `CR.LICENSE_LIMIT` | Not enough licence seats | An administrator assigns or frees a seat |
+| `CR.LICENSE_LIMIT` | Not enough license seats | An administrator assigns or frees a seat |
 | `FILE.OUTSIDE_WORKSPACE` | A serverless run used a path outside its workspace | The agent must not run serverless |
 | `LONGRUN.TIMEOUT` | A long-running agent waited until its timeout | Check why the task, item, run or callback did not come; the builder may catch it in a Try |
-| `LONGRUN.RESUME_FAILED` | A suspended run could not carry on (its user, runner or licence) | Fix the reason, then run the agent again |
+| `LONGRUN.RESUME_FAILED` | A suspended run could not carry on (its user, runner or license) | Fix the reason, then run the agent again |
 | `LONGRUN.CANNOT_SUSPEND`, `LONGRUN.SESSION_OPEN` | The agent tried to wait inside a loop, Catch, Finally or subflow, or with a browser, workbook or file open | Tell the builder |
 
 ### When runs do not start at all
@@ -979,7 +979,7 @@ it up; the calls are described in
 | A runner shows "update One CommandCenter" in **Agent** | The runner is newer than One CommandCenter and gets no work until One CommandCenter is updated |
 | Scheduled runs never appear | The schedule is disabled, its owner is disabled, today is in its holiday calendar, or the agent has no live version |
 | A trigger shows **error** | Read **Monitoring**: often a wrong vault reference, a password change, or an unreachable server; fix it and press **Check now** |
-| Every run is refused after a date | The licence or evaluation expired; tell an administrator |
+| Every run is refused after a date | The license or evaluation expired; tell an administrator |
 
 ## Related guides
 

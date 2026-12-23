@@ -2,22 +2,17 @@ import { useState, type ReactNode } from "react";
 import type { DocFlowApi, ProcessRow, Source } from "../api";
 import { folderLabel } from "../dialogs";
 import { Chip, FilterBar, FilterSelect, Loading, SearchBox, matches, useLoad, dfHash, straightPct, straightText } from "../ui";
+import { recentTime } from "../../../components/time";
 
 const SOURCE: Record<Source, string> = { upload: "Upload", folder: "Watched folder", email: "Email", bot: "Agent", split: "Split" };
 /** A number that opens the process with only those documents (#/process/<id>/<status>); 0 stays plain. */
 const open = (p: ProcessRow, v: number, status: string, tone?: "bad" | "warn") => v
   ? <a className={`df-num${tone ? " df-text-" + tone : ""}`} href={dfHash() + "process/" + encodeURIComponent(p.id) + "/" + status} onClick={(e) => e.stopPropagation()}>{v.toLocaleString()}</a>
   : <span className="df-num">0</span>;
-type Col = { key: string; label: string; right?: boolean; sort: (p: ProcessRow) => string | number; cell: (p: ProcessRow) => ReactNode };
+type Col = { key: string; label: string; right?: boolean; sort: (p: ProcessRow) => string | number; cell: (p: ProcessRow) => ReactNode; /** on wide screens only */ wide?: boolean };
 
 /** The last document's time: the hour today, else the day. */
-function when(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "—";
-  return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short" });
-}
+const when = (iso: string | null) => recentTime(iso) || "—";
 const n = (v: number, tone?: "bad" | "warn") => <span className={`df-num${v && tone ? " df-text-" + tone : ""}`}>{v.toLocaleString()}</span>;
 
 /** The columns: what the process is and how it is set up, then what is happening. */
@@ -36,18 +31,20 @@ const COLS: Col[] = [
     cell: (p) => <span className="df-num">Under {Math.round(p.fieldConfidence * 100)}% · {p.slaHours} h</span> },
   { key: "deliveries", label: "Delivers to", sort: (p) => p.deliversTo.join(", "), cell: (p) => p.deliversTo.join(", ") || <span className="df-muted">Not set</span> },
   { key: "month", label: "This month", right: true, sort: (p) => p.month, cell: (p) => n(p.month) },
-  { key: "today", label: "Today", right: true, sort: (p) => p.today, cell: (p) => n(p.today) },
+  { key: "today", label: "Today", right: true, wide: true, sort: (p) => p.today, cell: (p) => n(p.today) },
   { key: "done", label: "Done", right: true, sort: (p) => p.done, cell: (p) => n(p.done) },
   { key: "stp", label: "Straight through", right: true, sort: (p) => p.straightThrough,
     cell: (p) => <span className="df-num" title={straightText(p.straight ?? 0, p.processed ?? 0)}>{straightPct(p.straight ?? 0, p.processed ?? 0)}%
       {(p.processed ?? 0) > 0 && <span className="df-small" style={{ display: "block" }}>{p.straight} of {p.processed}</span>}</span> },
-  { key: "waiting", label: "Waiting for review", right: true, sort: (p) => p.review, cell: (p) => open(p, p.review, "review", "warn") },
+  { key: "waiting", label: "To review", right: true, sort: (p) => p.review, cell: (p) => open(p, p.review, "review", "warn") },
   { key: "overdue", label: "Overdue", right: true, sort: (p) => p.overdue, cell: (p) => open(p, p.overdue, "review", "bad") },
   { key: "failed", label: "Failed", right: true, sort: (p) => p.failed, cell: (p) => open(p, p.failed, "failed", "bad") },
-  { key: "rejected", label: "Rejected", right: true, sort: (p) => p.rejected ?? 0, cell: (p) => n(p.rejected ?? 0) },
+  { key: "rejected", label: "Rejected", right: true, wide: true, sort: (p) => p.rejected ?? 0, cell: (p) => n(p.rejected ?? 0) },
   { key: "last", label: "Last document", sort: (p) => p.lastAt ?? "",
     cell: (p) => <><span className="df-num">{when(p.lastAt)}</span>{p.lastAt && <div className="df-small">{p.lastDocument}</div>}</> },
 ];
+
+const cls = (c: Col) => [c.right ? "df-right" : "", c.wide ? "df-wide-only" : ""].filter(Boolean).join(" ") || undefined;
 
 /** The columns each view shows: what is happening (the default), or how each process is set up. Both fit the screen. */
 const VIEWS = {
@@ -98,7 +95,7 @@ export function ProcessTable({ api }: { api: DocFlowApi }) {
         <table className="df-table df-wide-table">
           <thead><tr>
             {shown.map((c) => (
-              <th key={c.key} className={c.right ? "df-right" : undefined} aria-sort={sort.key === c.key ? (sort.up ? "ascending" : "descending") : "none"}>
+              <th key={c.key} className={cls(c)} aria-sort={sort.key === c.key ? (sort.up ? "ascending" : "descending") : "none"}>
                 <button type="button" className="df-sort" onClick={() => by(c.key)}>{c.label}{sort.key === c.key && <span aria-hidden="true">{sort.up ? " ▲" : " ▼"}</span>}</button>
               </th>
             ))}
@@ -106,7 +103,7 @@ export function ProcessTable({ api }: { api: DocFlowApi }) {
           <tbody>
             {rows.map((p) => (
               <tr key={p.id} className="df-row-link" onClick={() => { location.hash = dfHash() + "process/" + encodeURIComponent(p.id); }}>
-                {shown.map((c) => <td key={c.key} className={c.right ? "df-right" : undefined}>{c.cell(p)}</td>)}
+                {shown.map((c) => <td key={c.key} className={cls(c)}>{c.cell(p)}</td>)}
               </tr>
             ))}
           </tbody>

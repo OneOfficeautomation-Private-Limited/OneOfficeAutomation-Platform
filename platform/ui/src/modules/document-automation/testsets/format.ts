@@ -1,3 +1,4 @@
+import { listTime } from "../../../components/time";
 import type { ComboResult, EngineOption, SetRun, TestSet } from "../api";
 
 /** How the test-set screens show numbers: rates 0–1 as percentages, money in dollars, time per page in seconds. */
@@ -6,7 +7,7 @@ export const money = (v: number | null | undefined) => (v === null || v === unde
 export const secs = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v < 1 ? v.toFixed(2) : v.toFixed(1)} s`);
 export const day = (iso: string | null | undefined) => {
   const d = new Date(iso ?? "");
-  return isNaN(d.getTime()) ? "—" : d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return isNaN(d.getTime()) ? "—" : listTime(d);
 };
 export const value = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
 

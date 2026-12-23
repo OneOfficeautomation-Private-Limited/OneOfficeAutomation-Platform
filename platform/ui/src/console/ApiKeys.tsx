@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ApiKey, CrApi } from "../api/cr";
 import { Button, Dialog, Field, Select, TextInput } from "../components";
+import { listTime } from "../components/time";
 
 const errorTextOf = (e: unknown) => e instanceof Error ? e.message : String(e);
 
@@ -25,7 +26,7 @@ export function ApiKeysDialog({ api, onClose }: { api: CrApi; onClose: () => voi
   useEffect(() => { load(); }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => api.createApiKey(name.trim(), Number(days), scope).then((k) => { setMade({ name: k.name || name.trim(), key: k.key }); setName(""); load(); }, (e) => setError(errorTextOf(e)));
   const revoke = (k: ApiKey) => { if (confirm("Revoke key " + k.name + "? Systems using it stop working.")) api.revokeApiKey(k.id).then(load, (e) => setError(errorTextOf(e))); };
-  const when = (t?: string | null) => t ? new Date(t).toLocaleString() : "never";
+  const when = (t?: string | null) => listTime(t) || "never";
   return (
     <Dialog open title="Your API keys" width={700} onClose={onClose} footer={<Button kind="secondary" onClick={onClose}>Close</Button>}>
       <p className="st-muted">API keys let other systems call One CommandCenter as you (Authorization: Bearer &lt;key&gt;), with your role's permissions. A key is shown only once.

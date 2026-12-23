@@ -9,6 +9,7 @@ import {
   NOT_RELEASABLE, type EngineCall, type HeldFile, type HeldUpload, type ValueEvent, type ValueHistory,
 } from "./api";
 import { evidenceOf, textViewOf, type V2Document } from "./review/evidence";
+import { listTime } from "../../components/time";
 
 /**
  * The real DocFlow client: the Command Center forwards /api/docflow/… to the DocFlow service (/api/docs/v1/…) with the
@@ -908,7 +909,7 @@ export class HttpDocFlowApi implements DocFlowApi {
     return list.map((t) => {
       const usedBy = flows.filter((f) => f.rules.some((r) => r.type === "lookup" && r.params?.table === t.id)).map((f) => f.name);
       return {
-        id: t.id, name: t.name, rows: t.rowCount, columns: t.columns, updated: new Date(t.updatedAt).toLocaleString(), updatedAt: t.updatedAt, usedBy,
+        id: t.id, name: t.name, rows: t.rowCount, columns: t.columns, updated: listTime(t.updatedAt), updatedAt: t.updatedAt, usedBy,
         meta: usedBy.length ? `Used by ${usedBy.length} process${usedBy.length > 1 ? "es" : ""} · ${clock(t.updatedAt)}` : "Not used by any check",
       };
     });

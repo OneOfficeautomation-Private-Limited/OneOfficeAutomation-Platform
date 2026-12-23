@@ -36,12 +36,8 @@ const HELP: HelpTopic = { title: "Overview", about: "How your agents, runners, w
     { name: "Create alert rule", text: "Opens Alerts with a new rule ready to fill in. It needs the Manage alert rules permission." },
   ] };
 export const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
-export const time = (t?: string | null) => {
-  if (!t) return "";
-  const d = new Date(t);
-  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-};
+export { recentTime as time } from "../../components/time";
+import { recentTime as time } from "../../components/time";
 const took = (ms?: number | null) => ms == null ? "" : ms < 60000 ? Math.round(ms / 1000) + " s" : Math.floor(ms / 60000) + " min " + Math.round((ms % 60000) / 1000) + " s";
 const short = (n: number) => n >= 1_000_000 ? Math.round(n / 100_000) / 10 + "M" : n >= 1000 ? Math.round(n / 100) / 10 + "k" : String(n);
 const waiting = (q: WorkQueue) => (q.counts.new ?? 0) + (q.counts.retry ?? 0);

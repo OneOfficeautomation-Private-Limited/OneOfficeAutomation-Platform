@@ -38,7 +38,7 @@ public final class Catalogue {
         // the agent's viewers when it is about an agent, else the people who see Monitor's alerts
         add("alert.raised", "An alert was raised", "warning", "monitor");
         // N3: found by looking (Checks), each with its own setting for how early or late
-        add("licence.expiring", "A licence is about to expire", "warning", "admins");
+        add("licence.expiring", "A license is about to expire", "warning", "admins");
         add("credential.expiring", "A saved credential is about to expire", "warning", "vault");
         add("run.waiting", "A run has waited long for a runner", "warning", "agent");
         add("schedule.missed", "A schedule did not start", "error", "agent");

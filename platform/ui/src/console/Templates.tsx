@@ -126,8 +126,8 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
     return <li key={f}>
       <div className={"cc-tree-row" + (cat === f ? " is-on" : "")} style={{ paddingLeft: 6 + 16 * depth }}>
         {children.length ? <button type="button" className="cc-tree-chev" aria-expanded={openNow} aria-label={(openNow ? "Close " : "Open ") + name} onClick={() => setOpened(opened.includes(f) ? opened.filter((x) => x !== f) : [...opened, f])}>{openNow ? "▾" : "▸"}</button> : <span className="cc-tree-chev" />}
-        <button type="button" className="cc-tree-name" aria-current={cat === f ? "page" : undefined} onClick={() => setCat(f)}>
-          <FolderIcon open={openNow && children.length > 0} /><span className={n ? undefined : "cc-none"}>{name}</span><span className="cc-tree-n">{n}</span></button>
+        <button type="button" className="cc-tree-name" title={name} aria-current={cat === f ? "page" : undefined} onClick={() => setCat(f)}>
+          <FolderIcon open={openNow && children.length > 0} /><span className={"cc-tree-text" + (n ? "" : " cc-none")}>{name}</span><span className="cc-tree-n">{n}</span></button>
       </div>
       {openNow && children.length > 0 && <ul>{children.map((c) => node(c, depth + 1))}</ul>}
     </li>;

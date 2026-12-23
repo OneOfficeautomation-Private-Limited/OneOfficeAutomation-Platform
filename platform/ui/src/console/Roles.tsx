@@ -6,6 +6,7 @@ import { roleName } from "./roleNames";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { csvCell } from "../components/csv";
+import { listDay } from "../components/time";
 
 /**
  * Manage > Roles (reviewed 31 Oct 2026): the roles with their kind, permissions and holders; create, copy, delete
@@ -115,7 +116,7 @@ const BUILTIN_FOR: Record<string, string> = {
   viewer: "Sees agents, runs and insights; changes nothing",
 };
 const kindOf = (r: CrRole) => r.builtin ? (r.switched_off ? "Switched off" : "Built-in") : "Custom";
-const when = (t?: string | null) => t ? new Date(t).toLocaleDateString() : "";
+const when = listDay;
 
 const COLS: Col[] = [
   { key: "name", label: "Role", cell: (r) => roleName(r.name) },

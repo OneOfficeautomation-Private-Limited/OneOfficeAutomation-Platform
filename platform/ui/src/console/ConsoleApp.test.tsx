@@ -685,7 +685,7 @@ describe("rebuilt One CommandCenter console", () => {
     const dlg = await screen.findByRole("dialog", { name: "My account" });
     expect(await within(dlg).findByText("asha@example.com")).toBeTruthy();
     expect(within(dlg).getByText("Finance (lead)")).toBeTruthy();
-    expect(within(dlg).getByText("Developer")).toBeTruthy();   // the licence seat
+    expect(within(dlg).getByText("Developer")).toBeTruthy();   // the license seat
     await act(async () => { fireEvent.click(within(dlg).getByRole("button", { name: "Sign out everywhere else" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "me/sessions/end-others" }));
     expect(await within(dlg).findByText("Signed out 1 other session.")).toBeTruthy();
@@ -1998,18 +1998,18 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.route === "audit/export")).toBe(true);
   });
 
-  it("shows Licenses: the licence and seats with a nearly-full alert, allocation to people and runners, idle seats taken back", async () => {
+  it("shows Licenses: the license and seats with a nearly-full alert, allocation to people and runners, idle seats taken back", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Licenses");
     expect(await screen.findByText("Acme")).toBeTruthy();
     expect(screen.getByText(/Nearly full: Developer \(4 of 5\)/)).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Seats" })).toBeTruthy();   // seats beside the licence's facts, as Overview's panels
-    expect(screen.getByRole("region", { name: "Licence" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Seats" })).toBeTruthy();   // seats beside the license's facts, as Overview's panels
+    expect(screen.getByRole("region", { name: "License" })).toBeTruthy();
     expect(within(screen.getByRole("table", { name: "Seats" })).getByText("Developer").closest("td")!.getAttribute("title")).toBe("Checks in agents");
-    // installing over the installed licence asks first
-    fireEvent.change(screen.getByLabelText("Licence file text"), { target: { value: "{\"licence\": 1}" } });
-    fireEvent.click(screen.getByRole("button", { name: "Install licence" }));
+    // installing over the installed license asks first
+    fireEvent.change(screen.getByLabelText("License file text"), { target: { value: "{\"license\": 1}" } });
+    fireEvent.click(screen.getByRole("button", { name: "Install license" }));
     expect(screen.getByRole("alert").textContent).toContain("It replaces the current one");
     expect(calls.some((c) => c.route.startsWith("license") && c.method === "POST")).toBe(false);
     fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Cancel" }));

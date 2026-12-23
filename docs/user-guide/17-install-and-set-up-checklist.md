@@ -54,9 +54,9 @@ Use your company's certificate with `ooa tls configure` (a .pfx or .p12 with its
 
 **Done when:** the console opens over `https://` without a warning, and the public address is set.
 
-### 1.4 Install the licence
+### 1.4 Install the license
 
-Open **Manage > Licenses** and upload the licence file you received. Without one, the server runs as an evaluation.
+Open **Manage > Licenses** and upload the license file you received. Without one, the server runs as an evaluation.
 
 **Done when:** Manage > Licenses shows your company as the licensee and the seats it bought.
 
@@ -142,7 +142,7 @@ When ONEOFFICEAUTOMATION runs your workspace, phase 1 is done by the service:
 | 1.1 Install | Your workspace is ready at its own address, kept running and up to date by the service. |
 | 1.2 Database | Your data is stored and backed up every night and before every update. |
 | 1.3 HTTPS | Your address has its certificate already. |
-| 1.4 Licence | Your seats come with the subscription; Manage > Licenses shows them. For more, ask ONEOFFICEAUTOMATION. |
+| 1.4 License | Your seats come with the subscription; Manage > Licenses shows them. For more, ask ONEOFFICEAUTOMATION. |
 
 Phases 2 to 4 are the same: the runner installer from **Connect to my computer** already carries your workspace's
 address.
