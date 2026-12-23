@@ -244,6 +244,11 @@ selector: **Click element**, **Set text**, **Select item**, **Get text**, **Get 
 across pages), **Download file** (by clicking), **Take screenshot**, **Run JavaScript**, **Call JavaScript function**,
 **Get page source**, **Download file from address** and **Find broken links**.
 
+When a page adds rows as you scroll, switch on **Lazy load** in **Extract table**. It scrolls to the end until no more rows
+come. Before it takes the table as complete it waits three times (**Retry wait**, 1 second each) and scrolls once more, so
+a slow page still gives every row. Raise **Retry wait** for a page that needs longer than that, and **Retries** when the
+run log says that rows were still coming.
+
 Conditions for **If** and **Wait for condition**: **Element exists**, **Element is visible**, **Element text is** and
 **Page contains text**.
 

@@ -2456,13 +2456,13 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `TRIGGER.BAD_BOT` | Trigger '…': agent not found: … | Choose an agent from the workspace. | cli |
 | `TRIGGER.BAD_CLICK` | … | Give the window title or the process. | packages |
 | `TRIGGER.BAD_EVENT` | Unknown change '…'<br>Unknown watch '…'<br>Unknown event '…' | Use created, modified, deleted, renamed or any.<br>Use files, folders or both.<br>Use starts or stops. | packages |
-| `TRIGGER.BAD_FOLDER` | Trigger '…': folder not found: … | Create the folder first. | cli |
+| `TRIGGER.BAD_FOLDER` | Trigger '…': folder not found: …folder… | Create the folder first. | cli |
 | `TRIGGER.BAD_ID` | Trigger ids must be unique: letters, digits, - and _ | Give every trigger its own id of letters, digits, - and _. | cli |
 | `TRIGGER.BAD_INPUT` | … | Check the trigger settings. | packages |
 | `TRIGGER.BAD_INTERVAL` | The interval must be greater than 0 seconds<br>interval_seconds must be greater than 0 | Use for example 1.<br>Use for example 60. | packages |
 | `TRIGGER.BAD_KEY` | … | Write the key like F9 or CTRL+ENTER. | packages |
 | `TRIGGER.BAD_LIMIT` | Limits cannot be negative<br>settle_seconds cannot be negative | Use 0 for no limit.<br>Set settle_seconds to 0 or more. | packages |
-| `TRIGGER.BAD_PATTERN` | Invalid file pattern '…'<br>Invalid title pattern '…': … | Use a glob such as *.csv.<br>Check the regular expression after re:. | packages |
+| `TRIGGER.BAD_PATTERN` | Trigger '…': not a file pattern: …pattern…<br>Invalid file pattern '…'<br>Invalid title pattern '…': … | Write it with * and ?, for example *.pdf.<br>Use a glob such as *.csv.<br>Check the regular expression after re:. | cli, packages |
 | `TRIGGER.BAD_SCHEDULE` | Trigger '…': give either every_minutes or daily_at (HH:mm)<br>every_minutes must be at least 1<br>daily_at must look like 08:30 | Fill in either every_minutes or daily_at.<br>Set every_minutes to 1 or more.<br>Write the time as hours and minutes, for example 08:30. | cli |
 | `TRIGGER.BAD_TYPE` | Trigger '…': type must be file, schedule or webhook | Choose file, schedule or webhook. | cli |
 | `TRIGGER.DISABLED` | Webhook '…' is disabled | Enable the webhook in Details > Triggers. | cli |
@@ -2470,7 +2470,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `TRIGGER.FAILED` | Trigger '…' failed: … | Check the trigger's settings, then run the agent again. | runner |
 | `TRIGGER.FORBIDDEN` | Wrong webhook secret | Use the webhook's current secret from Details > Triggers. | cli |
 | `TRIGGER.HOOK_FAILED` | Cannot watch the keyboard or mouse: … | Run the agent on a Windows runner with a signed-in desktop. | packages |
-| `TRIGGER.INVALID` | Send a list of triggers<br>Each trigger must be an object | Reload the page and save the triggers again. | cli |
+| `TRIGGER.INVALID` | Send a list of triggers<br>Send one trigger<br>Each trigger must be an object | Reload the page and save the triggers again.<br>Reload the page and save the trigger again. | cli |
 | `TRIGGER.IO_ERROR` | Cannot read folder …: … | Check that the file or folder exists, is not open in another program, and that the runner's account may read and write it.<br>Check that the folder exists and that the runner's account may read it. | packages |
 | `TRIGGER.NOT_FOUND` | Trigger '…' not found<br>Webhook '…' not found | Reload Details > Triggers; it may have been deleted.<br>Check the webhook's address in Details > Triggers. | cli |
 | `TRIGGER.NO_FOLDER` | Folder not found: …<br>The watched folder was removed: … | Create the folder or check the path.<br>Recreate the folder and start the agent again. | packages |

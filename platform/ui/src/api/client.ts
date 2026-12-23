@@ -192,6 +192,8 @@ export type DebugCommand = "continue" | "stepOver" | "stepInto" | "stepOut";
 export type Trigger = {
   id: string; name?: string; bot: string; type: "file" | "schedule" | "webhook"; enabled?: boolean;
   folder?: string; pattern?: string; every_minutes?: number; daily_at?: string; secret?: string;
+  /** Why it cannot start its agent now; it starts working by itself once the reason is gone. */
+  problem?: { code: string; message: string; suggested_fix?: string };
 };
 
 /** An agent of the workspace, by the id other agents and AI agents call it with. */
@@ -313,8 +315,9 @@ export class StudioApi {
   /** Changes a variable while the debugged run is stopped (credentials are refused). */
   setDebugVariable(id: string, name: string, value: unknown) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/variable", { name, value }); }
   async triggers() { return (await this.call<{ triggers: Trigger[] }>("GET", "triggers")).triggers; }
-  /** Replaces every trigger of the workspace (the server checks each one: folder, schedule, secret). */
-  async saveTriggers(list: Trigger[]) { return (await this.call<{ triggers: Trigger[] }>("PUT", "triggers", list)).triggers; }
+  /** Adds or changes one trigger and leaves the others (the server checks it: agent, folder, schedule, secret); answers with all of them. */
+  async saveTrigger(t: Trigger) { return (await this.call<{ triggers: Trigger[] }>("PUT", "triggers/" + t.id, { ...t, problem: undefined })).triggers; }
+  async deleteTrigger(id: string) { return (await this.call<{ triggers: Trigger[] }>("DELETE", "triggers/" + id)).triggers; }
   runTrigger(id: string) { return this.call<{ result: RunResult }>("POST", "triggers/" + id + "/run"); }
 
   /** A form, workflow, document type, Prompt Skill or script, as its text (JSON items are checked on save). */
