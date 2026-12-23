@@ -1808,7 +1808,7 @@ public final class ControlRoom {
             events.emit("runner.online", Map.of("runner_id", did, "name", String.valueOf(d.get("name")), "hostname", String.valueOf(info.getOrDefault("hostname", d.get("hostname")))));
         db.update("UPDATE devices SET last_seen = ?, agent_version = ?, hostname = COALESCE(?, hostname), os = COALESCE(?, os), session_state = COALESCE(?, session_state), build = COALESCE(?, build) WHERE id = ?",
                 now(), String.valueOf(info.getOrDefault("agent_version", d.get("agent_version"))), (String) info.get("hostname"), (String) info.get("os"), session, build, did);
-        List<Object> cancel = new ArrayList<>(), pause = new ArrayList<>(), resume = new ArrayList<>();
+        List<Object> cancel = new ArrayList<>(matchRuns(did, info)), pause = new ArrayList<>(), resume = new ArrayList<>();
         for (Map<String, Object> r : db.query("SELECT id, cancel_requested, pause_requested FROM runs WHERE device_id = ? AND status = 'running'", did)) {
             if (Boolean.TRUE.equals(r.get("cancel_requested"))) cancel.add(r.get("id"));
             else if (Boolean.TRUE.equals(r.get("pause_requested"))) pause.add(r.get("id")); else resume.add(r.get("id"));
@@ -3269,6 +3269,38 @@ public final class ControlRoom {
         }
     }
 
+    /**
+     * Ends a run its runner will never report: failed with AGENT.LOST, followed by all that follows any failed run (its
+     * work item, failure mail, callback, workflow). Does nothing when the run has ended meanwhile.
+     */
+    void loseRun(String runId, Instant ended, String why, String fix) {
+        Map<String, Object> error = Map.of("code", "AGENT.LOST", "message", why, "suggestedFix", fix);
+        if (db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ? AND status = 'running'", ended, JsonLite.write(error), runId) == 0) return;
+        audit.record("system", "run.lost", "run", runId, null, "failed", null);
+        try { locks.releaseForRun(runId, "its runner was lost"); } catch (RuntimeException ignored) { /* the server clock tries again */ }
+        try { runWaits.onRunEnd(runId, "failed"); } catch (RuntimeException ignored) { /* a wait left open runs out by itself */ }
+        afterRunEnded(db.one("SELECT * FROM runs WHERE id = ?", runId), "failed", Map.of("status", "failed", "error", error));
+    }
+
+    /**
+     * What the runner says it runs, against what One CommandCenter thinks. A run from before the runner was started (it
+     * crashed or the computer restarted) is lost; a run given up here while the line was cut is stopped on the runner, as
+     * its work item may be with another runner already. Returns the runs to stop. Older runners send no up_seconds.
+     */
+    private List<Object> matchRuns(String deviceId, Map<String, Object> info) {
+        if (!(info.get("up_seconds") instanceof Number up) || !(info.get("running") instanceof List<?> running)) return List.of();
+        Instant before = now().minusSeconds(up.longValue() + 2);
+        for (Map<String, Object> r : db.query("SELECT id FROM runs WHERE device_id = ? AND status = 'running' AND started < ?", deviceId, before))
+            if (!running.contains(r.get("id")))
+                loseRun((String) r.get("id"), now(), "The runner was started again while the agent was running", "Look in the runner's log for why it stopped (Run > Runners), then run the agent again.");
+        List<Object> stop = new ArrayList<>();
+        for (Object id : running) {
+            Map<String, Object> r = db.one("SELECT status FROM runs WHERE id = ? AND device_id = ?", String.valueOf(id), deviceId);
+            if (r != null && !"running".equals(r.get("status"))) stop.add(id);
+        }
+        return stop;
+    }
+
     /** Fails running jobs whose device stopped reporting (2 minutes), and marks schedules due. Called by the server clock. */
     public void reap() {
         try { platform.purgeIfDue(); } catch (RuntimeException ignored) { /* retention never stops the clock */ }
@@ -3281,11 +3313,7 @@ public final class ControlRoom {
                 Instant began = r.get("started") == null ? seen : Instant.parse(String.valueOf(r.get("started")));
                 ended = seen.isBefore(began) ? began : seen;
             }
-            db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ? AND status = 'running'", ended,
-                    JsonLite.write(Map.of("code", "AGENT.LOST", "message", "The runner stopped reporting while the agent was running", "suggestedFix", "Check the runner is on and the OneRunner is running.")), r.get("id"));
-            audit.record("system", "run.lost", "run", (String) r.get("id"), null, "failed", null);
-            try { locks.releaseForRun((String) r.get("id"), "its runner was lost"); } catch (RuntimeException ignored) { /* the sweep below tries again */ }
-            platform.itemFinished((String) r.get("id"), "failed", Map.of("code", "AGENT.LOST"), null);
+            loseRun((String) r.get("id"), ended, "The runner stopped reporting while the agent was running", "Check the runner is on and the OneRunner is running.");
         }
         platform.disableInactiveUsers();
         try { expireTemporaryRunners(); } catch (RuntimeException ignored) { /* retried at the next tick */ }

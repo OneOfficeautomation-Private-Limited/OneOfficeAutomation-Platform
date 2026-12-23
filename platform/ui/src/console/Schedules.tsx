@@ -1,3 +1,4 @@
+import { readTextFile } from "../components/textFile";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type CrApi, type CrUser, type FlowVariable, type HolidayCalendar, type Runner, type RunnerPool, type Schedule, type ScheduleConflicts, type ScheduleHistoryRow, type SchedulePreview, type ScheduleTimeline, type ScheduleUpcoming, type ScheduleUpcomingRun } from "../api/cr";
 import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom,
@@ -794,7 +795,7 @@ function Calendars({ api, manage, onClose, onNotice }: { api: CrApi; manage: boo
         <label className="cc-inline st-muted">Add dates from a file (calendar .ics, or .csv / .txt with one date per line):
           <input type="file" accept=".ics,.csv,.txt,text/calendar,text/csv,text/plain" aria-label="Add dates from a file" onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) f.text().then((t) => { const found = datesFromFile(t); setDates((d) => [...new Set([...d.split(/[\s,;]+/).filter(Boolean), ...found])].sort().join("\n"));
+            if (f) readTextFile(f).then((t) => { const found = datesFromFile(t); setDates((d) => [...new Set([...d.split(/[\s,;]+/).filter(Boolean), ...found])].sort().join("\n"));
               onNotice(found.length ? "Added " + found.length + " dates from " + f.name + "; save the calendar to keep them." : "No dates found in " + f.name + "."); });
             e.target.value = "";
           }} /></label>

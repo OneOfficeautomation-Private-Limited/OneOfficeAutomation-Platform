@@ -86,7 +86,7 @@ public final class Supervisor {
             if (code == UPDATE_EXIT) { note("The runner stopped for an update; the update starts it again"); return UPDATE_EXIT; }
             String last;
             synchronized (tail) { last = tail.isEmpty() ? "" : tail.peekLast(); }
-            lastStop = LocalDateTime.now().withNano(0) + " exit code " + code + (last.isBlank() ? "" : ": " + clip(last.strip(), 300));
+            lastStop = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(LocalDateTime.now().withNano(0)) + " exit code " + code + (last.isBlank() ? "" : ": " + clip(last.strip(), 300));
             quickStops = Duration.between(began, Instant.now()).compareTo(STEADY) < 0 ? quickStops + 1 : 1;
             Duration wait = backoff(quickStops);
             note("The runner stopped unexpectedly (" + lastStop + "); starting it again in " + wait.toSeconds() + " s");
@@ -113,7 +113,7 @@ public final class Supervisor {
     }
 
     private synchronized void note(String msg) {
-        byte[] b = (LocalDateTime.now().withNano(0) + "  SUPERVISOR  " + msg + System.lineSeparator()).getBytes(StandardCharsets.UTF_8);
+        byte[] b = (java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(LocalDateTime.now().withNano(0)) + "  SUPERVISOR  " + msg + System.lineSeparator()).getBytes(StandardCharsets.UTF_8);
         append(b, b.length);
     }
 

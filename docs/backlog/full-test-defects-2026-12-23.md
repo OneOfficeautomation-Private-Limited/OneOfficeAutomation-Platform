@@ -107,3 +107,45 @@ viewer may see and do.
 | L4-16 | Low | Steps given wrong data | "Cannot convert ... to Number" did not say which field; Round with a huge number of decimals and Group and summarize with an empty entry showed inner words | The field is named; both answer in words |
 
 Also: names of rules in Problems and the message after a capture that times out are written in words, once.
+
+## List 4: Part D, work queues on several machines
+
+Made on the separate test server with four runners, each its own registration, program and network line, so that one can
+be killed or cut off in the middle of an item. A recorder outside the product noted when each item began and ended.
+
+| # | Weight | Where | What a person saw | Fixed by |
+| --- | --- | --- | --- | --- |
+| L5-01 | High | Every run, on every runner | 12 to 13 seconds for an agent whose steps take 0.1 second: the result was sent only after the small run window had closed (3 seconds, 8 after a failure), and each run loaded the program and all toolkits from nothing | The result goes at once; toolkits are described once; while runs keep coming the next one's worker is already loaded (it ends after 5 idle minutes, before an update and when memory is short) |
+| L5-02 | High | A runner that stops and starts again within 2 minutes | Its run stayed "running" for good, the item was stuck and the runner got no more work | The runner says what it runs and how long it is up; a run from before the start is ended and its item tried again (seen: 9 seconds) |
+| L5-03 | High | The line is cut for more than half a minute as an item ends | The finished result was thrown away after 6 tries; its last log lines were lost | The result is kept on disk and sent when One CommandCenter answers, also after a restart of the runner |
+| L5-04 | High | The line is cut for more than 2 minutes | The item went to another machine, but the first one kept working on it too | The first one is stopped as soon as its line is back |
+| L5-05 | High | Agents that take items themselves (Get next item) | When such an agent failed or its machine died, the item stayed "in progress" for up to 24 hours | It is tried again, or fails, as soon as the run ends (index in schema 59) |
+| L5-06 | Medium | A run lost with its runner | No failure mail, callback or workflow follow-up, unlike any other failed run | All ends of a run follow the same path |
+| L5-07 | High | Items added together | Not worked on in the order of the file: many shared one time stamp | Every item is later than the one before it |
+| L5-08 | High | CSV with semicolons or tabs (what spreadsheet programs write in many countries); also People and Shared values | One broken column | The separator is read from the first line |
+| L5-09 | High | CSV and text files not saved as UTF-8 | Letters outside English became "�" and were saved that way | The file is read in the code page of the person's language |
+| L5-10 | Medium | CSV with more values than columns, a column twice, a column without a name, a quotation mark never closed | Data was dropped or swallowed without a word | Refused, naming the row or column |
+| L5-11 | Medium | Excel file with times | "2027-01-31 14:30" lost its time; "08:05" became 1899-12-31 | Dates keep their time; a time alone stays a time |
+| L5-12 | Medium | Two people change the same item | The second overwrote the first without a word | "... has changed this item since you opened it" |
+| L5-13 | Low | Changing an item through the API with a wrong field; 1.5 attempts | Answered "ok" and ignored, or cut to 1 | Refused with the reason |
+| L5-14 | Low | Runner's log; Salesforce steps | A time ending in :00 lost its seconds; Salesforce refuses such a value | Always written with seconds |
+| L5-15 | Low | Network messages | "the connection to was refused", "header parser received no bytes" | Whole sentences in plain words |
+
+### Scenarios
+
+| # | Result |
+| --- | --- |
+| Q1 sharing | Each item once, 13 to 14 of 50 a machine. Run with 200, 60 and 45 items instead of 1,000. From 17.6 to 29 items a minute for four runners on one PC, where the processor is the limit |
+| Q2 order, priority, deadline; Q6 retries with doubling waits and dead letter; Q9 defer, hours, limit, stop | As set |
+| Q3 machine killed; Q4 line cut 70 and 135 seconds; Q5 server restarted | Nothing lost, nothing finished twice |
+| Q7 business error, Q8 validation | Covered by the automatic tests, not repeated on the four machines |
+| Q10 overdue alert | Raised once for two late items; closed by itself some checks after they were gone |
+| Q11 ways to add | JSON, CSV (10,000 rows in about 1 second), Excel, API, agents |
+| Q12 agents take items on 4 machines | 61 items, each once; also with a machine killed while it held one |
+| Q13 members | Owner, participant, consumer, remover and outsider can do only what they should |
+| Q14 edits and deleting during a run; Q15 pool changed, maintenance; Q16 export, import, encrypted queue | As they should; retention was not tried |
+| Q17 two servers on one database | Automatic test: 80 items from both at once, each once |
+
+Not done: machines that are really separate (containers or virtual machines) and an update of the runner while a queue
+works. SQL Server and PostgreSQL: the automatic tests run on both in the checks of each change, the four runners used
+the built-in database.

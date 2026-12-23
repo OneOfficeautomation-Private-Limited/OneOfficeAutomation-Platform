@@ -1,3 +1,4 @@
+import { readTextFile } from "../components/textFile";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser, ItemModel, RunnerPool, WorkItem, WorkItemEvent, WorkQueue } from "../api/cr";
 import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, principalLabel, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError,
@@ -655,7 +656,7 @@ function AddItems({ api, queue: x, onClose, onAdded }: { api: CrApi; queue: Work
       const buf = new Uint8Array(await f.arrayBuffer()); let bin = "";
       for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
       setBook({ name: f.name, data: btoa(bin) }); setText("");
-    } else setText(await f.text());
+    } else setText(await readTextFile(f));
   };
   const add = async () => {
     try {
@@ -726,7 +727,7 @@ function ItemDialog({ api, queue: x, itemId, canWork, queueName = (q) => q, onCl
     let d: unknown;
     if (fields) { const o: Record<string, unknown> = {}; for (const f of fields) { const t = data[f.name] ?? ""; if (t !== "") o[f.name] = f.type === "number" ? Number(t) : f.type === "boolean" ? t === "true" : t; } d = o; }
     else { try { d = JSON.parse(json || "{}"); } catch { setError("The data is not JSON."); return; } }
-    api.updateQueueItem(x.id, it.id, { data: d, reference: ref.trim() || null, priority: Number(prio || 0) }).then(() => onSaved("Saved the item " + (ref || it.id) + "."), (e) => setError(message(e)));
+    api.updateQueueItem(x.id, it.id, { data: d, reference: ref.trim() || null, priority: Number(prio || 0), updated: it.updated }).then(() => onSaved("Saved the item " + (ref || it.id) + "."), (e) => setError(message(e)));
   };
   return (
     <Dialog open title={"Work item " + (it.reference || it.id)} width={680} onClose={onClose} footer={locked ? null : <Button kind="primary" onClick={submit}>Save changes</Button>}>

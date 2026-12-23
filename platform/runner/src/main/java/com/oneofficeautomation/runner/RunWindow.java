@@ -188,6 +188,9 @@ public final class RunWindow {
         catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
+    /** Closes the window at once: the runner's next run is about to start. */
+    public void closeNow() { SwingUtilities.invokeLater(() -> { timer.stop(); win.dispose(); tab.dispose(); closed.countDown(); }); }
+
     private RunWindow(String agent, Map<String, Object> flow, EventSink.ListSink sink, AtomicBoolean pause, AtomicBoolean cancel,
                       BooleanSupplier done, Function<String, String> names, Options options) {
         this.options = options;

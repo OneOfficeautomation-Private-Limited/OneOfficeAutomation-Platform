@@ -484,8 +484,13 @@ are kept with the item. A failed item is retried until its attempts are used.
 
 Open the queue (click its row) and press **Add items**. Paste a JSON list or CSV with a header row, or choose a CSV,
 JSON or Excel (`.xlsx`) file (for Excel, name the sheet or leave it empty for the first). A `reference` column names
-each item; a `priority` column puts it first. Dates in Excel come as yyyy-mm-dd. Items are checked against the model:
-required fields, right types, no unknown fields.
+each item; a `priority` column puts it first. Dates in Excel come as yyyy-mm-dd, with the
+time when the cell has one (2027-01-31T14:30:00). Items are checked against the model: required fields, right types, no
+unknown fields.
+
+A CSV may separate its columns with commas, semicolons or tabs; the first line decides. A file that would lose data is
+refused and the message names the row: more values than columns, a column named twice or not at all, a quotation mark
+that is never closed. Items are worked on in the order of the file (priority and near deadlines first).
 
 In a JSON list, an item may also have `_tags` (a list, or tags separated by commas) and `_if_exists` (`error`, `skip`
 or `update`). With `_if_exists` the item's `_reference` is unique in the queue: an item with the same reference is
@@ -494,6 +499,15 @@ refused (the whole list is then not added), left as it is, or given the new data
 
 > **Tip.** Large Excel files travel inside a JSON request, which is limited by **Manage > Settings > General >
 > Largest upload** (MB; 25 MB by default). Ask an administrator to raise it, or split the file.
+
+### When a runner stops or the line is cut
+
+- **The runner crashes or its computer restarts:** when it is back, One CommandCenter ends the run it had, and the item
+  is tried again on any runner (if it has attempts left). When it does not come back, this happens after 2 minutes.
+- **The line is cut:** the agent works on. A run that ends meanwhile keeps its result on the runner and sends it when
+  the line is back. After 2 minutes One CommandCenter gives the item to another runner, and stops the first one when it
+  is reached again.
+- An agent may therefore start on the same item twice. Let it check for work already done where that matters.
 
 ### Work the queue
 
@@ -974,7 +988,7 @@ it up; the calls are described in
 | Runs stay **queued** on one runner | The runner is offline, disabled, or busy with a long run; check **Run > Runner machines** |
 | A run for one runner is refused at once, saying the runner is offline | Your administrator has switched on **Refuse runs for a runner that is offline**. Start the runner, or send the run to a runner pool |
 | A trigger stopped by itself: "Switched off after n failed runs in a row" | Its last runs all failed, as many times in a row as your administrator allows (and, when your administrator set a grace period, for at least that many days). Fix the agent, then **Resume** the trigger |
-| A work item failed as abandoned | It stayed in progress longer than your administrator allows (for example after a runner crashed). Retry it |
+| A work item failed as abandoned | It stayed in progress longer than your administrator allows (an agent that took it with **Get next item** never finished it). Retry it |
 | A failed step has no screenshot | Your administrator has switched off **Screenshots when a step fails**, for example where screens show private data; the run log says so |
 | A runner shows "update One CommandCenter" in **Agent** | The runner is newer than One CommandCenter and gets no work until One CommandCenter is updated |
 | Scheduled runs never appear | The schedule is disabled, its owner is disabled, today is in its holiday calendar, or the agent has no live version |

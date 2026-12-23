@@ -1,3 +1,4 @@
+import { readTextFile } from "../components/textFile";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrImportResult, CrPerson, CrUser, Runner } from "../api/cr";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, usePersistent, type HelpTopic, PageError,
@@ -407,7 +408,7 @@ function ImportUsers({ api, onClose, onNotice }: { api: CrApi; onClose: () => vo
           and Teams. Separate several roles or teams with ; . Lines without a role get Viewer.</p>
         <label className="cc-inline st-muted">CSV file: <input type="file" accept=".csv,text/csv,text/plain" aria-label="CSV file" onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) file.text().then((t) => { setCsv(t); setResult(null); });
+          if (file) readTextFile(file).then((t) => { setCsv(t); setResult(null); });
         }} /></label>
         <Field label="Or paste the lines">{(id) => <TextArea id={id} rows={4} value={csv} onChange={(e) => { setCsv(e.target.value); setResult(null); }} />}</Field>
         <label className="st-check-line"><input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} /> E-mail each new person with an address their temporary password

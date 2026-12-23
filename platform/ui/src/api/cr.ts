@@ -885,7 +885,7 @@ export class CrApi {
   /** Run review Q9. */
   async itemHistory(id: string, itemId: string) { return (await this.call<{ events?: WorkItemEvent[] }>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId) + "/history")).events ?? []; }
   queueItem(id: string, itemId: string) { return this.call<WorkItem>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId)); }
-  async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
+  async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number; updated?: string | null }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
   /** retry, defer (until a time, or until someone presses Retry) or delete several items. */
   /** Run review Q1: how many items changed, and how many were left as they were (in progress, or done). */
   itemsAction(id: string, action: "retry" | "defer" | "delete", ids: string[], until?: string, reason?: string) {

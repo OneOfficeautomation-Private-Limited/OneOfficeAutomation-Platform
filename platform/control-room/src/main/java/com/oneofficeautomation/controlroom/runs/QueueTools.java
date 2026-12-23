@@ -144,6 +144,18 @@ public final class QueueTools {
 
     // ----- adding with references and tags -----
 
+    private static Instant lastStamp = Instant.EPOCH;
+
+    /**
+     * When an item is added: always later than the item before it, by a microsecond when they come within the same moment.
+     * A queue works in the order items were added, and the rows of a file arrive many to a millisecond.
+     */
+    static synchronized Instant nextStamp() {
+        Instant t = now();
+        lastStamp = t.isAfter(lastStamp) ? t : lastStamp.plusNanos(1000);
+        return lastStamp;
+    }
+
     /**
      * Adds one item inside the caller's transaction. With ifExists (error, skip or update) its reference is unique in
      * the queue: an item with the same reference is refused, left as it is, or given the new data and tags; the
@@ -171,8 +183,9 @@ public final class QueueTools {
             }
         }
         String iid = id("item");
+        Instant at = nextStamp();
         cr.vault.sealing(() -> db.update("INSERT INTO queue_items (id, queue_id, reference, data, status, priority, attempts, created, updated, tags, unique_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                iid, qid, ref, seal(encrypt, iid, JsonLite.write(data)), "new", priority == null ? 0 : priority, 0, now(), now(), tagsColumn(tags), ifExists != null ? ref : null));
+                iid, qid, ref, seal(encrypt, iid, JsonLite.write(data)), "new", priority == null ? 0 : priority, 0, at, at, tagsColumn(tags), ifExists != null ? ref : null));
         return Map.of("id", iid, "outcome", "added");
     }
 
@@ -311,8 +324,9 @@ public final class QueueTools {
                 Map<String, Object> data = (Map<String, Object>) JsonLite.parse(open((String) i.get("id"), i.get("data")));
                 if (fields != null) data = Platform.checkItem(fields, data, "Item " + (ref == null ? i.get("id") : ref));
                 String iid = id("item"), json = JsonLite.write(data);
+                Instant at = nextStamp();
                 cr.vault.sealing(() -> db.update("INSERT INTO queue_items (id, queue_id, reference, data, status, priority, attempts, created, updated, tags, unique_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                        iid, target, ref, seal(enc, iid, json), "new", i.get("priority"), 0, now(), now(), i.get("tags"), i.get("unique_ref")));
+                        iid, target, ref, seal(enc, iid, json), "new", i.get("priority"), 0, at, at, i.get("tags"), i.get("unique_ref")));
                 if (move) db.update("DELETE FROM queue_items WHERE id = ?", i.get("id"));
                 n[0]++;
             }
