@@ -1340,7 +1340,7 @@ public final class Platform {
             if (encrypted) { where.append(" AND LOWER(COALESCE(reference, '')) LIKE ? ESCAPE '!'"); p.add(like); }
             else { where.append(" AND (LOWER(COALESCE(reference, '')) LIKE ? ESCAPE '!' OR LOWER(data) LIKE ? ESCAPE '!')"); p.add(like); p.add(like); }
         }
-        where.append(QueueTools.tagFilter("tags", QueueTools.tags(f.get("tag")), p));
+        QueueTools.withTags(where, QueueTools.tags(f.get("tag")), p);
         if (f.get("error_kind") instanceof String ek && !ek.isBlank()) { where.append(" AND error_kind = ?"); p.add(ek); }
         if (f.get("reason") instanceof String rs && !rs.isBlank()) { where.append(" AND reason = ?"); p.add(rs.strip()); }   // run review Q13
         if (f.get("created_from") instanceof String cf && !cf.isBlank()) { where.append(" AND created >= ?"); p.add(ControlRoom.instant(cf, false)); }
@@ -1349,7 +1349,8 @@ public final class Platform {
             Map<String, Object> qu = db.one("SELECT sla_minutes, sla_pause_deferred FROM queues WHERE id = ?", qid);
             if (qu == null || !(qu.get("sla_minutes") instanceof Number mins)) where.append(" AND 1 = 0");   // no target time: nothing is late
             else {
-                where.append(" AND status IN (" + slaStatuses(qu.get("sla_pause_deferred")) + ") AND created < ?");
+                if (slaPaused(qu.get("sla_pause_deferred"))) where.append(" AND status IN (" + SLA_RUNNING + ") AND created < ?");
+                else where.append(" AND status IN (" + SLA_RUNNING + ", 'deferred') AND created < ?");
                 Instant due = now().minus(Duration.ofMinutes(mins.longValue()));
                 if (sla.equals("overdue")) p.add(due);
                 else if (sla.equals("at_risk")) { p.add(now().minus(Duration.ofMinutes(mins.longValue() * 3 / 4))); where.append(" AND created >= ?"); p.add(due); }
@@ -2384,8 +2385,13 @@ public final class Platform {
      * deferred unless the queue pauses the clock while an item is deferred. Shared by every count of items past it.
      */
     public static String slaStatuses(Object pauseDeferred) {
-        return "'new', 'in_progress', 'retry', 'review'" + (Boolean.TRUE.equals(pauseDeferred) || "1".equals(String.valueOf(pauseDeferred)) ? "" : ", 'deferred'");
+        return slaPaused(pauseDeferred) ? SLA_RUNNING : SLA_RUNNING + ", 'deferred'";
     }
+
+    private static final String SLA_RUNNING = "'new', 'in_progress', 'retry', 'review'";
+
+    /** Whether the queue pauses its service-level clock while an item is deferred. */
+    private static boolean slaPaused(Object pauseDeferred) { return Boolean.TRUE.equals(pauseDeferred) || "1".equals(String.valueOf(pauseDeferred)); }
 
     void saveRetryPolicy(String qid, Map<String, Object> q) {
         Integer delay = seconds(q.get("retry_delay_seconds"), 86_400, "The wait before trying again is 0 seconds to 1 day");

@@ -70,12 +70,22 @@ public final class QueueTools {
         return out;
     }
 
+    /** The same for a filter of queue items that is being built: adds one fixed condition for each tag. */
+    public static void withTags(StringBuilder where, List<String> tags, List<Object> params) {
+        for (String t : tags) {
+            where.append(" AND LOWER(COALESCE(tags, '')) LIKE ? ESCAPE '!'");
+            params.add(tagLike(t));
+        }
+    }
+
+    private static String tagLike(String tag) { return "%," + tag.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + ",%"; }
+
     /** SQL that keeps rows with every tag (case ignored); adds its parameters. '!' escapes LIKE's wildcards on every engine. */
     public static String tagFilter(String column, List<String> tags, List<Object> params) {
         StringBuilder sb = new StringBuilder();
         for (String t : tags) {
             sb.append(" AND LOWER(COALESCE(").append(column).append(", '')) LIKE ? ESCAPE '!'");
-            params.add("%," + t.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + ",%");
+            params.add(tagLike(t));
         }
         return sb.toString();
     }

@@ -459,7 +459,12 @@ public final class RunWaits {
         StringBuilder where = new StringBuilder(" WHERE w.step_id IS NOT NULL AND w.status = 'waiting'");
         List<Object> p = new ArrayList<>();
         List<String> kinds = ControlRoom.csv(q.get("kind")).stream().filter(KINDS::contains).toList();
-        if (!kinds.isEmpty()) { where.append(" AND w.kind IN (").append(String.join(",", Collections.nCopies(kinds.size(), "?"))).append(")"); p.addAll(kinds); }
+        if (!kinds.isEmpty()) {
+            where.append(" AND w.kind IN (?");
+            for (int i = 1; i < kinds.size(); i++) where.append(", ?");
+            where.append(")");
+            p.addAll(kinds);
+        }
         int soon = q.get("soon") != null && q.get("soon").matches("\\d{1,4}") ? Integer.parseInt(q.get("soon")) : 0;
         if (soon > 0) { where.append(" AND w.timeout_at IS NOT NULL AND w.timeout_at <= ?"); p.add(now().plus(Duration.ofHours(soon))); }
         String text = q.getOrDefault("q", "").strip().toLowerCase(Locale.ROOT);
