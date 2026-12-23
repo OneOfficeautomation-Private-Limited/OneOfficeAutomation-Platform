@@ -66,7 +66,7 @@ public final class ItemVersions {
 
     /** Removes an item's versions (when the thing it belongs to goes for good, such as a data store entity). */
     public void forget(String kind, String keyPrefix) {
-        db.update("DELETE FROM item_versions WHERE kind = ? AND (item_key = ? OR item_key LIKE ?)", kind, keyPrefix, keyPrefix + "/%");
+        db.update("DELETE FROM item_versions WHERE kind = ? AND (item_key = ? OR item_key LIKE ? ESCAPE '!')", kind, keyPrefix, Db.likeBelow(keyPrefix));
     }
 
     private static Map<String, Object> row(Map<String, Object> r) {

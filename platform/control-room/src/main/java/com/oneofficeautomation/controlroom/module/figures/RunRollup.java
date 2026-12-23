@@ -249,11 +249,11 @@ public final class RunRollup {
 
     /** A folder moved or was renamed: every agent path below it, as agentMoved. Call it inside the move's transaction. */
     public void folderMoved(String from, String to) {
-        String like = from.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%";
+        String like = com.oneofficeautomation.controlroom.Db.likeBelow(from);
         Set<String> paths = new TreeSet<>();
-        for (String t : BY_PATH) for (Map<String, Object> r : db().query("SELECT DISTINCT bot_path FROM " + t + " WHERE bot_path LIKE ?", like)) paths.add((String) r.get("bot_path"));
-        for (Map<String, Object> r : db().query("SELECT DISTINCT bot_path FROM run_output_names WHERE bot_path LIKE ?", like)) paths.add((String) r.get("bot_path"));
-        for (Map<String, Object> r : db().query("SELECT DISTINCT subject FROM savings_rates WHERE subject LIKE ?", like)) paths.add((String) r.get("subject"));
+        for (String t : BY_PATH) for (Map<String, Object> r : db().query("SELECT DISTINCT bot_path FROM " + t + " WHERE bot_path LIKE ? ESCAPE '!'", like)) paths.add((String) r.get("bot_path"));
+        for (Map<String, Object> r : db().query("SELECT DISTINCT bot_path FROM run_output_names WHERE bot_path LIKE ? ESCAPE '!'", like)) paths.add((String) r.get("bot_path"));
+        for (Map<String, Object> r : db().query("SELECT DISTINCT subject FROM savings_rates WHERE subject LIKE ? ESCAPE '!'", like)) paths.add((String) r.get("subject"));
         for (String p : paths) if (p.startsWith(from + "/")) agentMoved(p, to + p.substring(from.length()));
         version.incrementAndGet();
     }

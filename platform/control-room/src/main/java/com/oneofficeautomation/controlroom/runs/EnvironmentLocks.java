@@ -180,7 +180,7 @@ public final class EnvironmentLocks {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("released", n > 0);
         if (n == 0) {
-            Map<String, Object> other = db.one("SELECT run_id FROM environment_locks WHERE lock_key = ? OR lock_key LIKE ?", key(name), key(name) + "#%");
+            Map<String, Object> other = db.one("SELECT run_id FROM environment_locks WHERE lock_key = ? OR lock_key LIKE ? ESCAPE '!'", key(name), Db.likeText(key(name)) + "#%");
             out.put("message", other == null ? "The lock " + name + " was not held" : "The lock " + name + " is held by another run (" + other.get("run_id") + "), so it was left alone");
         }
         return out;
@@ -339,7 +339,7 @@ public final class EnvironmentLocks {
         Integer wait = whole(b.get("wait_limit"), MAX_LEASE, "Seconds a run waits for the lock");
         String desc = b.get("description") instanceof String s && !s.isBlank() ? (s.length() > 500 ? s.substring(0, 500) : s) : null;
         // a lock in use keeps its places: changing how many runs hold it waits until no run holds it
-        int heldNow = (int) cr.count("SELECT COUNT(*) AS n FROM environment_locks WHERE lock_key = ? OR lock_key LIKE ?", key(name), key(name) + "#%");
+        int heldNow = (int) cr.count("SELECT COUNT(*) AS n FROM environment_locks WHERE lock_key = ? OR lock_key LIKE ? ESCAPE '!'", key(name), Db.likeText(key(name)) + "#%");
         Map<String, Object> was = definition(name);
         int capWas = was != null && was.get("capacity") instanceof Number c ? c.intValue() : 1;
         if (heldNow > 0 && (cap == null ? 1 : cap) != capWas) throw new OoaException("CR.CONFLICT", "The lock is held now", "Change how many runs hold it once it is free.");
@@ -358,7 +358,7 @@ public final class EnvironmentLocks {
     public void undefine(User by, String name, String ip) {
         cr.require(by, "locks.manage", "define environment locks");
         String n = name(name);
-        if (cr.count("SELECT COUNT(*) AS n FROM environment_locks WHERE lock_key LIKE ?", key(n) + "#%") > 0) throw new OoaException("CR.CONFLICT", "The lock is held now", "Remove its definition once it is free.");
+        if (cr.count("SELECT COUNT(*) AS n FROM environment_locks WHERE lock_key LIKE ? ESCAPE '!'", Db.likeText(key(n)) + "#%") > 0) throw new OoaException("CR.CONFLICT", "The lock is held now", "Remove its definition once it is free.");
         db.update("UPDATE lock_definitions SET defined = FALSE, capacity = NULL, default_lease = NULL, wait_limit = NULL WHERE lock_key = ?", key(n));
         cr.audit.record(by.username(), "lock.undefine", "lock", n, null, "ok", ip);
     }
@@ -371,7 +371,7 @@ public final class EnvironmentLocks {
         int released = 0;
         for (Object o : names) {
             String n = name(o);
-            for (Map<String, Object> row : db.query("SELECT lock_key, run_id, name, bot_path, note FROM environment_locks WHERE lock_key = ? OR lock_key LIKE ?", key(n), key(n) + "#%"))
+            for (Map<String, Object> row : db.query("SELECT lock_key, run_id, name, bot_path, note FROM environment_locks WHERE lock_key = ? OR lock_key LIKE ? ESCAPE '!'", key(n), Db.likeText(key(n)) + "#%"))
                 if (db.update("DELETE FROM environment_locks WHERE lock_key = ? AND run_id = ?", row.get("lock_key"), row.get("run_id")) > 0) {
                     released++;
                     remember(n, (String) row.get("run_id"), row);

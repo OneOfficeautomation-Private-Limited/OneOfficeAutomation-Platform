@@ -45,18 +45,18 @@ class ManageReviewPoliciesTest {
         String sub = (String) policies.save(admin, null, Map.of("name", "Pay code", "kind", "code", "folders", List.of("Fin/Pay")), null).get("id");
         cr.checkin(admin, "Fin/Pay/Run.flow.json", RepositoryLifecycleTest.flow("run"), "v1", true, null);
 
-        cr.folders.rename(admin, "Fin", "Finance", null);
-        assertEquals(List.of("Finance"), policies.get(admin, ai).get("folders"));
-        assertEquals(List.of("Finance/Pay"), policies.get(admin, sub).get("folders"), "a folder below the renamed one moves too");
-        assertEquals("Fin AI", policies.guardrailsFor("Finance/Pay/Run.flow.json").get("name"), "the agent keeps its AI guardrails");
+        cr.folders.rename(admin, "Fin", "Fin_All", null);
+        assertEquals(List.of("Fin_All"), policies.get(admin, ai).get("folders"));
+        assertEquals(List.of("Fin_All/Pay"), policies.get(admin, sub).get("folders"), "a folder below the renamed one moves too");
+        assertEquals("Fin AI", policies.guardrailsFor("Fin_All/Pay/Run.flow.json").get("name"), "the agent keeps its AI guardrails");
         assertEquals(List.of(), policies.get(admin, ai).get("missing_folders"));
 
         // a move into another folder
-        cr.folders.rename(admin, "Finance/Pay", "Ops/Pay", null);
+        cr.folders.rename(admin, "Fin_All/Pay", "Ops/Pay", null);
         assertEquals(List.of("Ops/Pay"), policies.get(admin, sub).get("folders"));
         assertEquals("Pay code", cr.modules.service(com.oneofficeautomation.modules.governance.CodeAnalysis.class).policyFor("Ops/Pay/Run.flow.json").get("name"));
         List<Map<String, Object>> v = policies.versions(admin, sub);
-        assertTrue(String.valueOf(v.get(0).get("note")).contains("Finance/Pay moved to Ops/Pay"), "the move is a version of its own");
+        assertTrue(String.valueOf(v.get(0).get("note")).contains("Fin_All/Pay moved to Ops/Pay"), "the move is a version of its own");
         assertTrue(db.query("SELECT action FROM audit WHERE action = 'policy.folders_moved' AND object_id = ?", sub).size() >= 2);
 
         // a folder that has gone is shown as missing, and kept when the policy is saved again
