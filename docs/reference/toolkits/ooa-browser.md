@@ -700,8 +700,8 @@ Read an HTML table into a Data Table (first row as column names), or chosen colu
 | Lazy load | `lazy_load` | Yes/No | No | No | Main | The page adds rows as you scroll: scroll to the end and read again until no more rows appear. |
 | Session | `session` | Text | No | `browser` | More options | Session name. |
 | Wait up to (milliseconds) | `timeout_ms` | Number | No | `30000` | More options | How long to wait for the element, in milliseconds. Range: 0 to  |
-| Retries | `retries` | Number | No | `10` | More options | With lazy_load: the most times to scroll and read again. Range: 1 to 500 |
-| Retry wait (milliseconds) | `retry_wait_ms` | Number | No | `1000` | More options | With lazy_load: how long to wait after each scroll for new rows, in milliseconds. Range: 0 to 60000 |
+| Retries | `retries` | Number | No | `10` | More options | With lazy_load: the most times to scroll and read again. The run log says so when rows were still coming. Range: 1 to 500 |
+| Retry wait (milliseconds) | `retry_wait_ms` | Number | No | `1000` | More options | With lazy_load: how long to wait after each scroll for new rows, in milliseconds. It ends early when rows come; without new rows it waits three times before it takes the table as complete. Range: 0 to 60000 |
 
 **Results**
 
