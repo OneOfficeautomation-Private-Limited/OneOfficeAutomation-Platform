@@ -1,0 +1,43 @@
+# Full product test: defects
+
+Plan: `full-test-plan-2026-12-23.md`. Tested version: master `9dfc72f9`, on a local installation, signed in as administrator.
+
+## List 1: Part A, layer 1 (every page from outside)
+
+Measured: 44 menu pages at 1920, 1366, 1280, 1024 and 390 pixels; text contrast and text size at 1366. 16 page views were
+also looked at. Nothing was changed.
+
+Not covered yet: Private agents, the editor, My account, sign-in, Help, Studio on its own (steps A1, A6, A7); other roles
+than administrator; empty and very full lists (layer 2). Contrast was not measured on see-through or picture backgrounds.
+
+### Defects
+
+| # | Weight | Where | What a person sees | Cause |
+| --- | --- | --- | --- | --- |
+| L1-01 | High | Apps, every width above phone | The list and its filters are squeezed into 270 px; the rest of the page is empty | The page always keeps a column for the folder panel, but draws the panel only when an app is in a folder. The list then lands in the panel's column |
+| L1-02 | High | App connections > Mail accounts | The table leaves 380 px empty on the right; at 1024 it is 366 px wide and needs a sideways scroll bar | The same mistake: room is kept for the details panel when no account is picked |
+| L1-03 | High | All grouped pages, phone width | Some tabs are missing (Upcoming runs, Audit trail, Outside tools, Event subscriptions). They sit on a second row that is hidden behind a 1-row strip | The tab strip breaks into rows inside a box one row high |
+| L1-04 | Medium | 11 lists at 1366: Agents, Document Automation, AI agents, AI governance, Triggers, Model connections, Task inbox, Schedules, Agent APIs, Templates, Runner machines | A sideways scroll bar; the last columns and the row menu are out of sight. Worst: AI agents (466 px), AI governance (412), Document Automation (392), Agents (306), Triggers (297) | Too many columns shown at first, and wide fixed columns |
+| L1-05 | Medium | Agents and other folder trees | Long folder names push the number of agents out of sight, and there is no hint with the full name | The name does not shrink; the count is pushed over the edge |
+| L1-06 | Medium | Dashboards at 1024 and below | The whole page scrolls sideways; Latest runs sticks out of its card | The table there has no scroll box of its own |
+| L1-07 | Medium | Phone width: Agent activity, Schedules, Task inbox, My apps, Runner machines, Users, Audit trail, Model names, Licenses, Templates, Status, Dashboards | The page scrolls sideways | Buttons on one line that does not break; Model names has a table without a scroll box; Templates has a long address that does not break |
+| L1-08 | Medium | Status and Dashboards | Labels of the figures are cut without a hint: "Average successful run time" already at 1366, nearly all on a phone ("Ope", "Com", "Faile") | Fixed number of figures per row |
+| L1-09 | Low | Every list with agents | The agent's name stands about 5 px higher than its icon, so rows look crooked | The icon and the name are lined up differently |
+| L1-10 | Low | Agents, Task inbox, AI governance at 1366 | One or two filters drop to a second line although there is free room beside them | The right-hand tools take their room first |
+| L1-11 | Low | AI governance | Purpose shows `studio_assistant` and Model shows `openai_compatible/...`: inside names, not words | The stored value is shown as it is |
+| L1-12 | Low | Whole product | Dates are written in several ways: "11/26/2026, 1:03:35 AM", "Dec 22 09:07 AM", "Nov 29, 8:1..", "25 days ago" | About 20 different ways of writing dates in the code instead of one |
+| L1-13 | Low | Apps | Two lines close together under the title | The heading and the list body each draw one |
+| L1-14 | Low | Document Automation | The line under the title starts with a loose dot because Help is missing there | The dot is drawn without the link before it |
+| L1-15 | Low | AI governance | The path reads "AI governance > AI governance"; the figures end in a half-empty second row | Group and page have the same name; 8 figures in rows of 6 |
+| L1-16 | Low | Licenses | "Licenses" in the menu, "licence" on the page; an extra empty column in the Seats table | Two spellings; an empty heading for the row menu |
+
+### For the owner to decide
+
+| # | Where | What | Choice |
+| --- | --- | --- | --- |
+| L1-D1 | Templates | "The store's template catalogue cannot be reached (HTTP 401)": the store has asked for a sign-in since 11 December, so no installation can read its catalogue | Make only the catalogue file public, or leave the store closed and hide the message until it opens |
+
+### In order
+
+No failed request on any page. No page stuck on Loading. No `undefined` or `NaN`. No button or field without a name.
+No text paler than the accessibility rule allows. All 44 pages fit at 1920 except Apps and long folder names.
