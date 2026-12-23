@@ -49,6 +49,13 @@ subprojects {
     }
 }
 
+/** The tests of every feature module (platform/modules), a new one included: CI runs them on PostgreSQL and SQL Server too. */
+tasks.register("featureModuleTests") {
+    group = "verification"
+    description = "Runs the tests of every feature module"
+    dependsOn(subprojects.filter { it.projectDir.parentFile.name == "modules" }.map { it.path + ":test" })
+}
+
 /**
  * System properties that are folders on this computer: passed to the test JVM but not part of the build cache key
  * (docs/architecture/13-modules.md, phase 7), so a test result is reused across checkouts and CI runners. What is in

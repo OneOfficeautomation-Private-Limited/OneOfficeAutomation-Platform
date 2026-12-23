@@ -108,6 +108,17 @@ describe("Users (manage review, People)", () => {
     expect(within(d).queryByRole("button", { name: "Reset password…" })).toBeNull();   // no users.reset
   });
 
+  it("offers Unlock, but no reset, for someone you may only unlock", async () => {
+    const { api } = fakeApi({ userDetail: async () => ({ id: "u8", username: "vic", role: "viewer", roles: ["viewer"], further_roles: [], enabled: true, may_act: false, may_unlock: true,
+      locked_until: new Date(Date.now() + 600000).toISOString(), source: "local" }) });
+    location.hash = "#/users?user=vic";
+    render(<Users api={api} user={me("helpdesk", ["users.reset"])} onNotice={() => {}} />);
+    const d = await screen.findByRole("dialog", { name: "User vic" });
+    fireEvent.click(within(d).getByRole("tab", { name: "Sign-in and security" }));
+    expect(within(d).getByRole("button", { name: "Unlock" })).toBeTruthy();
+    expect(within(d).queryByRole("button", { name: "Reset password…" })).toBeNull();
+  });
+
   it("says when someone has more permissions than you", async () => {
     const { api } = fakeApi({ userDetail: async () => ({ id: "u9", username: "boss", role: "admin", roles: ["admin"], further_roles: [], enabled: true, may_act: false, source: "local" }) });
     location.hash = "#/users?user=boss";

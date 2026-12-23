@@ -64,7 +64,17 @@ class ManageReviewPeopleTest {
         assertEquals("CR.FORBIDDEN", code(() -> cr.createUser(hd, "nobody1", "N", "viewer", null)));
         ControlRoom.User vic = person("vic_view", "viewer");
         db.update("UPDATE users SET failed = 5, locked_until = ? WHERE id = ?", ControlRoom.now().plusSeconds(600), vic.id());
-        assertEquals("CR.FORBIDDEN", code(() -> cr.unlockUser(hd, vic.id(), null)), "a viewer has permissions the helpdesk role lacks");
+        assertEquals("CR.FORBIDDEN", code(() -> cr.resetPassword(hd, vic.id(), "Forgot it", null)), "a viewer has permissions the helpdesk role lacks");
+        assertEquals(true, cr.userDetail(hd, vic.id()).get("may_unlock"));
+        assertEquals(false, cr.userDetail(hd, vic.id()).get("may_act"));
+        cr.unlockUser(hd, vic.id(), null);   // unlocking gives no access, so it does not need the viewer's permissions
+        assertNull(db.one("SELECT locked_until FROM users WHERE id = ?", vic.id()).get("locked_until"));
+        for (String guarded : List.of(pm.id(), idOf("admin"), person("ray_any", "run_anyone").id())) {   // administrators and people who manage the platform or its people
+            assertEquals("CR.FORBIDDEN", code(() -> cr.unlockUser(hd, guarded, null)));
+            assertEquals(false, cr.userDetail(hd, guarded).get("may_unlock"));
+        }
+        cr.unlockUser(pm, hd.id(), null);
+        assertEquals("CR.FORBIDDEN", code(() -> cr.unlockUser(vic, hd.id(), null)), "it still needs the reset permission");
         ControlRoom.User hd2 = person("hal_desk2", "helpdesk");
         db.update("UPDATE users SET failed = 5, locked_until = ? WHERE id = ?", ControlRoom.now().plusSeconds(600), hd2.id());
         cr.unlockUser(hd, hd2.id(), null);   // someone within its own permissions

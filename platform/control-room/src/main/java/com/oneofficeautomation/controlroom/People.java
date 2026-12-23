@@ -15,7 +15,7 @@ import static com.oneofficeautomation.controlroom.ControlRoom.*;
  * two-step sign-in, unlock) and roles.manage. users.manage still gives all five, so existing custom roles keep working
  * (ControlRoom.allowed asks {@link #PARTS}); the schema upgrade also writes the five into roles that had it.</li>
  * <li>P1/P2: only administrators give or take the administrator role, change their own roles or shape roles with
- * permissions they do not hold; acting on someone (edit, reset, unlock, delete) needs every permission that person has.</li>
+ * permissions they do not hold; acting on someone (edit, reset, delete) needs every permission that person has; unlocking has its own rule (requireMayUnlock).</li>
  * <li>P3: the last enabled administrator is kept, checked inside the transaction with every administrator's row locked.</li>
  * <li>P4: where rules name a user, team or role ({@link #ruleUses}).</li>
  * <li>P6: where an account comes from ({@link #source}); the directory owns the role (directory and SCIM) and the
@@ -67,7 +67,7 @@ public final class People {
     public void requireRolesView(User by) { if (!cr.can(by, ROLES) && !cr.can(by, CREATE) && !cr.can(by, EDIT)) throw denied("see the roles"); }
 
     /**
-     * P1/P2: acting on another person (changing them, resetting their password or two-step sign-in, unlocking, deleting).
+     * P1/P2: acting on another person (changing them, resetting their password or two-step sign-in, deleting).
      * Administrators may act on anyone; others only on people who are not administrators and whose every permission they
      * have themselves. Acting on yourself is decided by the caller.
      */
@@ -79,6 +79,26 @@ public final class People {
         if (admin || !effective(by.username(), by.role()).containsAll(effective(name, role)))
             throw new OoaException("CR.FORBIDDEN", name + " has permissions you do not have, so only an administrator may " + what,
                     "Ask an administrator to do it.");
+    }
+
+    /** Permissions that run the platform or its people: someone who has one you lack is unlocked by an administrator. */
+    static final Set<String> GUARDED = Set.of(UMBRELLA, CREATE, EDIT, DELETE, RESET, ROLES, RUN_AS_ANYONE, "settings.manage", "lockers.manage",
+            "repo.production", "repo.permissions", "lifecycle.import", "devices.manage");
+
+    /**
+     * Unlocking someone after failed sign-ins. It gives no access (the password stays, and is not shown), so unlike a
+     * password reset it does not need every permission the person has: a helpdesk role unlocks everyone except
+     * administrators and people with a guarded permission it lacks itself.
+     */
+    public void requireMayUnlock(User by, Map<String, Object> target) {
+        String name = String.valueOf(target.get("username"));
+        if (name.equals(by.username()) || isAdmin(by)) return;
+        String role = (String) target.get("role");
+        Set<String> beyond = effective(name, role);
+        beyond.retainAll(GUARDED);
+        beyond.removeAll(effective(by.username(), by.role()));
+        if (cr.rolesOf(name, role).contains("admin") || !beyond.isEmpty())
+            throw new OoaException("CR.FORBIDDEN", name + " manages the platform or its people, so only an administrator may unlock them", "Ask an administrator to do it.");
     }
 
     /** P1: giving someone a role. The administrator role only by administrators; other roles only when you have all their permissions. */
@@ -320,11 +340,11 @@ public final class People {
         cr.audit.record(by.username(), "user.mfa_reset", "user", (String) r.get("username"), Map.of("reason", why, "mailed", mailed), "ok", ip);
     }
 
-    /** Unlocks an account locked after failed sign-ins (the password stays); P2: only for people within your own permissions. */
+    /** Unlocks an account locked after failed sign-ins (the password stays); who may be unlocked: requireMayUnlock. */
     public void unlock(User by, String idOrName, String ip) {
         cr.require(by, RESET, "unlock accounts");
         Map<String, Object> r = target(idOrName);
-        requireMayActOn(by, r, "unlock them");
+        requireMayUnlock(by, r);
         cr.db.update("UPDATE users SET failed = 0, locked_until = NULL WHERE id = ?", r.get("id"));
         cr.audit.record(by.username(), "user.unlock", "user", (String) r.get("username"), null, "ok", ip);
     }

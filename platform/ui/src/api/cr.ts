@@ -157,7 +157,7 @@ export type CrPerson = { id: string; username: string; display_name?: string | n
   email?: string | null; role: string; roles?: string[]; enabled: boolean; must_change?: boolean; last_login?: string | null; created?: string | null;
   locked_until?: string | null; mfa_enabled?: boolean;
   /** Manage review P6/P9: where the account comes from (local, directory, sso), its status worked out on the server, and whether you may act on them. */
-  source?: "local" | "directory" | "sso"; directory?: string | null; status?: string; may_act?: boolean };
+  source?: "local" | "directory" | "sso"; directory?: string | null; status?: string; may_act?: boolean; may_unlock?: boolean };
 /** Manage review P9: one page of the Users list from the server (total: those that match; all, active, locked: everyone). */
 export type CrUsersPage = { users?: CrPerson[]; total?: number; all?: number; active?: number; locked?: number };
 /** Manage review P10: one line of a CSV import, as the preview or the import says it. */

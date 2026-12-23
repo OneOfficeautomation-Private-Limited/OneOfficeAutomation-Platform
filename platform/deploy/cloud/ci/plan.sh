@@ -20,12 +20,25 @@ gate() {
     return 255
 }
 
+# macos_failed SHA: whether a macOS test of the commit really failed (macos.yml). GitHub sometimes has no macOS machine for
+# hours: such a job ends without having run a step and does not count, nor does a run that is not finished or not found.
+macos_failed() {
+    local api="repos/${GITHUB_REPOSITORY:-}/actions" run n
+    run="$(gh api "$api/workflows/macos.yml/runs?head_sha=$1&per_page=1" --jq '.workflow_runs[0].id // empty' 2> /dev/null)" || run=""
+    [[ "$run" =~ ^[0-9]+$ ]] || { note "No macOS result for this commit."; return 1; }
+    n="$(gh api "$api/runs/$run/jobs" --jq '[.jobs[] | select((.conclusion == "failure" or .conclusion == "timed_out") and (.steps | length) > 0)] | length' 2> /dev/null)" || n=""
+    [[ "$n" =~ ^[1-9][0-9]*$ ]]
+}
+
 git fetch -q origin master
 master="$(git rev-parse origin/master)"
 case "$ACTION" in
     deploy-master)
         sha="${RUN_SHA:-$master}"
         [[ "$sha" == "$master" ]] || stop "A newer commit is on master ($master); its own CI run deploys it."
+        if [[ -n "${RUN_SHA:-}" ]] && macos_failed "$sha"; then
+            stop "A macOS test of $sha failed; nothing is deployed. Fix it, or start this workflow by hand to deploy anyway."
+        fi
         id="m-${sha:0:12}"
         rc=0; live="$(gate "current $OOA_ENV")" || rc=$?
         (( rc != 255 )) || die "the server cannot be reached over ssh (refused or timed out three times); nothing was built or deployed. Check the server and its firewall, then re-run this job."

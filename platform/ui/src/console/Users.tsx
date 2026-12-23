@@ -520,13 +520,14 @@ function UserPage({ api, id, self, selfAdmin, roles, runners, perms, onClose, on
     else run(() => api.resetTwoStep(u.id, reason), "Two-step sign-in reset for " + u.username + "; they set it up again."); };
   // manage review P1/P11: what you may do here follows your permissions, and whether this person is within them (may_act)
   const mayAct = u.may_act !== false;
+  const mayUnlock = perms.includes("users.reset") && (u.may_unlock ?? mayAct);   // unlocking gives no access, so more people may do it
   const mayReset = perms.includes("users.reset") && mayAct, mayEdit = perms.includes("users.edit") && mayAct;
   // your own roles are for another administrator to change; the directory sets the main role of the people it provides (P6)
   const ownRolesLocked = isSelf && !selfAdmin;
   const directoryRole = u.directory === "ldap" || u.directory === "scim", directoryEnabled = u.directory === "scim";
   const more = [...(mayReset ? [{ key: "password", label: "Reset password…", onSelect: () => setAsk({ kind: "password", id: u.id, username: u.username }) }] : []),
     ...(mayReset && u.mfa_enabled ? [{ key: "twostep", label: "Reset two-step sign-in…", onSelect: () => setAsk({ kind: "twostep", id: u.id, username: u.username }) }] : []),
-    ...(mayReset && state === "locked" ? [{ key: "unlock", label: "Unlock", onSelect: () => { run(() => api.unlockUser(u.id), "Unlocked " + u.username + "."); } }] : []),
+    ...(mayUnlock && state === "locked" ? [{ key: "unlock", label: "Unlock", onSelect: () => { run(() => api.unlockUser(u.id), "Unlocked " + u.username + "."); } }] : []),
     ...(!isSelf && mayAct && perms.includes("users.delete") ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setConfirmDelete(true) }] : [])];
 
   return (
@@ -587,10 +588,10 @@ function UserPage({ api, id, self, selfAdmin, roles, runners, perms, onClose, on
           <dt>Two-step sign-in</dt><dd>{u.mfa_enabled ? "On" : "Off"}</dd>
           <dt>Password</dt><dd>{u.must_change ? "A temporary one: they choose their own at the next sign-in" : "Their own"}</dd>
         </dl>
-        {mayReset && <span className="cc-inline">
-          <Button kind="secondary" onClick={() => setAsk({ kind: "password", id: u.id, username: u.username })}>Reset password…</Button>
-          {u.mfa_enabled && <Button kind="secondary" onClick={() => setAsk({ kind: "twostep", id: u.id, username: u.username })}>Reset two-step sign-in…</Button>}
-          {state === "locked" && <Button kind="secondary" onClick={() => run(() => api.unlockUser(u.id), "Unlocked " + u.username + ".")}>Unlock</Button>}
+        {(mayReset || (mayUnlock && state === "locked")) && <span className="cc-inline">
+          {mayReset && <Button kind="secondary" onClick={() => setAsk({ kind: "password", id: u.id, username: u.username })}>Reset password…</Button>}
+          {mayReset && u.mfa_enabled && <Button kind="secondary" onClick={() => setAsk({ kind: "twostep", id: u.id, username: u.username })}>Reset two-step sign-in…</Button>}
+          {mayUnlock && state === "locked" && <Button kind="secondary" onClick={() => run(() => api.unlockUser(u.id), "Unlocked " + u.username + ".")}>Unlock</Button>}
         </span>}
       </div>}
     </div>

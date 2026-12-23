@@ -196,7 +196,7 @@ describe("Model connections and names (CN1, CN2, CN6, CN7)", () => {
     fireEvent.click(await screen.findByText("gpt"));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: /^Save/ }));
-    expect(await within(dialog).findByText(/proxy.example.org/)).toBeTruthy();
+    expect(await within(dialog).findByText("proxy.example.org", { exact: false })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Send the key to the new host" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.body!.confirm_host_change === true)).toBe(true));
   });

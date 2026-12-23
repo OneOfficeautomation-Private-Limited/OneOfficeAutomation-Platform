@@ -32,6 +32,8 @@ class DatabaseEnginesTest {
         // two-argument SUBSTRING gets a length; the reserved column name is bracketed, external_secret is not
         assertEquals("UPDATE bots SET path = CONCAT(?, SUBSTRING(path, ?, 2147483647)) WHERE path LIKE ?",
             SqlServerDialect.translate("UPDATE bots SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?").sql());
+        assertEquals("UPDATE ideas SET [plan] = ?, plan_date = ? WHERE id = ?", SqlServerDialect.translate("UPDATE ideas SET plan = ?, plan_date = ? WHERE id = ?").sql());
+        assertEquals("ALTER TABLE ideas ADD [plan] NVARCHAR(4000)", SqlServerDialect.ddl("ALTER TABLE ideas ADD COLUMN plan VARCHAR(4000)"));
         assertEquals("UPDATE lockers SET [external] = NULL, external_secret = NULL WHERE name = ?",
             SqlServerDialect.translate("UPDATE lockers SET external = NULL, external_secret = NULL WHERE name = ?").sql());
     }
