@@ -264,7 +264,7 @@ Text with a bare `$name` inside other text gets a note that it is sent literally
   `{flow, path}`), which uses that folder's code analysis policy (`CodeAnalysis.policyFor`), the same rules as the
   check-in gate. Not signed in, Studio runs the built-in rules itself (`CodeAnalysis.analyzeWithDefaults`) and the tab
   says "Default rules: not signed in". Each problem has a severity (schema problems are errors) and, for analysis
-  findings, a rule chip (`empty_catch`, …) linking to the rule's help (help key `rule:<id>`). The tab counts errors,
+  findings, a rule chip (**Empty catch**, …) linking to the rule's help (help key `rule:<id>`). The tab counts errors,
   warnings and notes, and filters by severity, by rule and by text. The status bar counts errors and warnings apart.
   Automatic checks and Save still run only the schema check.
 

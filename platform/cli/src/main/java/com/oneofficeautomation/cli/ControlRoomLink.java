@@ -91,7 +91,7 @@ final class ControlRoomLink {
         if (auth) b.header("Authorization", "Bearer " + token);
         HttpResponse<String> r;
         try { r = http.send(b.build(), HttpResponse.BodyHandlers.ofString()); }
-        catch (IOException e) { throw new OoaException("STUDIO.CR_UNREACHABLE", "Cannot reach One CommandCenter at " + url + (e.getMessage() == null ? "" : ": " + e.getMessage()), "Check the address and that One CommandCenter is running."); }
+        catch (IOException e) { throw new OoaException("STUDIO.CR_UNREACHABLE", "Cannot reach One CommandCenter at " + url + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the address and that One CommandCenter is running."); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("STUDIO.INTERRUPTED", "Interrupted", "Try again; if it keeps happening, look in the runner's or Studio's log for this code."); }
         Object parsed;
         try { parsed = r.body().isBlank() ? Map.of() : JsonLite.parse(r.body()); } catch (IllegalArgumentException e) { throw new OoaException("STUDIO.CR_BAD_RESPONSE", "Unexpected answer from " + url + " (HTTP " + r.statusCode() + ")", "Check One CommandCenter address."); }

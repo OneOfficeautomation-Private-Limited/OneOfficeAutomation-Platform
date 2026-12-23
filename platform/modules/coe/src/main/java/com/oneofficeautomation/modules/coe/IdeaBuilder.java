@@ -29,13 +29,13 @@ public final class IdeaBuilder {
         Map<String, Object> in = mapOf(raw, "the build settings");
         String folder = str(in.get("folder"), "the folder", 200, false).replace('\\', '/').replaceAll("^/+|/+$", "");
         if (folder.isEmpty()) folder = "Ideas";
-        if (folder.contains("..") || !folder.matches("[A-Za-z0-9 ._()/-]+")) throw bad("The folder is letters, digits, spaces and . _ ( ) -, with / between folders");
+        if (folder.contains("..") || !folder.matches("[/" + com.oneofficeautomation.controlroom.repository.RepoNames.NAME_CHARS + "]+")) throw bad("The folder is letters, digits, spaces and . _ ( ) -, with / between folders");
         return new LinkedHashMap<>(Map.of("folder", folder));
     }
 
     /** A name the repository accepts: letters, digits, spaces and . _ ( ) -. */
     static String fileName(String title) {
-        String n = title.replaceAll("[^A-Za-z0-9 ._()-]+", " ").replaceAll("\\s+", " ").trim().replaceAll("^[.]+", "");
+        String n = com.oneofficeautomation.controlroom.repository.RepoNames.composed(title).replaceAll("[^" + com.oneofficeautomation.controlroom.repository.RepoNames.NAME_CHARS + "]+", " ").replaceAll("\\s+", " ").trim().replaceAll("^[.]+", "");
         if (n.isEmpty()) n = "Idea";
         return n.length() > 80 ? n.substring(0, 80).trim() : n;
     }

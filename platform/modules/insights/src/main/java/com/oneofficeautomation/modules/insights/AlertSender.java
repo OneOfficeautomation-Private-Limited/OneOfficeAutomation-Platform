@@ -142,7 +142,7 @@ public final class AlertSender {
             Thread.currentThread().interrupt();
             return new Outcome(false, 0, true, "Stopped while sending");
         } catch (Exception e) {
-            return new Outcome(false, 0, true, "No answer: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            return new Outcome(false, 0, true, "No answer: " + com.oneofficeautomation.sdk.NetErrors.reason(e, null));
         }
     }
 

@@ -21,7 +21,7 @@ import com.oneofficeautomation.controlroom.ControlRoom.User;
 public final class RepoFiles {
     public static final long MAX_BYTES = 25L * 1024 * 1024;
     public static final long MAX_PER_RUN = 50L * 1024 * 1024;
-    static final Pattern FILE = Pattern.compile("^[A-Za-z0-9 _.()-]+(/[A-Za-z0-9 _.()-]+){0,8}$");
+    static final Pattern FILE = Pattern.compile("^[" + RepoNames.NAME_CHARS + "]+(/[" + RepoNames.NAME_CHARS + "]+){0,8}$");
     private final ControlRoom cr;
     private final Db db;
     private final Path store;
@@ -38,7 +38,7 @@ public final class RepoFiles {
     }
 
     public static String check(String path) {
-        String p = path == null ? "" : path.trim().replace('\\', '/');
+        String p = path == null ? "" : RepoNames.composed(path).trim().replace('\\', '/');
         if (!FILE.matcher(p).matches() || p.contains("..") || p.matches(".*\\.(flow|process|form)\\.json$"))
             throw new OoaException("CR.BAD_PATH", "Invalid file path '" + path + "'", "Use folders and a file name, e.g. Finance/Templates/invoice.xlsx (agents are checked in from OneAgentStudio).");
         return p;

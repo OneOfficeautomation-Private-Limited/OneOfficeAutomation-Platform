@@ -1442,13 +1442,15 @@ describe("new Studio", () => {
       "Take a screenshot when it catches an error", "Raise the error again after these steps"];
     const at = labels.map((l) => screen.getByLabelText(new RegExp("^" + l)));
     for (let i = 1; i < at.length; i++) expect(at[i - 1].compareDocumentPosition(at[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(screen.getByLabelText("Keep the error message in") as HTMLElement).getByRole("option", { name: "+ New String variable" })).toBeTruthy();
+    expect(within(screen.getByLabelText("Keep the error message in") as HTMLElement).getByRole("option", { name: "+ New Text variable" })).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/^On error, continue with the next step/));
     fireEvent.click(screen.getByLabelText(/^Raise the error again/));
     // fold the Try: its line shows how many steps it hides
+    const count = () => steps.querySelector(".st-steps-foot")!.textContent!.match(/\d+ steps?/)![0], before = count();
     fireEvent.click(within(steps).getByRole("button", { name: "Fold line 1" }));
     expect(within(steps).getByText("1 step folded")).toBeTruthy();
     expect(within(steps).queryByRole("button", { name: "Finally (always)" })).toBeNull();
+    expect(count()).toBe(before);   // folded steps still count (L4-05)
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(created.some((c: any) => c.saved?.ui?.collapsed?.length === 1)).toBe(true));
     const saved = (created.filter((c: any) => c.saved).pop() as any).saved;
@@ -2275,7 +2277,7 @@ describe("new Studio", () => {
     expect(created).toContainEqual({ analyzed: "Finance/Invoices/Invoice intake.flow.json" });
     const panel = screen.getByRole("region", { name: "Problems" });
     expect(within(panel).getByText("Default rules: not signed in")).toBeTruthy();
-    const chip = within(panel).getByRole("link", { name: "empty_catch" });
+    const chip = within(panel).getByRole("link", { name: "Empty catch" });
     expect(chip.getAttribute("href")).toMatch(/\/go\?k=rule%3Aempty_catch&/);
     expect(within(panel).getByLabelText("Problems by severity").textContent).toContain("2 warnings");
     fireEvent.change(within(panel).getByLabelText("Show severity"), { target: { value: "error" } });

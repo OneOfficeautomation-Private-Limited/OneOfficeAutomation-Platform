@@ -18,6 +18,8 @@ export const PUBLIC_COLUMNS: Column[] = [{ key: "type", label: "Type" }, { key: 
 export const PUBLIC_HIDDEN_KEY = "automation.public.columns.hidden";
 /** A laptop's window: lists start with fewer columns there; what a person chose in Columns always counts (full test 23 Dec 2026). */
 export const onLaptop = (): boolean => !!window.matchMedia?.("(max-width: 1440px)").matches;
+/** A phone: the folder tree starts folded, so the list has the width (its strip opens it; the choice is remembered). */
+export const onPhone = () => typeof window !== "undefined" && window.innerWidth <= 760;
 export const PUBLIC_HIDDEN = ["platform", "label", "analysis", "size", "by", ...(onLaptop() ? ["type"] : [])];   // the icon says the type
 export { listTime } from "../components/time";
 /** An item of the agent repository's type, from its file name. */

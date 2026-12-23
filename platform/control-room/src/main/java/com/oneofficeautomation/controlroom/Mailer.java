@@ -87,7 +87,7 @@ public final class Mailer {
             c.cmd(message(from, rcpt, subject, body, attachments) + "\r\n.", 250);
             try { c.cmd("QUIT", 221); } catch (RuntimeException ignored) { }
         } catch (IOException e) {
-            throw new OoaException("MAIL.FAILED", "Could not reach the mail server " + host + ":" + port + ": " + e.getMessage(), hint);
+            throw new OoaException("MAIL.FAILED", "Could not reach the mail server " + host + ":" + port + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), hint);
         }
     }
 
@@ -147,9 +147,9 @@ public final class Mailer {
         m.append("MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"").append(boundary).append("\"\r\n\r\n");
         m.append("--").append(boundary).append("\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n").append(encoded).append("\r\n");
         for (Attachment a : attachments) {
-            String name = a.name().replaceAll("[^A-Za-z0-9 ._-]", "_");
+            String name = a.name().replaceAll("[^A-Za-z0-9 ._-]", "_"), disposition = com.oneofficeautomation.controlroom.repository.RepoNames.attachment(a.name());
             m.append("--").append(boundary).append("\r\nContent-Type: ").append(a.contentType()).append("; name=\"").append(name).append("\"\r\n")
-             .append("Content-Disposition: attachment; filename=\"").append(name).append("\"\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+             .append("Content-Disposition: ").append(disposition).append("\r\nContent-Transfer-Encoding: base64\r\n\r\n")
              .append(mime.encodeToString(a.bytes())).append("\r\n");
         }
         m.append("--").append(boundary).append("--");

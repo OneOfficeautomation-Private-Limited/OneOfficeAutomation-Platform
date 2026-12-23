@@ -206,7 +206,7 @@ public final class Alerts {
      */
     public Map<String, Object> saveRule(User by, String id, Map<String, Object> b, String ip) {
         ctx.require(by, "alerts.manage", "manage alert rules");
-        String name = String.valueOf(b.getOrDefault("name", "")).trim();
+        String name = b.get("name") instanceof String given ? given.trim() : "";
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Alert rule names have 1 to 120 characters");
         Map<String, Object> before = id == null || id.isBlank() ? null : visibleRule(by, id);
         if (name.startsWith(MINE) && (before == null || !String.valueOf(before.get("name")).startsWith(MINE)))

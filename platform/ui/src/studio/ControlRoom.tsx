@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiFailure, type CrStatus, type RepoAgent, type RepoVersion, type StudioApi, errorText } from "../api/client";
 import { Button, Dialog, Field, Icon, IconTile, Menu, SidePanel, Splitter, TextInput, Tree, usePanelSize, usePersistent, type TreeNode } from "../components";
-import { Analysis, ColumnsDialog, labelText, listTime, PUBLIC_COLUMNS, PUBLIC_HIDDEN, PUBLIC_HIDDEN_KEY, sizeText, typeOf } from "./columns";
+import { Analysis, ColumnsDialog, labelText, listTime, PUBLIC_COLUMNS, PUBLIC_HIDDEN, PUBLIC_HIDDEN_KEY, sizeText, typeOf, onPhone } from "./columns";
 import { VersionsDialog, type CompareHost } from "./VersionCompare";
 import { repoPathProblem } from "./repoNames";
 
@@ -155,7 +155,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
     publicListView.expanded = [...next];
     return next;
   });
-  const [foldersHidden, setFoldersHidden] = usePersistent("panel.public.folders.hidden", false);
+  const [foldersHidden, setFoldersHidden] = usePersistent("panel.public.folders.hidden", onPhone());
   const [foldersWidth, setFoldersWidth] = usePanelSize("public.folders");
   const foldersPanel = useRef<HTMLElement | null>(null);
   const [hiddenCols, setHiddenCols] = usePersistent<string[]>(PUBLIC_HIDDEN_KEY, PUBLIC_HIDDEN);

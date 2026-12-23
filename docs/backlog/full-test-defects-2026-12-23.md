@@ -79,3 +79,31 @@ first need a filled form, what a window does after Save (layer 4), other roles, 
 | L3-05 | Low | AI governance > an AI agent | Ten columns in a panel for five | A wider panel |
 | L3-06 | Low | Create policy | What a rule checks was cut off without a hint | The text breaks |
 | L3-07 | Low | Toolkit connections, Task inbox, policy settings | `timeout_seconds`, `document_id`, `min steps` as labels | Written as words |
+
+## List 3: layer 4 (the editor, single options, other roles, phone width)
+
+Made on a separate test server with about 230 users, 130 shared values, long names and names in other scripts. Every tab,
+window, menu and step kind of the editor; the forms for new things with right, wrong, too long and empty input; saving,
+reading back, eight people creating the same name at once; and what an administrator, a builder, a runner user and a
+viewer may see and do.
+
+| # | Weight | Where | What a person saw | Fixed by |
+| --- | --- | --- | --- | --- |
+| L4-01 | High | Agents, folders, shared values, calendars, connections, downloads | A name in German, Japanese, Arabic or any script but English was refused | Letters of every language are allowed; the file gets a safe inner id |
+| L4-02 | Medium | Editor | The bar above the steps lost buttons in a narrow window | It breaks to a second line |
+| L4-03 | Low | Editor | Line numbers above 99 ran into the step icon | The column grows with the number |
+| L4-04 | Medium | Editor > choose a variable | The list did not take the keyboard, Esc did nothing; types shown as `String` | It takes the keyboard; types in words |
+| L4-05 | Low | Editor | The step count left out steps in folded blocks | It counts all |
+| L4-06 | Medium | New agent, new folder | Names Windows cannot store (`CON`, a dot at the end) or very long ones were accepted | Refused with the reason |
+| L4-07 | Medium | Every form | A text that is too long answered with a database error | The message names the text and its limit |
+| L4-08 | Medium | Every form | Wrong kinds of values answered "Server error", or were saved as "null" | A plain refusal; the detail goes to the server log |
+| L4-09 | High | Form editor, Task inbox | A password field was shown as Text, its Type box was empty, and in the Task inbox the password was readable while typed | "Password (hidden while typed)" is a kind of field; the inbox hides it and shows help texts |
+| L4-10 | Low | Form, object and workflow editor | Settings stood without room between them; "Add a field" broke over two lines | Room between them, one line |
+| L4-11 | Low | Workflow > Who does what | The table used half the page | The full width |
+| L4-12 | Medium | Agents > Private on a phone | The folders took the width; the list was unreadable | Folders start folded on a phone |
+| L4-13 | Low | Sign-in | No cursor in the first box, another blue than the product, the button's word at the left edge | All three |
+| L4-14 | Medium | `ooa manifest`, `ooa run` and others written to a file or read by another program | Written in Windows' own characters: broken JSON for every reader that expects UTF-8 | UTF-8 when the output is not a console window |
+| L4-15 | Low | Steps, runners and settings that cannot reach an address | "Cannot reach ...: null" or a Java class name | One place in the code says why: refused, unknown name, no answer in time |
+| L4-16 | Low | Steps given wrong data | "Cannot convert ... to Number" did not say which field; Round with a huge number of decimals and Group and summarize with an empty entry showed inner words | The field is named; both answer in words |
+
+Also: names of rules in Problems and the message after a capture that times out are written in words, once.

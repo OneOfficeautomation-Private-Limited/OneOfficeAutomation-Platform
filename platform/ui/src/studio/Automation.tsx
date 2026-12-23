@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEven
 import type { Blueprint, NewItemKind, RepoState, StudioApi, WorkspaceNode } from "../api/client";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, Icon, IconTile, is, keyOf, Menu, choiceText, choicesOf, choiceHas, pointerOf, SidePanel, Splitter, TextInput, Tree, TreeTools, allIds, usePanelSize, usePersistent, type MenuItem, type MenuPoint, type TreeNode } from "../components";
 import { AUTOMATION_HELP, PUBLIC_HELP } from "./studioHelp";
-import { Analysis, ColumnsDialog, labelText, sizeText, type Column } from "./columns";
+import { Analysis, ColumnsDialog, labelText, sizeText, type Column, onPhone } from "./columns";
 import { CreateDialog } from "./CreateDialog";
 import type { RepoRequest } from "./ControlRoom";
 import type { StudioView } from "./CommandMenu";
@@ -113,7 +113,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
   });
   const [creating, setCreating] = useState<ItemType | null>(null);
   const [createIn, setCreateIn] = useState("");   // the folder a new item goes in: the open folder, or one chosen in the dialog
-  const [foldersHidden, setFoldersHidden] = usePersistent("panel.folders.hidden", false);
+  const [foldersHidden, setFoldersHidden] = usePersistent("panel.folders.hidden", onPhone());
   const [hiddenCols, setHiddenCols] = usePersistent<string[]>("automation.private.columns.hidden", ["platform", "label", "analysis", "size", "by"]);
   const [choosingCols, setChoosingCols] = useState(false);
   const [foldersWidth, setFoldersWidth] = usePanelSize("folders");

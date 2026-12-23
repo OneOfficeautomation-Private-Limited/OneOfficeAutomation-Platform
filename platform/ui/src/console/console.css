@@ -6,6 +6,7 @@
 .cc-signin { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--ui-soft); }
 .cc-signin-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; padding: 24px; border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius); background: var(--ui-bg); color: var(--ui-text); }
+.cc-signin-card > .ui-btn { justify-content: center; }   /* a full-width button reads from its middle (L4-13) */
 .cc-signin-brand { font-size: 15px; margin-bottom: 4px; }
 .cc-signin-env { margin-bottom: 6px; }
 /* which One CommandCenter this is (Settings > General): white text on a solid colour, each at least 4.5:1 (tools/check-contrast.mjs) */

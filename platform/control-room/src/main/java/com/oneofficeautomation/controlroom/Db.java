@@ -201,6 +201,16 @@ public final class Db implements AutoCloseable {
         return later != null && later.add(r);
     }
 
+    private static final java.util.regex.Pattern LONG_COLUMN = java.util.regex.Pattern.compile("(?i)column [\"'](\\w+)(?: [A-Z ]*\\((\\d+)\\))?");
+
+    /** The database names the column a text does not fit in: the person reads which one, in words, and how much fits (L4-07). */
+    static OoaException tooLong(String detail) {
+        java.util.regex.Matcher m = LONG_COLUMN.matcher(detail);
+        if (!m.find()) return new OoaException("CR.BAD_INPUT", "Some of the text is too long to save", "Shorten the name, description or other long text, then save again.");
+        String what = m.group(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        return new OoaException("CR.BAD_INPUT", "The " + what + " is too long to save" + (m.group(2) == null ? "" : ": at most " + m.group(2) + " characters fit"), "Shorten the " + what + ", then save again.");
+    }
+
     private static OoaException dbError(SQLException e) {
         String state = e.getSQLState() == null ? "" : e.getSQLState();
         int no = e.getErrorCode();   // SQL Server tells these apart by its error number only
@@ -213,9 +223,10 @@ public final class Db implements AutoCloseable {
         }
         if (state.equals("22001") || no == 2628 || no == 8152) {
             System.err.println("Database refused a change: " + detail);
-            return new OoaException("CR.BAD_INPUT", "Some of the text is too long to save", "Shorten the name, description or other long text, then save again.");
+            return tooLong(detail);
         }
-        return new OoaException("CR.DB_ERROR", "Database error: " + e.getMessage().split("\n")[0], "Check that the database is running and reachable; the server log has the full error.");
+        System.err.println("Database error: " + detail + " (" + state + " " + no + ")");
+        return new OoaException("CR.DB_ERROR", "The database could not do this", "Check that the database is running and reachable; the server log has the full error.");
     }
 
     private <T> T withConn(Work2<T> w) {
@@ -233,6 +244,10 @@ public final class Db implements AutoCloseable {
         for (int i = 0; i < params.length; i++) {
             Object p = params[i];
             if (p instanceof java.time.Instant t) ps.setTimestamp(i + 1, Timestamp.from(t));
+            // L4-08: a list or record where a text or number is kept is the caller's to correct (the database would answer in its own words)
+            else if (p instanceof Map || p instanceof java.util.Collection) throw new OoaException("CR.BAD_INPUT", "A list or record was sent where a text or a number belongs", "Check the values sent against the API reference, then try again.");
+            // the empty character (code 0) is no text anyone types, and not every database can keep it
+            else if (p instanceof String s && s.indexOf('\0') >= 0) ps.setObject(i + 1, s.replace("\0", ""));
             else ps.setObject(i + 1, p);
         }
     }

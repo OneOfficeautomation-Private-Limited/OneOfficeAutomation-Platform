@@ -211,7 +211,7 @@ public final class Lifecycle {
                     .POST(HttpRequest.BodyPublishers.ofString(JsonLite.write(body))).build(), HttpResponse.BodyHandlers.ofString());
         } catch (java.io.IOException e) {
             cr.audit.record(by.username(), "lifecycle.promote", "bundle", target, Map.of("error", String.valueOf(e.getMessage())), "failed", ip);
-            throw new OoaException("CR.PROMOTE_FAILED", "Cannot reach " + target + ": " + e.getMessage(), "Check the address and that the other One CommandCenter is running.", true, null);
+            throw new OoaException("CR.PROMOTE_FAILED", "Cannot reach " + target + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the address and that the other One CommandCenter is running.", true, null);
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Interrupted", "Start the import again."); }
         Object parsed;
         try { parsed = JsonLite.parse(res.body()); } catch (IllegalArgumentException e) { parsed = Map.of("raw", res.body().length() > 300 ? res.body().substring(0, 300) : res.body()); }

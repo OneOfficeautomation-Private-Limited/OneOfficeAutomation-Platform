@@ -35,7 +35,18 @@ public final class Ooa {
     }
 
     public static void main(String[] args) {
+        plainOutput(System.console() != null);
         System.exit(OoaCli.full().execute(args));
+    }
+
+    /**
+     * What goes to a file or another program (ooa manifest > commands.json, ooa run from a script) is written as UTF-8:
+     * Windows' own character set loses letters and breaks JSON. A person's console window keeps its own.
+     */
+    static void plainOutput(boolean console) {
+        if (console) return;
+        System.setOut(new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, java.nio.charset.StandardCharsets.UTF_8));
+        System.setErr(new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.err), true, java.nio.charset.StandardCharsets.UTF_8));
     }
 
     static int studio(Map<String, String> o) throws Exception {

@@ -102,6 +102,7 @@ function PartsEditor<P extends Obj>({ title, parts, kinds, describe, onParts, se
 
 const FORM_FIELDS: Record<string, { label: string; icon: IconName; color: string }> = {
   text: { label: "Text", icon: "form", color: "#0f766e" }, multiline: { label: "Multi-line text", icon: "doc", color: "#0f766e" },
+  password: { label: "Password (hidden while typed)", icon: "form", color: "#0f766e" },
   number: { label: "Number", icon: "code", color: "#0f766e" }, email: { label: "Email", icon: "mail", color: "#0f766e" },
   date: { label: "Date", icon: "pulse", color: "#0f766e" }, dropdown: { label: "Drop-down", icon: "chevronDown", color: "#0f766e" },
   radio: { label: "Choice", icon: "chevronRight", color: "#0f766e" }, checkbox: { label: "Checkbox", icon: "plus", color: "#0f766e" },
@@ -128,7 +129,7 @@ export function FormEditor({ data, onChange }: { data: Obj; onChange: Change<Obj
         <TextField label="Form name" value={str(data.name)} onCommit={(v) => onChange(withKey(data, "name", v))} />
         <TextField label="Description" multiline value={str(data.description)} onCommit={(v) => onChange(withKey(data, "description", v))} />
         <TextField label="Submit button" value={str(data.submitLabel) || "Submit"} onCommit={(v) => onChange(withKey(data, "submitLabel", v))} />
-        <p className="st-muted">Answers come back as a Dictionary keyed by field id. Select a field to change it.</p>
+        <p className="st-muted">Each answer is kept under its field's id, such as form.amount. Select a field to change it.</p>
       </>}
       partSettings={(f, set) => {
         const t = str(f.type), input = !NOT_INPUT.includes(t);
@@ -145,14 +146,14 @@ export function FormEditor({ data, onChange }: { data: Obj; onChange: Change<Obj
             hint={input ? "Agents and workflows read the answer as form." + str(f.id) + "." : t === "button" ? "The agent learns which button was pressed by this id." : "The agent fills this area while the form is open."} />}
           {idError && <p role="alert" className="st-error">{idError}</p>}
           {input && <label className="st-check-line"><input type="checkbox" checked={!!f.required} onChange={(e) => put("required", e.target.checked)} /> Required</label>}
-          {["text", "multiline", "number", "email"].includes(t) && <TextField label="Placeholder" value={str(f.placeholder)} onCommit={(v) => put("placeholder", v)} />}
+          {["text", "multiline", "password", "number", "email"].includes(t) && <TextField label="Placeholder" value={str(f.placeholder)} onCommit={(v) => put("placeholder", v)} />}
           {["dropdown", "radio"].includes(t) && <TextField label="Options, one per line" multiline value={((f.options as string[]) ?? []).join("\n")}
             onCommit={(v) => put("options", v.split("\n").map((x) => x.trim()).filter(Boolean))} />}
           {t === "number" && <>
             <TextField label="Minimum" type="number" value={str(f.min)} onCommit={(v) => put("min", v === "" ? undefined : Number(v))} />
             <TextField label="Maximum" type="number" value={str(f.max)} onCommit={(v) => put("max", v === "" ? undefined : Number(v))} />
           </>}
-          {input && t !== "file" && <TextField label="Default value" value={str(f.default)} onCommit={(v) => put("default", v)} />}
+          {input && t !== "file" && t !== "password" && <TextField label="Default value" value={str(f.default)} onCommit={(v) => put("default", v)} />}
           {input && <TextField label="Help text" value={str(f.help)} onCommit={(v) => put("help", v)} />}
           {t === "paragraph" && <TextField label="Text" multiline value={str(f.text)} onCommit={(v) => put("text", v)} />}
         </>;

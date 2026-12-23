@@ -219,7 +219,7 @@ export function WorkflowEditor({ data, onChange, tree, agents: loadAgents, readI
         <Text label="Outputs (names, separated by commas)" mono value={Array.isArray(data.outputs) ? (data.outputs as string[]).join(", ") : ""} placeholder="posted, document_id"
           hint="The values that matter when the workflow ends, shown first in a run's Data." onCommit={(v) => onChange(withKey(data, "outputs", v.split(",").map((x) => x.trim()).filter(Boolean)))} />
       </section>}
-      {tab === "who" && <section className="wfe-page" aria-label="Who does what">
+      {tab === "who" && <section className="wfe-page is-wide" aria-label="Who does what">
         {whoRows.length ? <table className="st-table" aria-label="Who does what"><thead><tr><th scope="col">Who</th><th scope="col">Is</th><th scope="col">Steps</th></tr></thead>
           <tbody>{whoRows.map((r) => <tr key={r.kind + r.who}><td>{r.who}</td><td>{r.kind}</td><td>{r.steps.join("; ")}</td></tr>)}</tbody></table>
           : <p className="st-muted">No step is given to anyone yet. Human tasks, approvals and notifications say who they go to.</p>}

@@ -87,7 +87,7 @@ public final class ControlRoom {
     private final FlowValidator validator;
     private final PackageRegistry registry;
     static final Duration ONLINE = Duration.ofSeconds(60);
-    static final Pattern PATH = Pattern.compile("^[A-Za-z0-9 _.()-]+(/[A-Za-z0-9 _.()-]+){0,8}\\.(flow|process|form)\\.json$");
+    static final Pattern PATH = Pattern.compile("^[" + com.oneofficeautomation.controlroom.repository.RepoNames.NAME_CHARS + "]+(/[" + com.oneofficeautomation.controlroom.repository.RepoNames.NAME_CHARS + "]+){0,8}\\.(flow|process|form)\\.json$");
     public static final Pattern NAME = Pattern.compile("^[A-Za-z0-9_.-]{1,80}$");
 
     public final Path dataDir;
@@ -263,7 +263,7 @@ public final class ControlRoom {
 
     public static String id(String prefix) { return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16); }
     public static Instant now() { return Instant.now().truncatedTo(ChronoUnit.MILLIS); }
-    public static OoaException denied(String what) { return new OoaException("CR.FORBIDDEN", "You do not have permission to " + what, "Ask One CommandCenter administrator for the right role."); }
+    public static OoaException denied(String what) { return new OoaException("CR.FORBIDDEN", "You do not have permission to " + what, "Ask a One CommandCenter administrator for the right role."); }
     public static OoaException notFound(String what) { return new OoaException("CR.NOT_FOUND", what + " not found", "Reload the page and choose it again; it may have been renamed, moved or deleted."); }
 
     public void require(User u, String permission, String what) { if (!can(u, permission)) throw denied(what); }
@@ -1164,7 +1164,8 @@ public final class ControlRoom {
     }
 
     /** As above; a base version, when given, must still be the latest (RU-061). */
-    public Map<String, Object> storeVersion(User by, String path, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, Integer baseVersion, String ip) {
+    public Map<String, Object> storeVersion(User by, String givenPath, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, Integer baseVersion, String ip) {
+        String path = com.oneofficeautomation.controlroom.repository.RepoNames.composed(givenPath);
         // with approval before production, "as production" becomes a request that someone else approves
         ModuleContext.ProductionGate gate = modules == null ? null : modules.productionGate;
         boolean askApproval = asProduction && approvalOn(), makeProduction = asProduction && !askApproval;
@@ -1386,6 +1387,7 @@ public final class ControlRoom {
     /** Puts a label (for example UAT or Release-3) on a version; a label is on one version of an agent at a time. */
     public void setLabel(User by, String path, String label, int version, String ip) {
         require(by, "repo.checkin", "label versions");
+        if (path == null || path.isBlank()) throw new OoaException("CR.BAD_INPUT", "Give the agent whose version gets the label");
         folders.require(by, path, "manage", "label versions");
         if (label == null || !LABEL.matcher(label).matches() || Set.of("latest", "production").contains(label.toLowerCase(Locale.ROOT)))
             throw new OoaException("CR.BAD_INPUT", "Labels use letters, digits, . _ - (up to 40); latest and production are reserved");
@@ -4344,7 +4346,7 @@ public final class ControlRoom {
         if (trgPool != null) { if (db.one("SELECT id FROM device_pools WHERE id = ?", trgPool) == null) throw notFound("Runner pool"); platform.requirePoolUse(by.username(), by.role(), trgPool); }
         if (trgDevice == null && TriggerKinds.KINDS.get(kind).where() == TriggerKinds.Where.RUNNER)
             throw new OoaException("CR.BAD_INPUT", "This trigger is checked on a runner: choose the runner", "Pick the runner that watches for the event.");
-        String name = String.valueOf(t.getOrDefault("name", "Trigger"));
+        String name = !t.containsKey("name") ? "Trigger" : t.get("name") instanceof String given ? given.trim() : "";
         if (name.isBlank() || name.length() > 200) throw new OoaException("CR.BAD_INPUT", "Trigger names have 1 to 200 characters");
         boolean folderKind = TriggerKinds.FOLDER_KINDS.contains(kind);
         String pattern = t.get("pattern") == null || String.valueOf(t.get("pattern")).isBlank() ? "*" : String.valueOf(t.get("pattern"));

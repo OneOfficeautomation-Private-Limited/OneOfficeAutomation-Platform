@@ -298,7 +298,7 @@ public final class EventSubscriptions {
             if (c / 100 == 2) return new Outcome(true, c, false, null);
             return new Outcome(false, c, c == 408 || c == 429 || c >= 500, "The receiver answered HTTP " + c);
         } catch (IOException | RuntimeException x) {
-            return new Outcome(false, 0, true, "No answer: " + (x.getMessage() == null ? x.getClass().getSimpleName() : x.getMessage()));
+            return new Outcome(false, 0, true, "No answer: " + com.oneofficeautomation.sdk.NetErrors.reason(x, null));
         }
     }
 
@@ -525,7 +525,7 @@ public final class EventSubscriptions {
         if (format.isEmpty()) format = "json";
         if (!FORMATS.contains(format)) throw new OoaException("CR.BAD_INPUT", "The format is json or splunk");
         List<String> filters = b.containsKey("filters") ? list(b.get("filters")) : old == null ? List.of() : csv(old.get("filters"));
-        for (String f : filters) if (!f.matches("[A-Za-z0-9 _.()/-]{1,200}")) throw new OoaException("CR.BAD_INPUT", "Not a folder or agent path: " + f, "Example: Finance/ or Finance/Invoices.flow.json");
+        for (String f : filters) if (!f.matches("[/" + com.oneofficeautomation.controlroom.repository.RepoNames.NAME_CHARS + "]{1,200}")) throw new OoaException("CR.BAD_INPUT", "Not a folder or agent path: " + f, "Example: Finance/ or Finance/Invoices.flow.json");
         boolean enabled = b.containsKey("enabled") ? !Boolean.FALSE.equals(b.get("enabled")) : old == null || Boolean.TRUE.equals(old.get("enabled"));
         String given = b.get("secret") instanceof String s && !s.isBlank() ? s.trim() : null;
         if (given != null && (given.length() < 16 || given.length() > 500)) throw new OoaException("CR.BAD_INPUT", "The secret is 16 to 500 characters");

@@ -1389,7 +1389,7 @@ public static class Bridge {
                 }
                 Thread.Sleep(30);
             }
-            throw new BridgeError("TIMEOUT", "No object was captured within " + (timeoutMs / 1000) + " s. Point at the control and press Ctrl+Shift+C");
+            throw new BridgeError("TIMEOUT", "No object was captured within " + (timeoutMs / 1000) + " s");
         } finally {
             foreach (Frame f in frames) { f.Close(); f.Dispose(); }
         }

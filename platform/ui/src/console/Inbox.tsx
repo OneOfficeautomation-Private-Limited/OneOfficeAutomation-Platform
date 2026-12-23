@@ -316,7 +316,7 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
   );
 }
 
-/** One field of a task form: text, multi-line, number, date, e-mail, drop-down, choice, tick box, heading or paragraph. */
+/** One field of a task form: text, multi-line, password, number, date, e-mail, drop-down, choice, tick box, heading or paragraph. */
 export function FormField({ field: x, value, disabled, onChange }: { field: TaskFormField; value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
   if (x.type === "heading") return <h3 className="cc-log-title">{x.label}</h3>;
   if (x.type === "paragraph") return <p className="st-muted">{x.text}</p>;
@@ -324,9 +324,9 @@ export function FormField({ field: x, value, disabled, onChange }: { field: Task
   if (x.type === "checkbox") return <label className="st-check-line"><input type="checkbox" checked={value === true || value === "true"} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /> {label}</label>;
   if (x.type === "radio") return <fieldset className="cc-radio" disabled={disabled}><legend>{label}</legend>
     {(x.options ?? []).map((o) => <label key={o} className="st-check-line"><input type="radio" name={"tf-" + x.id} checked={value === o} onChange={() => onChange(o)} /> {o}</label>)}</fieldset>;
-  return <Field label={label}>{(id) => x.type === "multiline" ? <TextArea id={id} rows={3} value={String(value ?? "")} placeholder={x.placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+  return <Field label={label} hint={x.help}>{(id) => x.type === "multiline" ? <TextArea id={id} rows={3} value={String(value ?? "")} placeholder={x.placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
     : x.type === "dropdown" ? <Select id={id} value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: "(choose)" }, ...(x.options ?? []).map((o) => ({ value: o, label: o }))]} />
-      : <TextInput id={id} type={x.type === "number" ? "number" : x.type === "date" ? "date" : x.type === "email" ? "email" : "text"} min={x.min} max={x.max} placeholder={x.placeholder}
+      : <TextInput id={id} type={x.type === "number" ? "number" : x.type === "date" ? "date" : x.type === "email" ? "email" : x.type === "password" ? "password" : "text"} autoComplete={x.type === "password" ? "off" : undefined} min={x.min} max={x.max} placeholder={x.placeholder}
         value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(x.type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)} />}</Field>;
 }
 

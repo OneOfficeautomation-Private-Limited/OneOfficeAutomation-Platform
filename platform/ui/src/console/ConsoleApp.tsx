@@ -318,7 +318,7 @@ function SignIn({ api, onIn, note }: { api: CrApi; onIn: (u: CrUser) => void; no
     } finally { setBusy(false); }
   };
   return (
-    <div className="cc-signin">
+    <div className="cc-signin cc-app">
       <form className="cc-signin-card" onSubmit={submit} aria-label="Sign in">
         <img className="cc-signin-logo" src="/logo-full.png" alt="ONEOFFICEAUTOMATION" /><div className="st-brand cc-signin-brand">One CommandCenter</div>
         {note && <p className="cc-signin-note" role="status">{note}</p>}
@@ -329,9 +329,9 @@ function SignIn({ api, onIn, note }: { api: CrApi; onIn: (u: CrUser) => void; no
           {sso.notice.accept && <label className="st-check-line"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> I have read and accept this</label>}
         </div>}
         {mfaToken
-          ? <Field label="Code from your authenticator app">{(id) => <TextInput id={id} value={code} inputMode="numeric" autoComplete="one-time-code" onChange={(e) => setCode(e.target.value)} />}</Field>
+          ? <Field label="Code from your authenticator app">{(id) => <TextInput id={id} autoFocus value={code} inputMode="numeric" autoComplete="one-time-code" onChange={(e) => setCode(e.target.value)} />}</Field>
           : <>
-            <Field label="User name">{(id) => <TextInput id={id} value={username} autoComplete="username" onChange={(e) => setUsername(e.target.value)} />}</Field>
+            <Field label="User name">{(id) => <TextInput id={id} autoFocus value={username} autoComplete="username" onChange={(e) => setUsername(e.target.value)} />}</Field>
             <Field label="Password">{(id) => <TextInput id={id} type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} />}</Field>
           </>}
         {error && <p className="cc-error" role="alert">{error}</p>}
@@ -365,7 +365,7 @@ function ChangePassword({ api, onDone, onCancel }: { api: CrApi; onDone: (u: CrU
     finally { setBusy(false); }
   };
   return (
-    <div className="cc-signin">
+    <div className="cc-signin cc-app">
       <form className="cc-signin-card" onSubmit={submit} aria-label="Choose your password">
         <img className="cc-signin-logo" src="/logo-full.png" alt="ONEOFFICEAUTOMATION" /><div className="st-brand cc-signin-brand">One CommandCenter</div>
         <p>{onCancel ? "Choose a new password." : "Choose your own password before you go on."}</p>
@@ -397,7 +397,7 @@ function TwoStepSetup({ api, onDone }: { api: CrApi; onDone: (u: CrUser) => void
     catch (err) { setError(err instanceof Error ? err.message : String(err)); }
   };
   return (
-    <div className="cc-signin">
+    <div className="cc-signin cc-app">
       {recovery ? (
         <div className="cc-signin-card" role="region" aria-label="Recovery codes">
           <img className="cc-signin-logo" src="/logo-full.png" alt="ONEOFFICEAUTOMATION" /><div className="st-brand cc-signin-brand">One CommandCenter</div>

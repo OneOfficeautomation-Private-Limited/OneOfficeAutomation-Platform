@@ -14,7 +14,9 @@
   const PAGES = ("automation docautomation apps skills knowledge ideas activity workflows schedules triggers apitasks upcoming queues inbox my-apps devices locks chat "
     + "users roles teams credentials policies audit savedconn connections aliases outside-tools globals data toolkits settings licenses templates events "
     + "status insights operations runner-status business alerts alert-rules governance ai-agents").split(" ");
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a hidden page's timers are slowed down; messages are not, so waiting goes by the clock
+  const wait = (ms) => document.hidden ? new Promise((r) => { const end = performance.now() + ms, c = new MessageChannel();
+    c.port1.onmessage = () => { if (performance.now() >= end) { c.port1.close(); r(); } else c.port2.postMessage(0); }; c.port2.postMessage(0); }) : new Promise((r) => setTimeout(r, ms));
   const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
   const name = (e) => e.tagName.toLowerCase() + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : "")
     + ' "' + (e.innerText || e.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 40) + '"';
@@ -50,7 +52,7 @@
       if (/^[a-z]+(_[a-z]+)+$/.test(t)) add("CODE", name(e));
     }
     const controls = [...main.querySelectorAll("button, a[href], input, select, textarea")].filter(seen);
-    for (const e of controls) if (!((e.innerText || "").trim() || e.getAttribute("aria-label") || e.title || e.labels?.length || e.getAttribute("aria-labelledby"))) add("NONAME", e.outerHTML.slice(0, 100));
+    for (const e of controls) if (!e.closest("details:not([open])") && !((e.innerText || "").trim() || e.getAttribute("aria-label") || e.title || e.labels?.length || e.getAttribute("aria-labelledby"))) add("NONAME", e.outerHTML.slice(0, 100));
     const inView = (e) => {   // the part of a control that its scroll boxes show
       const r = e.getBoundingClientRect(), v = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
       for (let p = e.parentElement; p; p = p.parentElement) if (/(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) { const b = p.getBoundingClientRect();
@@ -88,7 +90,7 @@
    *   DLG-SIZE a dialog larger than the window   DLG-FOCUS the focus stays outside it   DLG-ESC Esc does not close it
    *   DLG-NAME a dialog without a name           ERR an error on the page's console     GONE the page went blank
    */
-  const SKIP = /export|download|sign out|print|e-mail|refresh|docs|video|studio|run now|collapse|expand/i;
+  const SKIP = /favourites|export|download|sign out|print|e-mail|refresh|docs|video|studio|run now|collapse|expand/i;
   const dialogs = () => [...document.querySelectorAll('[role="dialog"], dialog[open]')].filter(seen);
   const menus = () => [...document.querySelectorAll('[role="menu"]')].filter(seen);
   const label = (e) => (e.getAttribute("aria-label") || e.innerText || e.title || "").trim().replace(/\s+/g, " ").slice(0, 60);
@@ -149,5 +151,64 @@
     }
     removeEventListener("error", onErr); removeEventListener("unhandledrejection", onErr);
     delete D.known; D.at = ""; D.done = true;
+  };
+
+  /*
+   * The page that is open now, without going anywhere: the editor, the sign-in page, a full-screen form. Every tab of every
+   * strip, every button and menu entry, and one row of each kind (rows: a selector; kind: the row's name) with the panel it
+   * opens. It clicks: only on a test server. Read window.deep.out while it works. skip: names not to press.
+   */
+  window.deepHere = async ({ rows = "", kind = (r) => label(r), skip = /^close|sign out|^run|^debug|^save|check in/i, restore, parts = ["open", "tabs", "rows"], tabs = /./ } = {}) => {
+    const D = window.deep = { out: {}, n: { tabs: 0, dialogs: 0, menus: 0, buttons: 0, rows: 0 }, at: "", done: false }, known = new Set(), pressed = new Set(), body = document.body;
+    const say = (where, list) => { for (const x of list) { const k = x.replace(/\d+ > \d+ /, ""); if (!known.has(k)) { known.add(k); (D.out[where] ??= []).push(x); } } };
+    const onErr = (e) => say(D.at, ["ERR: " + String(e.message || e.reason?.message || e.reason).slice(0, 160)]);
+    addEventListener("error", onErr); addEventListener("unhandledrejection", onErr);
+    const closeAll = async () => {
+      for (let i = 0; i < 4 && (dialogs().length || menus().length); i++) { esc(); await wait(120); }
+      if (dialogs().length) { say(D.at, ["DLG-ESC: " + label(dialogs()[0])]);
+        for (const d of dialogs().reverse()) { const b = [...d.querySelectorAll("button")].find((x) => /^(cancel|close|discard|done|leave)/i.test(label(x))); b?.click(); await wait(120); } }
+    };
+    const look = async () => {
+      const d = dialogs().at(-1); if (!d) return false;
+      D.n.dialogs++; await wait(250);
+      const r = d.getBoundingClientRect(), f = measure(d).filter((x) => !/^(NARROW|MAIN-X)/.test(x));
+      if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.top < -1 || r.left < -1) f.push("DLG-SIZE: " + Math.round(r.width) + "x" + Math.round(r.height) + " in " + innerWidth + "x" + innerHeight);
+      if (!d.contains(document.activeElement)) f.push("DLG-FOCUS: " + label(document.activeElement || d));
+      if (!(d.getAttribute("aria-label") || d.getAttribute("aria-labelledby"))) f.push("DLG-NAME");
+      say(D.at, f); return true;
+    };
+    const find = (nm) => [...document.querySelectorAll("button")].filter(seen).find((x) => label(x) === nm && !x.disabled);
+    const pressAll = async (at) => {
+      const names = [...new Set([...document.querySelectorAll("button")].filter((b) => seen(b) && !b.disabled && !b.matches("[role=tab]") && !(rows && b.closest(rows)) && !b.closest("tbody tr:nth-child(n+3)")).map(label))]
+        .filter((x) => x && !pressed.has(x) && !skip.test(x) && !SKIP.test(x));
+      for (const nm of names) {
+        const b = find(nm); if (!b) continue;
+        pressed.add(nm); D.n.buttons++; D.at = at + " > " + nm; press(b); await wait(200);
+        if (!body.innerText.trim()) { say(D.at, ["GONE"]); return; }
+        if (menus().length && !dialogs().length) {
+          D.n.menus++; const m = menus()[0], r = m.getBoundingClientRect();
+          if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1) say(D.at, ["MENU-OUT: " + [r.left, r.top, r.right, r.bottom].map(Math.round)]);
+          for (const it of [...m.querySelectorAll('[role^="menuitem"]')].filter((x) => !x.disabled && x.getAttribute("aria-disabled") !== "true").map(label).filter((x) => !SKIP.test(x) && !skip.test(x))) {
+            if (!menus().length) { const again = find(nm); if (!again) break; press(again); await wait(150); }
+            const e = [...(menus()[0]?.querySelectorAll('[role^="menuitem"]') ?? [])].find((x) => label(x) === it); if (!e) continue;
+            D.at = at + " > " + nm + " > " + it; e.click(); await wait(200); if (!(await look())) say(D.at, measure(body)); await closeAll(); await restore?.();
+          }
+        } else if (!(await look())) say(D.at, measure(body));
+        await closeAll(); await restore?.();
+      }
+    };
+    D.at = "open"; say(D.at, measure(body)); if (parts.includes("open")) await pressAll("open");
+    const strips = () => [...document.querySelectorAll("[role=tablist]")].filter(seen);
+    if (parts.includes("tabs")) for (let i = 0; i < strips().length; i++) for (const t of [...strips()[i].querySelectorAll("[role=tab]")].filter(seen).map(label)) {
+      const e = [...(strips()[i]?.querySelectorAll("[role=tab]") ?? [])].find((x) => label(x) === t); if (!e || /^close/i.test(t) || !tabs.test(t)) continue;
+      press(e); await wait(350); D.n.tabs++; D.at = "tab " + t; say(D.at, measure(body)); await pressAll(D.at);
+    }
+    const kinds = new Set();
+    if (rows && parts.includes("rows")) for (const r of [...document.querySelectorAll(rows)]) {
+      const k = kind(r); if (!k || kinds.has(k) || !seen(r)) continue;
+      kinds.add(k); r.scrollIntoView({ block: "nearest" }); press(r); await wait(150); D.n.rows++; D.at = "row " + k; say(D.at, measure(body)); await closeAll();
+    }
+    removeEventListener("error", onErr); removeEventListener("unhandledrejection", onErr);
+    D.at = ""; D.done = true;
   };
 })();

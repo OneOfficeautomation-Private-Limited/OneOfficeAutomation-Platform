@@ -1153,7 +1153,7 @@ public final class Platform {
         if (queueId != null && !queueId.isBlank()) requireQueue(by, queueId, "manage", "change this work queue");
         String model = q.get("model_id") instanceof String ms && !ms.isBlank() ? ms : null;
         if (model != null && db.one("SELECT id FROM work_item_models WHERE id = ?", model) == null) throw notFound("Work item model");
-        String name = String.valueOf(q.getOrDefault("name", "")).trim();
+        String name = q.get("name") instanceof String n0 ? n0.trim() : "";
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Queue names have 1 to 120 characters");
         if (db.one("SELECT id FROM queues WHERE name = ? AND id <> ?", name, queueId == null ? "" : queueId) != null) throw new OoaException("CR.CONFLICT", "There is already a work queue named " + name, "Give this queue another name.");
         if (q.get("description") instanceof String d0 && d0.length() > 1000) throw new OoaException("CR.BAD_INPUT", "A description has at most 1,000 characters");
@@ -1527,7 +1527,7 @@ public final class Platform {
     @SuppressWarnings("unchecked")
     public Map<String, Object> saveWorkItemModel(User by, String modelId, Map<String, Object> m, String ip) {
         cr.require(by, "queues.manage", "manage work queues");
-        String name = String.valueOf(m.getOrDefault("name", "")).trim();
+        String name = m.get("name") instanceof String n0 ? n0.trim() : "";
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Model names have 1 to 120 characters");
         if (!(m.get("fields") instanceof List<?> list) || list.isEmpty()) throw new OoaException("CR.BAD_INPUT", "A model has at least one field");
         if (list.size() > 100) throw new OoaException("CR.TOO_LARGE", "A model has at most 100 fields", "Keep a work item model to at most 100 fields.");
@@ -2542,7 +2542,7 @@ public final class Platform {
 
     public void saveModelConnection(User by, Map<String, Object> c, String ip) {
         cr.require(by, "connections.manage", "manage model connections");
-        String name = String.valueOf(c.getOrDefault("name", "")).trim();
+        String name = c.get("name") instanceof String given ? given.trim() : "";
         if (!name.matches("^[A-Za-z0-9_.-]{1,60}$")) throw new OoaException("CR.BAD_INPUT", "Connection names use letters, digits, . _ - (up to 60)");
         String provider = String.valueOf(c.get("provider"));
         if (!PROVIDERS.contains(provider)) throw new OoaException("CR.BAD_INPUT", "Provider must be one of " + PROVIDERS);
@@ -2848,7 +2848,7 @@ public final class Platform {
      */
     public void saveCalendar(User by, String name, Object dates, Object weekend, boolean weekendGiven, String ip) {
         cr.require(by, "schedules.manage", "manage holiday calendars");
-        if (name == null || !name.matches("^[A-Za-z0-9 _.-]{1,80}$")) throw new OoaException("CR.BAD_INPUT", "Calendar names use letters, digits, spaces and . _ -");
+        if (name == null || !name.matches("^[" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + " _.-]{1,80}$")) throw new OoaException("CR.BAD_INPUT", "Calendar names use letters, digits, spaces and . _ -");
         List<String> ds = new ArrayList<>(new TreeSet<>(csv(dates)));
         // run review S10: *-MM-DD is that day every year
         for (String d : ds) try { LocalDate.parse(d.startsWith("*-") ? "2024" + d.substring(1) : d); }
