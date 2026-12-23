@@ -18,6 +18,14 @@ public final class Db implements AutoCloseable {
     private final Deque<Connection> pool = new ArrayDeque<>();
     private final ThreadLocal<Connection> txConn = new ThreadLocal<>();
     public final boolean postgres, sqlServer, h2;
+    private volatile Boolean anyCase;
+
+    /** Whether this database takes "finance" and "Finance" for the same text (SQL Server's usual collation does). */
+    public boolean ignoresCase() {
+        Boolean b = anyCase;
+        if (b == null) anyCase = b = ((Number) one("SELECT CASE WHEN 'a' = 'A' THEN 1 ELSE 0 END AS n").get("n")).intValue() == 1;
+        return b;
+    }
 
     public Db(String url, String user, String password) { this(url, user, password, 10); }
 

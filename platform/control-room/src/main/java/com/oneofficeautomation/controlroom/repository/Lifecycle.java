@@ -128,6 +128,7 @@ public final class Lifecycle {
                 if (!Security.sha256(content).equals(a.get("sha256"))) throw new OoaException("CR.BAD_BUNDLE", "The content of " + a.get("path") + " does not match its SHA-256", "Export the bundle again from the source One CommandCenter; do not change it on the way.");
                 Map<String, Object> flow = (Map<String, Object>) JsonLite.parse(content);
                 cr.folders.require(by, path, production ? "manage" : "edit", "import agents");
+                cr.folders.requireNewName(path);
                 Map<String, Object> existing = db.one("SELECT path, deleted_at, latest_version FROM bots WHERE path = ?", path);
                 Map<String, Object> sameId = db.one("SELECT path FROM bots WHERE bot_id = ? AND path <> ?", a.get("bot_id"), path);
                 if (sameId != null) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + a.get("bot_id") + "' is already used here by " + sameId.get("path"), "Give one of the two agents another id (the Agent id in its details), then import again.");
