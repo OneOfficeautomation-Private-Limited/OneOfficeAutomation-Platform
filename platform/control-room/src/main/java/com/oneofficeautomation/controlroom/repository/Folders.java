@@ -39,7 +39,8 @@ public final class Folders {
 
     /** Permission entries by folder: folder -> principal -> access. */
     public Map<String, Map<String, String>> entries() {
-        Map<String, Map<String, String>> m = new HashMap<>();
+        // looked up as the database compares names, or "finance" would have no permissions while it finds the agents of "Finance"
+        Map<String, Map<String, String>> m = db.ignoresCase() ? new TreeMap<>(String.CASE_INSENSITIVE_ORDER) : new HashMap<>();
         for (Map<String, Object> r : db.query("SELECT folder, principal, access FROM folder_permissions"))
             m.computeIfAbsent((String) r.get("folder"), k -> new HashMap<>()).put((String) r.get("principal"), (String) r.get("access"));
         return m;
@@ -68,8 +69,45 @@ public final class Folders {
         }
     }
 
-    /** What a user may do with an agent (by its path). */
-    public String access(String username, String role, String path) { return accessToFolder(username, role, folderOf(path), entries()); }
+    /** What a user may do with an agent or file (by its path): the folder it is stored in decides, not the one typed. */
+    public String access(String username, String role, String path) { return accessToFolder(username, role, folderOf(stored(path)), entries()); }
+
+    /**
+     * The path as the repository has it: a database that ignores capitals finds "Finance/X" for "finance/x" too. The
+     * path itself when nothing is stored there, and always when the database tells capitals apart.
+     */
+    public String stored(String path) {
+        if (path == null || !db.ignoresCase()) return path;
+        Map<String, Object> r = db.one("SELECT path FROM bots WHERE path = ?", path);
+        if (r == null) r = db.one("SELECT path FROM repo_files WHERE path = ?", path);
+        return r == null ? path : (String) r.get("path");
+    }
+
+    /** Refuses a new agent or file whose path, or a folder of it, differs from one that is there only in capitals. */
+    public void requireNewName(String path) {
+        for (String table : List.of("bots", "repo_files")) {
+            List<Map<String, Object>> same = db.query("SELECT path FROM " + table + " WHERE LOWER(path) = LOWER(?)", path);
+            if (same.stream().anyMatch(r -> path.equals(r.get("path")))) return;   // it is there under this very name
+            if (!same.isEmpty()) throw otherCase((String) same.get(0).get("path"), path);
+        }
+        requireNewFolderName(folderOf(path));
+    }
+
+    /** As above for a folder and the folders above it. */
+    void requireNewFolderName(String folder) {
+        if (folder.isEmpty()) return;
+        requireNewFolderName(parentOf(folder));
+        Set<String> spelled = new TreeSet<>();
+        for (Map<String, Object> r : db.query("SELECT path FROM repo_folders WHERE LOWER(path) = LOWER(?)", folder)) spelled.add((String) r.get("path"));
+        for (String table : List.of("bots", "repo_files", "repo_folders"))
+            for (Map<String, Object> r : db.query("SELECT path FROM " + table + " WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'", likePrefix(folder)))
+                spelled.add(((String) r.get("path")).substring(0, folder.length()));
+        if (!spelled.isEmpty() && !spelled.contains(folder)) throw otherCase(spelled.iterator().next(), folder);
+    }
+
+    private static OoaException otherCase(String there, String given) {
+        return new OoaException("CR.CONFLICT", "'" + given + "' differs from '" + there + "' only in capital letters", "Use the name that is there, or choose another name.");
+    }
 
     /** Refuses with CR.FORBIDDEN unless the user has at least this level of access to the agent's folder. */
     public void require(String username, String role, String path, String level, String what) {
@@ -106,7 +144,7 @@ public final class Folders {
             if (!f.isEmpty()) { parts.add(column + " LIKE ? ESCAPE '!'"); params.add(likePrefix(f)); }
             List<String> deeper = new ArrayList<>();
             for (String g : all.keySet())
-                if (!g.equals(f) && (f.isEmpty() || g.startsWith(f + "/"))) { deeper.add(column + " LIKE ? ESCAPE '!'"); params.add(likePrefix(g)); }
+                if (!g.equals(f) && (f.isEmpty() || g.regionMatches(db.ignoresCase(), 0, f + "/", 0, f.length() + 1))) { deeper.add(column + " LIKE ? ESCAPE '!'"); params.add(likePrefix(g)); }
             if (!deeper.isEmpty()) parts.add("NOT (" + String.join(" OR ", deeper) + ")");
             any.add(parts.isEmpty() ? "1 = 1" : "(" + String.join(" AND ", parts) + ")");
         }
@@ -165,6 +203,7 @@ public final class Folders {
         String p = normalize(path);
         require(by, p, "edit", "create folders");   // edit access to the parent folder (p's folder is its parent)
         if (db.one("SELECT path FROM repo_folders WHERE path = ?", p) != null) throw new OoaException("CR.CONFLICT", "The folder '" + p + "' already exists", "Choose another name, or use the folder that is there.");
+        requireNewFolderName(p);
         db.update("INSERT INTO repo_folders (path, description, created, created_by) VALUES (?,?,?,?)", p, description, now(), by.username());
         cr.audit.record(by.username(), "repo.folder_create", "folder", p, null, "ok", ip);
         return Map.of("path", p);
@@ -222,6 +261,7 @@ public final class Folders {
         if (cr.count("SELECT COUNT(*) AS n FROM bots WHERE path LIKE ?", likeT) + cr.count("SELECT COUNT(*) AS n FROM repo_files WHERE path LIKE ?", likeT) > 0
                 || db.one("SELECT path FROM repo_folders WHERE path = ?", t) != null)
             throw new OoaException("CR.CONFLICT", "There is already a folder " + t, "Choose another name.");
+        requireNewFolderName(t.equalsIgnoreCase(f) ? parentOf(t) : t);   // changing only the capitals of its own name is fine
         for (Map<String, Object> b : db.query("SELECT path, locked_by FROM bots WHERE path LIKE ? AND locked_by IS NOT NULL", likeF))
             if (!by.username().equals(b.get("locked_by"))) throw new OoaException("CR.LOCKED", b.get("path") + " is checked out by " + b.get("locked_by"), "Ask them to check it in first.");
         List<String> refs = new ArrayList<>();

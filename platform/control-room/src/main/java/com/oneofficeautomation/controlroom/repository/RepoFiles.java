@@ -73,6 +73,7 @@ public final class RepoFiles {
         if (cr.platform.intSetting("block_executable_uploads") == 1 && p.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(exe|dll|msi|bat|cmd|com|scr|ps1|vbs|jar)$"))
             throw new OoaException("CR.FILE_TYPE_BLOCKED", "Programs and scripts (.exe, .dll, .msi, .bat, .ps1 and similar) may not be uploaded", "An administrator can allow them in Settings");
         if (db.one("SELECT path FROM bots WHERE path = ?", p) != null) throw new OoaException("CR.CONFLICT", "An agent is at " + p, "Choose another name; an agent has this path.");
+        cr.folders.requireNewName(p);
         String sha = sha256(content);
         try {
             Path dir = store();

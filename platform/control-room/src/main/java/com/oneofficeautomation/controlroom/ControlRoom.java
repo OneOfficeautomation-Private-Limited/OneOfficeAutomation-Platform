@@ -1162,6 +1162,7 @@ public final class ControlRoom {
                     "Rename it in OneAgentStudio: use letters, digits, spaces and . _ ( ) -, folders separated by /, and a name ending in .flow.json, e.g. Finance/Invoice approval.flow.json");
         folders.require(by, path, "edit", "check in agents");
         if (makeProduction) folders.require(by, path, "manage", "set live production versions");
+        folders.requireNewName(path);
         // Workflows and forms are checked in like agents (versions, check-out, live production version) but validated differently.
         boolean workflow = FlowFiles.isWorkflow(path), form = FlowFiles.isForm(path);
         List<Map<String, Object>> problems = problemsOf(path, flow);
@@ -1242,7 +1243,8 @@ public final class ControlRoom {
      * trigger, work queue, API task or another agent uses it (remove the references first). The reason, when
      * given, goes into the audit trail.
      */
-    public Map<String, Object> deleteBot(User by, String path, String reason, String ip) {
+    public Map<String, Object> deleteBot(User by, String typedPath, String reason, String ip) {
+        String path = folders.stored(typedPath);   // who uses it is looked up by this very name
         require(by, "repo.delete", "delete agents");
         folders.require(by, path, "edit", "delete agents");
         Map<String, Object> b = db.one("SELECT locked_by, deleted_at, bot_id FROM bots WHERE path = ?", path);
@@ -1265,7 +1267,8 @@ public final class ControlRoom {
      * Moves an agent to another folder (keeping its name), with its versions, labels, reports, run history and what
      * runs it. Refused while someone else has it checked out, or a workflow names it by path.
      */
-    public Map<String, Object> moveBot(User by, String path, String toFolder, String ip) {
+    public Map<String, Object> moveBot(User by, String typedPath, String toFolder, String ip) {
+        String path = folders.stored(typedPath);
         // builders move agents in their Private workspace before check-in; in the repository only an administrator does
         require(by, "repo.production", "move agents in the repository");
         Map<String, Object> b = db.one("SELECT locked_by FROM bots WHERE path = ?", path);
@@ -1277,6 +1280,7 @@ public final class ControlRoom {
         folders.require(by, to, "edit", "move agents into that folder");
         if (b.get("locked_by") != null && !by.username().equals(b.get("locked_by"))) throw new OoaException("CR.LOCKED", "Checked out by " + b.get("locked_by"), "Ask the person who checked it out to check it in, or ask an administrator to undo the check-out.");
         if (db.one("SELECT path FROM bots WHERE path = ?", to) != null) throw new OoaException("CR.CONFLICT", "There is already an agent at " + to, "Choose another name or folder, or delete the agent that is there first.");
+        folders.requireNewName(to);
         List<String> refs = new ArrayList<>();
         for (Map<String, Object> w : db.query("SELECT b.path, v.content FROM bots b JOIN bot_versions v ON v.path = b.path AND v.version = b.latest_version WHERE b.path LIKE ? AND b.deleted_at IS NULL", "%.process.json"))
             if (String.valueOf(w.get("content")).contains("\"" + path + "\"")) refs.add((String) w.get("path"));
@@ -1854,9 +1858,10 @@ public final class ControlRoom {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> startRun(String requestedBy, String role, String path, String deviceId, String poolId, Map<String, Object> inputs, String source, String ip,
+    private Map<String, Object> startRun(String requestedBy, String role, String typedPath, String deviceId, String poolId, Map<String, Object> inputs, String source, String ip,
                                          int priority, String callbackUrl, String runAs, String mode, String queueItemId, String runWindow) {
         if (rolesOf(requestedBy, role).stream().noneMatch(r -> allowed(r, "runs.start"))) throw denied("start runs");
+        String path = folders.stored(typedPath);
         if (path == null || path.isBlank()) throw new OoaException("CR.BAD_INPUT", "Choose the agent to run");
         if (!path.endsWith(".flow.json")) throw new OoaException("CR.NOT_AN_AGENT", path + " is not an agent", "Start workflows from Workflow; forms run inside workflows.");
         try { folders.require(requestedBy, role, path, "run", "run agents"); }
