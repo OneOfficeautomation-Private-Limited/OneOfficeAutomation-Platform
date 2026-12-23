@@ -85,8 +85,8 @@ public final class Folders {
 
     /** Refuses a new agent or file whose path, or a folder of it, differs from one that is there only in capitals. */
     public void requireNewName(String path) {
-        for (String table : List.of("bots", "repo_files")) {
-            List<Map<String, Object>> same = db.query("SELECT path FROM " + table + " WHERE LOWER(path) = LOWER(?)", path);
+        for (String sql : List.of("SELECT path FROM bots WHERE LOWER(path) = LOWER(?)", "SELECT path FROM repo_files WHERE LOWER(path) = LOWER(?)")) {
+            List<Map<String, Object>> same = db.query(sql, path);
             if (same.stream().anyMatch(r -> path.equals(r.get("path")))) return;   // it is there under this very name
             if (!same.isEmpty()) throw otherCase((String) same.get(0).get("path"), path);
         }
@@ -99,8 +99,9 @@ public final class Folders {
         requireNewFolderName(parentOf(folder));
         Set<String> spelled = new TreeSet<>();
         for (Map<String, Object> r : db.query("SELECT path FROM repo_folders WHERE LOWER(path) = LOWER(?)", folder)) spelled.add((String) r.get("path"));
-        for (String table : List.of("bots", "repo_files", "repo_folders"))
-            for (Map<String, Object> r : db.query("SELECT path FROM " + table + " WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'", Db.likeBelow(folder)))
+        for (String sql : List.of("SELECT path FROM bots WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'", "SELECT path FROM repo_files WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'",
+                "SELECT path FROM repo_folders WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'"))
+            for (Map<String, Object> r : db.query(sql, Db.likeBelow(folder)))
                 spelled.add(((String) r.get("path")).substring(0, folder.length()));
         if (!spelled.isEmpty() && !spelled.contains(folder)) throw otherCase(spelled.iterator().next(), folder);
     }
