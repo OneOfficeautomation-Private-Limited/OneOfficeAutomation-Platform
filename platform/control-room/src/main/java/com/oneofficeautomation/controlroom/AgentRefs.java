@@ -50,7 +50,18 @@ public final class AgentRefs {
         }
     }
 
-    public static String hiddenWords(int hidden) { return hidden + (hidden == 1 ? " agent" : " agents") + " in folders you cannot see"; }
+    public static String hiddenWords(int hidden) { return hiddenWords(hidden, "agent", "agents"); }
+
+    /** "1 workflow in a folder you cannot see", "2 workflows in folders you cannot see". */
+    public static String hiddenWords(int hidden, String one, String many) { return hidden + " " + (hidden == 1 ? one : many) + " in folders you cannot see"; }
+
+    /** The visible paths, then one line that counts the others: for the list in a refusal. */
+    public static List<String> lines(Seen s, String prefix, String one, String many) {
+        List<String> out = new ArrayList<>();
+        for (String p : s.agents()) out.add(prefix + p);
+        if (s.hidden() > 0) out.add(hiddenWords(s.hidden(), one, many));
+        return out;
+    }
 
     public static Seen seen(List<String> paths, java.util.function.Predicate<String> mayView) {
         List<String> visible = paths.stream().filter(mayView).toList();

@@ -204,6 +204,7 @@ const SECTIONS: Section[] = [
   { id: "agents", title: "Agents and repository", mark: "A", colour: "#2f6fde", about: "Rules for what goes into the agent repository and into production, and its copy in Git.", groups: [
     { title: "Rules", settings: [
       { key: "production_approval", label: "Approval before production", hint: "A second person approves every version before it goes live.", kind: "check" },
+      { key: "production_approval_author", label: "Authors may approve their own version", hint: "For small teams: when a colleague asked for it. Nobody approves their own request.", kind: "check" },
       { key: "block_executable_uploads", label: "Block programs and scripts in uploads", hint: ".exe, .dll, .ps1 and similar.", kind: "check" },
       { key: "agents_write_credentials", label: "Agents may save credentials", hint: "For example a new password after a reset; the run's user needs permission to change the credential.", kind: "check" },
       { key: "promotion_targets", label: "Promote agents only to", hint: "One CommandCenter addresses, separated by commas, starting with https. Empty: agents cannot be promoted.", kind: "text", placeholder: "https://cc-prod.example.com" }] },

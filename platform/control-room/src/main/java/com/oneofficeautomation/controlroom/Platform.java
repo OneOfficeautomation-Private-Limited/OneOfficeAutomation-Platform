@@ -124,6 +124,7 @@ public final class Platform {
         DEFAULTS.put("mfa_required", 0);                // 3 (G4): required for the roles in mfa_required_roles
         DEFAULTS.put("mfa_required_roles", "");
         DEFAULTS.put("production_approval", 0);
+        DEFAULTS.put("production_approval_author", 0);   // 1: whoever checked a version in may approve it when a colleague asked
         DEFAULTS.put("runner_auto_update", 0);
         DEFAULTS.put("runner_cpu_max", 0);          // a runner above this CPU use (%) takes no new work; 0: no limit
         DEFAULTS.put("runner_mem_max", 0);          // the same for memory use (%)
@@ -292,6 +293,7 @@ public final class Platform {
         Map.entry("block_executable_uploads", new long[] { 0, 1 }),
         Map.entry("mfa_required", new long[] { 0, 3 }),
         Map.entry("production_approval", new long[] { 0, 1 }),
+        Map.entry("production_approval_author", new long[] { 0, 1 }),
         Map.entry("runner_auto_update", new long[] { 0, 1 }),
         Map.entry("runner_cpu_max", new long[] { 0, 100 }),
         Map.entry("runner_mem_max", new long[] { 0, 100 }),

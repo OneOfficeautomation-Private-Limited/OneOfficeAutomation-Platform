@@ -60,6 +60,7 @@ How they apply:
 - A folder with permissions shuts out everyone it does not name. Where no folder up to the root has permissions, the
   roles alone decide.
 - Role permissions still apply: folder access never grants what the role does not allow.
+- Who has access to a folder is told only to people with `repo.permissions` and to those with Manage on that folder.
 - People with `repo.permissions` see everything. An empty permission list removes the folder's own permissions.
 - A refused action returns `CR.FORBIDDEN`.
 
@@ -107,7 +108,9 @@ When **Approval before production** is on (Manage > Settings > Security, setting
 - Check-in "as production", **Ask to make live** in the version list and imports as production create a **request**
   instead of making the version live. Setting the live version directly is refused (`CR.APPROVAL_REQUIRED`).
 - A person with `repo.approve` (administrators, or a custom role) approves or rejects, with an optional note. Nobody
-  decides their own request. Approving makes the version live.
+  decides their own request, and the person who checked the version in does not decide either, also when a colleague
+  asked. For small teams, **Authors may approve their own version** (`production_approval_author`) allows the second.
+  Approving makes the version live; a request for an agent deleted meanwhile is refused and stays waiting.
 
 | Request state | Meaning |
 | --- | --- |
@@ -118,13 +121,15 @@ When **Approval before production** is on (Manage > Settings > Security, setting
 | `replaced` | A newer request for the same item replaced it |
 
 - **Production approvals** in the agent repository lists requests the person can see (folders they can view), pending
-  first. Asking needs `repo.checkin` and edit access; deciding needs `repo.approve`. Every step is audited.
+  first. Asking needs `repo.checkin` and edit access; deciding needs `repo.approve`
+  and view access to the agent's folder. A request follows its agent when that, or its folder, is moved or renamed.
+  Every step is audited.
 
 ## 8. Delete, recover, move, copy and rename
 
 | Action | Rule |
 | --- | --- |
-| Delete | Removes the item from the list and stops it running; versions are kept. Refused while someone else has it checked out, or while a schedule, trigger, work queue or API task uses it (`CR.IN_USE`, listing them, for example "API task NAME"). The answer names agents that call it. |
+| Delete | Removes the item from the list and stops it running; versions are kept. Refused while someone else has it checked out, or while a schedule, trigger, work queue or API task uses it (`CR.IN_USE`, listing them, for example "API task NAME"). Things the person may not see are counted, not named. |
 | Deleted agents / Recover | Lists deleted items and brings one back with its versions (needs `repo.delete`) |
 | Move | Moves one item to another folder with its versions, labels, analysis reports, the schedules, triggers, queues and Agent APIs that run it, its run history and workflow runs. Refused while someone else has it checked out, when an item exists at the target, or while a workflow names it by path. Needs edit access on both folders. |
 | Copy | Makes a new item from the latest version: version 1, not live, agent id = old id + `_copy` (numbered if taken), name "Copy of …". The kind of file is kept. Schedules and history are not copied. |
@@ -146,7 +151,8 @@ When **Approval before production** is on (Manage > Settings > Security, setting
 ## 10. Dependencies
 
 An item's details show the agents it calls (Run Agent steps and AI agent tools), the agents that call it, and the
-toolkits it uses.
+toolkits it uses. Agents in folders the person may not see are counted, not named ("2 agents in folders you cannot
+see"); the refusals of delete, move and rename do the same.
 
 ## 11. Code analysis
 

@@ -1191,7 +1191,7 @@ public final class ControlRoom {
         String botId = workflow || form ? (workflow ? "workflow:" : "form:") + path.replaceAll("\\.(process|form)\\.json$", "") : String.valueOf(flow.get("id"));
         return db.tx(() -> {
             Map<String, Object> other = db.one("SELECT path FROM bots WHERE bot_id = ? AND path <> ?", botId, path);
-            if (other != null) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + botId + "' is already used by " + other.get("path"), "Give this agent its own id: in OneAgentStudio, select no step and change Agent id under Properties. Copy and Duplicate give a copy its own id.");
+            if (other != null) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + botId + "' is already used by " + (folders.mayView(by, (String) other.get("path")) ? other.get("path") : "an agent in a folder you cannot see"), "Give this agent its own id: in OneAgentStudio, select no step and change Agent id under Properties. Copy and Duplicate give a copy its own id.");
             Map<String, Object> b = db.one("SELECT latest_version, locked_by, production_version, deleted_at FROM bots WHERE path = ?", path);
             if (b != null && b.get("deleted_at") != null)
                 throw new OoaException("CR.DELETED", "A deleted agent is at " + path, "Recover it first (Deleted agents), or use another name.");
@@ -1268,17 +1268,34 @@ public final class ControlRoom {
         Map<String, Object> b = db.one("SELECT locked_by, deleted_at, bot_id FROM bots WHERE path = ?", path);
         if (b == null || b.get("deleted_at") != null) throw notFound("Agent " + path);
         if (b.get("locked_by") != null && !by.username().equals(b.get("locked_by"))) throw new OoaException("CR.LOCKED", "Checked out by " + b.get("locked_by"), "Ask the person who checked it out to check it in, or ask an administrator to undo the check-out.");
-        List<String> users = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT name FROM schedules WHERE bot_path = ?", path)) users.add("schedule " + r.get("name"));
-        for (Map<String, Object> r : db.query("SELECT name FROM triggers WHERE bot_path = ?", path)) users.add("trigger " + r.get("name"));
-        for (Map<String, Object> r : db.query("SELECT name FROM queues WHERE bot_path = ?", path)) users.add("work queue " + r.get("name"));
-        for (Map<String, Object> r : db.query("SELECT name FROM api_tasks WHERE bot_path = ?", path)) users.add("API task " + r.get("name"));
-        for (String parent : parentsOf((String) b.get("bot_id"))) users.add("agent " + parent);
+        List<String> users = usersOf(by, path, (String) b.get("bot_id"));
         if (!users.isEmpty()) throw new OoaException("CR.IN_USE", "The agent is used by " + String.join(", ", users), "Delete or change those first.", false, Map.of("used_by", users));
         db.update("UPDATE bots SET deleted_at = ?, deleted_by = ?, locked_by = NULL, locked_at = NULL WHERE path = ?", now(), by.username(), path);
         audit.record(by.username(), "repo.delete", "bot", path, reason == null || reason.isBlank() ? null : Map.of("reason", reason.strip()), "ok", ip);
         repositoryChanged(by.username(), path + " deleted");
-        return Map.of("deleted", path, "called_by", parentsOf((String) b.get("bot_id")));
+        return Map.of("deleted", path, "called_by", List.of());   // refused above while another agent calls it
+    }
+
+    /** What uses an agent, as the person may see it: things they may not see are counted, not named. */
+    private List<String> usersOf(User by, String path, String botId) {
+        List<String> out = new ArrayList<>();
+        // schedules and triggers of an agent are seen by whoever sees the agent, with the right to the list itself
+        addUsers(out, db.query("SELECT id, name FROM schedules WHERE bot_path = ?", path), can(by, "schedules.view") ? null : Set.of(), "schedule", "schedules");
+        addUsers(out, db.query("SELECT id, name FROM triggers WHERE bot_path = ?", path), can(by, "triggers.view") ? null : Set.of(), "trigger", "triggers");
+        List<Map<String, Object>> queues = db.query("SELECT id, name FROM queues WHERE bot_path = ?", path);
+        Set<Object> seenQueues = new HashSet<>();
+        if (!queues.isEmpty() && can(by, "queues.view")) for (Map<String, Object> q : platform.queues(by)) seenQueues.add(q.get("id"));
+        addUsers(out, queues, seenQueues, "work queue", "work queues");
+        addUsers(out, db.query("SELECT id, name FROM api_tasks WHERE bot_path = ?", path), can(by, "apitasks.manage") ? null : Set.of(), "API task", "API tasks");
+        out.addAll(AgentRefs.lines(AgentRefs.seen(this, by, parentsOf(botId)), "agent ", "agent", "agents"));
+        return out;
+    }
+
+    /** Adds "kind name" per row the person may see (null: all of them), then a count of the others. */
+    private static void addUsers(List<String> out, List<Map<String, Object>> rows, Set<Object> visible, String one, String many) {
+        int hidden = 0;
+        for (Map<String, Object> r : rows) if (visible == null || visible.contains(r.get("id"))) out.add(one + " " + r.get("name")); else hidden++;
+        if (hidden > 0) out.add(hidden + " " + (hidden == 1 ? one : many) + " you cannot see");
     }
 
     /**
@@ -1302,7 +1319,10 @@ public final class ControlRoom {
         List<String> refs = new ArrayList<>();
         for (Map<String, Object> w : db.query("SELECT b.path, v.content FROM bots b JOIN bot_versions v ON v.path = b.path AND v.version = b.latest_version WHERE b.path LIKE ? AND b.deleted_at IS NULL", "%.process.json"))
             if (String.valueOf(w.get("content")).contains("\"" + path + "\"")) refs.add((String) w.get("path"));
-        if (!refs.isEmpty()) throw new OoaException("CR.IN_USE", "Workflows name this agent by path: " + String.join(", ", refs), "Change those workflows after moving.", false, Map.of("used_by", refs));
+        if (!refs.isEmpty()) {
+            List<String> seen = AgentRefs.lines(AgentRefs.seen(this, by, refs), "", "workflow", "workflows");
+            throw new OoaException("CR.IN_USE", "Workflows name this agent by path: " + String.join(", ", seen), "Change those workflows after moving.", false, Map.of("used_by", seen));
+        }
         db.tx(() -> {
             db.update("UPDATE bots SET path = ? WHERE path = ?", to, path);
             db.update("UPDATE bot_versions SET path = ? WHERE path = ?", to, path);
@@ -1462,7 +1482,7 @@ public final class ControlRoom {
         return out;
     }
 
-    /** What an agent depends on (child agents, toolkits) and which agents call it. */
+    /** What an agent depends on (child agents, toolkits) and which agents call it; agents in folders the person may not see are counted, not named. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> dependencies(User by, String path, Object version) {
         Map<String, Object> flow = (Map<String, Object>) getBot(by, path, version == null ? "latest" : version).get("flow");
@@ -1470,12 +1490,15 @@ public final class ControlRoom {
         for (String id : childBotIds(flow)) {
             Map<String, Object> b = db.one("SELECT path, production_version FROM bots WHERE bot_id = ? AND deleted_at IS NULL", id);
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("bot_id", id); m.put("path", b == null ? null : b.get("path")); m.put("found", b != null);
-            m.put("production_version", b == null ? null : b.get("production_version"));
+            // the id is in the agent itself; where the other one is kept is told only to those who may see that folder
+            boolean hidden = b != null && AgentRefs.seen(this, by, List.of((String) b.get("path"))).hidden() > 0;
+            m.put("bot_id", id); m.put("path", b == null || hidden ? null : b.get("path")); m.put("found", b != null); m.put("hidden", hidden);
+            m.put("production_version", b == null || hidden ? null : b.get("production_version"));
             children.add(m);
         }
         Map<String, Object> self = db.one("SELECT bot_id FROM bots WHERE path = ?", path);
-        return Map.of("path", path, "agents", children, "toolkits", toolkitsOf(flow), "called_by", self == null ? List.of() : parentsOf((String) self.get("bot_id")));
+        AgentRefs.Seen callers = AgentRefs.seen(this, by, self == null ? List.of() : parentsOf((String) self.get("bot_id")));
+        return Map.of("path", path, "agents", children, "toolkits", toolkitsOf(flow), "called_by", callers.agents(), "called_by_hidden", callers.hidden());
     }
 
     // ===================== devices and agents =====================

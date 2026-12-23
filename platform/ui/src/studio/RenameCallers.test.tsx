@@ -39,6 +39,12 @@ describe("RenameCallers (Phase 2.11)", () => {
     expect(onDone).toHaveBeenCalledWith("Updated $amount to $value in A/One, A/Open (open, not saved yet).");
   });
 
+  it("says how many callers are in folders the person cannot see", async () => {
+    const { api } = fakeApi({ callers: [], repositoryOnly: [], hiddenCallers: 2 });
+    render(<RenameCallers api={api} path="A/Child.flow.json" agentId="child" from="amount" to="value" onClose={() => {}} onDone={() => {}} />);
+    expect((await screen.findByRole("dialog")).textContent).toContain("2 agents in folders you cannot see also run this one.");
+  });
+
   it("asks nothing when no other agent uses the name", async () => {
     const { api } = fakeApi({ callers: [], repositoryOnly: [] });
     const onClose = vi.fn();

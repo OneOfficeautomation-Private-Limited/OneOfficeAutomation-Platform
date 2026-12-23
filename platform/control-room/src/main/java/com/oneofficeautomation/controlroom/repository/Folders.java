@@ -1,5 +1,6 @@
 package com.oneofficeautomation.controlroom.repository;
 
+import com.oneofficeautomation.controlroom.AgentRefs;
 import com.oneofficeautomation.controlroom.ControlRoom;
 import com.oneofficeautomation.controlroom.Db;
 import com.oneofficeautomation.sdk.OoaException;
@@ -259,12 +260,15 @@ public final class Folders {
             throw new OoaException("CR.CONFLICT", "There is already a folder " + t, "Choose another name.");
         requireNewFolderName(t.equalsIgnoreCase(f) ? parentOf(t) : t);   // changing only the capitals of its own name is fine
         for (Map<String, Object> b : db.query("SELECT path, locked_by FROM bots WHERE path LIKE ? ESCAPE '!' AND locked_by IS NOT NULL", likeF))
-            if (!by.username().equals(b.get("locked_by"))) throw new OoaException("CR.LOCKED", b.get("path") + " is checked out by " + b.get("locked_by"), "Ask them to check it in first.");
+            if (!by.username().equals(b.get("locked_by"))) throw new OoaException("CR.LOCKED", (mayView(by, (String) b.get("path")) ? b.get("path") : "An agent in a folder you cannot see") + " is checked out by " + b.get("locked_by"), "Ask them to check it in first.");
         List<String> refs = new ArrayList<>();
         for (Map<String, Object> w : db.query("SELECT b.path, v.content FROM bots b JOIN bot_versions v ON v.path = b.path AND v.version = b.latest_version WHERE b.path LIKE ? ESCAPE '!' AND b.deleted_at IS NULL", "%.process.json"))
             if (!String.valueOf(w.get("path")).startsWith(f + "/") && String.valueOf(w.get("content")).contains("\"" + f + "/")) refs.add((String) w.get("path"));
-        if (!refs.isEmpty()) throw new OoaException("CR.IN_USE", "Workflows name agents or forms of this folder by path: " + String.join(", ", refs),
-                "Point those workflows at the new folder after moving, or move them along.", false, Map.of("used_by", refs));
+        if (!refs.isEmpty()) {
+            List<String> seen = AgentRefs.lines(AgentRefs.seen(cr, by, refs), "", "workflow", "workflows");
+            throw new OoaException("CR.IN_USE", "Workflows name agents or forms of this folder by path: " + String.join(", ", seen),
+                    "Point those workflows at the new folder after moving, or move them along.", false, Map.of("used_by", seen));
+        }
         int start = f.length() + 1;
         Map<String, Object> along = new LinkedHashMap<>();
         int moved = db.tx(() -> {
@@ -293,9 +297,11 @@ public final class Folders {
         return Map.of("path", t, "agents", moved, "moved", along);
     }
 
+    /** Who may do what in a folder: for those who set folder permissions, and those named with Manage on this folder. */
     public List<Map<String, Object>> permissions(User by, String folder) {
         cr.require(by, "repo.view", "view the agent repository");
         String f = folder == null ? "" : folder.isEmpty() ? "" : normalize(folder);
+        require(by, f.isEmpty() ? "x" : f + "/x", "manage", "see who has access");
         return db.query("SELECT principal, access, updated, updated_by FROM folder_permissions WHERE folder = ? ORDER BY principal", f);
     }
 

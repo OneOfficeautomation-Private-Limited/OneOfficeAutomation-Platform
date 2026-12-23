@@ -141,7 +141,7 @@ export type Snippet = { name: string; description?: string; steps: FlowStep[]; v
 /** Phase 2.11: a Run agent step in a caller that maps a renamed input (inputs) or output (output_map); clash when the new name is already there. */
 export type RenameIoKey = { where: "inputs" | "output_map"; from: string; to: string; clash: boolean };
 export type RenameIoCaller = { path: string; name: string; steps: { step: string; line: number; keys: RenameIoKey[] }[]; readOnly?: string };
-export type RenameIoResult = { callers: RenameIoCaller[]; repositoryOnly: { path: string; folder: string }[];
+export type RenameIoResult = { callers: RenameIoCaller[]; repositoryOnly: { path: string; folder: string }[]; hiddenCallers?: number;
   changed?: { path: string; keys: number }[]; skipped?: { path: string; why: string }[] };
 export type Blueprint = { id: string; name: string; description: string; variables: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError };
 

@@ -537,7 +537,8 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
   allow.
 - **Approval before production** (Settings > Agents and repository): a version then goes live only after a second person with
   `repo.approve` approves it. Requests appear under **Production approvals (n waiting)**, with **Approve**, **Reject**
-  and **Withdraw**; nobody decides their own request.
+  and **Withdraw**; nobody decides their own request, nor a version they checked in. In a small team, switch on
+  **Authors may approve their own version** for the second. An approver needs to see the agent's folder.
 - **Make live** on an agent's **Versions** tab (needs `repo.production`) picks the live production version directly when
   approval is off. The same right is needed to replace a live version at check-in or import; builders without it add the
   version and ask you to make it live. To let a team lead do this, give their role **Put versions in production**, or

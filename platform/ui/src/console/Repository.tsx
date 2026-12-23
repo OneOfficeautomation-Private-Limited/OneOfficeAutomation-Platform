@@ -543,8 +543,8 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
       </table>
       </>}
       {tab === "deps" && (deps ? <dl className="cc-facts">
-        <dt>Calls</dt><dd>{deps.agents.length ? deps.agents.map((d) => <span key={d.bot_id} className={d.found ? "cc-tag" : "cc-risk"} title={d.found ? undefined : "Not in this One CommandCenter"}>{d.path ? agentName(d.path) : d.bot_id}</span>) : "No other agent"}</dd>
-        <dt>Called by</dt><dd>{deps.called_by.length ? deps.called_by.map((p) => <span key={p} className="cc-tag">{agentName(p)}</span>) : "No other agent"}</dd>
+        <dt>Calls</dt><dd>{deps.agents.length ? deps.agents.map((d) => <span key={d.bot_id} className={d.found ? "cc-tag" : "cc-risk"} title={!d.found ? "Not in this One CommandCenter" : d.hidden ? "In a folder you cannot see" : undefined}>{d.path ? agentName(d.path) : d.bot_id}</span>) : "No other agent"}</dd>
+        <dt>Called by</dt><dd>{deps.called_by.map((p) => <span key={p} className="cc-tag">{agentName(p)}</span>)}{deps.called_by_hidden ? <span className="cc-tag">{hiddenAgents(deps.called_by_hidden)}</span> : !deps.called_by.length && "No other agent"}</dd>
         <dt>Toolkits</dt><dd>{deps.toolkits.length ? deps.toolkits.map((t) => <span key={t} className="cc-tag">{t}</span>) : "Built-in actions only"}</dd></dl> : <p className="cc-none" role="status">Loading…</p>)}
       {tab === "findings" && kind !== "File" && <AgentAnalysis api={api} path={a.path} />}
       {tab === "runs" && (runs.length > 0 ? <table className="st-table" aria-label="Recent runs">
@@ -698,6 +698,9 @@ function NewFolder({ api, parent, onClose, onDone }: { api: CrApi; parent: strin
   );
 }
 
+/** "2 agents in folders you cannot see". */
+const hiddenAgents = (n: number) => n + (n === 1 ? " agent" : " agents") + " in folders you cannot see";
+
 /** What moved with a folder, [one, several] by the server's key. */
 const MOVED: Record<string, [string, string]> = { entities: ["entity", "entities"], buckets: ["storage bucket", "storage buckets"], outside_tools: ["outside tool", "outside tools"] };
 
@@ -782,12 +785,13 @@ function Approvals({ api, user, onClose, onNotice }: { api: CrApi; user: CrUser;
   return (
     <Dialog open title="Production approvals" width={860} onClose={onClose} help={<HelpLinks k="dialog:production-approvals" label="Production approvals" />} footer={null}>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      {data && <p className="st-muted">{data.on ? "A version goes live only when someone with the approval right, other than the person who asked, approves it."
+      {data && <p className="st-muted">{data.on ? "A version goes live only when someone with the approval right approves it: not the person who asked, nor by default the one who checked it in."
         : "Approval before going live is off (Manage > Settings); requests made before still wait here."}</p>}
       <table className="st-table" aria-label="Waiting"><thead><tr><th scope="col">Agent</th><th scope="col">Version</th><th scope="col">Asked by</th><th scope="col">What changed</th><th scope="col">Note</th><th scope="col"></th></tr></thead>
         <tbody>{(data?.pending ?? []).map((r) => <tr key={r.id} className="is-static"><td>{agentName(r.path)}</td><td>v{r.version}</td><td>{r.requested_by}<div className="st-muted">{when(r.requested)}</div></td><td>{r.comment ?? ""}</td>
           <td>{r.can_decide && <TextInput aria-label={"Note on v" + r.version + " of " + agentName(r.path)} value={note[r.id] ?? ""} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />}</td>
           <td className="cc-inline">{r.can_decide && <><Button kind="primary" onClick={() => decide(r, "approve")}>Approve</Button><Button kind="danger" onClick={() => decide(r, "reject")}>Reject</Button></>}
+            {r.own_version && <span className="st-muted">You checked in this version; someone else decides.</span>}
             {r.requested_by === user.username && <Button kind="plain" onClick={() => decide(r, "withdraw")}>Withdraw</Button>}</td></tr>)}
           {data && !data.pending.length && <tr className="is-static"><td colSpan={6} className="st-muted">Nothing is waiting.</td></tr>}</tbody></table>
       {data && data.done.length > 0 && <><h3 className="cc-log-title">Decided</h3>

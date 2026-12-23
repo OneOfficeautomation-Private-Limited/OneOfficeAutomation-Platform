@@ -14,8 +14,9 @@ import java.util.*;
 /**
  * Approval before a version goes live in production (setting {@code production_approval}). While it is on, checking in
  * "as production", Set as production and importing as production create a request instead; a person with
- * {@code repo.approve} (administrators unless a custom role grants it) approves or rejects it, never their own. Approving
- * makes the version live. A newer request for the same agent replaces an older pending one. Every step is audited.
+ * {@code repo.approve} (administrators unless a custom role grants it) who may see the agent's folder approves or rejects
+ * it: never their own request, nor a version they checked in (unless {@code production_approval_author} allows that, for
+ * small teams). Approving makes the version live. A newer request for the same agent replaces an older pending one. Every step is audited.
  */
 public final class ProductionApproval {
     private final ModuleContext ctx;
@@ -51,14 +52,16 @@ public final class ProductionApproval {
     public Map<String, Object> decide(User by, String id, boolean approve, String note, String ip) {
         ctx.require(by, "repo.approve", "approve production versions");
         Map<String, Object> r = db.one("SELECT * FROM production_requests WHERE id = ?", id);
-        if (r == null) throw notFound("Request " + id);
+        if (r == null || !mayView(by, r)) throw notFound("Request " + id);   // a request of a hidden folder is not there for them
         if (!"pending".equals(r.get("status"))) throw new OoaException("CR.CONFLICT", "This request is already " + r.get("status"), "Reload the page to see the current state.");
         if (by.username().equals(r.get("requested_by"))) throw new OoaException("CR.FORBIDDEN", "You cannot approve or reject your own request", "Another person with the approval right decides.");
         String path = (String) r.get("path");
         int version = ((Number) r.get("version")).intValue();
+        if (authorBarred(by, path, version)) throw new OoaException("CR.FORBIDDEN", "You checked in this version, so another person decides", "Ask someone else with the approval right.");
         db.tx(() -> {
             db.update("UPDATE production_requests SET status = ?, decided = ?, decided_by = ?, note = ? WHERE id = ?", approve ? "approved" : "rejected", now(), by.username(), note == null ? "" : note.strip(), id);
-            if (approve) db.update("UPDATE bots SET production_version = ?, updated = ?, updated_by = ? WHERE path = ?", version, now(), by.username(), path);
+            if (approve && db.update("UPDATE bots SET production_version = ?, updated = ?, updated_by = ? WHERE path = ? AND deleted_at IS NULL", version, now(), by.username(), path) == 0)
+                throw notFound("Agent " + path);   // nothing went live, so the request stays as it was
             return null;
         });
         ctx.audit(by.username(), approve ? "repo.production_approve" : "repo.production_reject", "bot", path,
@@ -73,12 +76,27 @@ public final class ProductionApproval {
     /** The requester takes a pending request back. */
     public Map<String, Object> withdraw(User by, String id, String ip) {
         Map<String, Object> r = db.one("SELECT * FROM production_requests WHERE id = ?", id);
-        if (r == null) throw notFound("Request " + id);
+        if (r == null || !by.username().equals(r.get("requested_by")) && !mayView(by, r)) throw notFound("Request " + id);
         if (!by.username().equals(r.get("requested_by")) && !ctx.can(by, "repo.approve")) throw denied("withdraw this request");
         if (!"pending".equals(r.get("status"))) throw new OoaException("CR.CONFLICT", "This request is already " + r.get("status"), "Reload the page to see the current state.");
         db.update("UPDATE production_requests SET status = 'withdrawn', decided = ?, decided_by = ? WHERE id = ?", now(), by.username(), id);
         ctx.audit(by.username(), "repo.production_withdraw", "bot", (String) r.get("path"), Map.of("request", id), "ok", ip);
         return get(id);
+    }
+
+    private boolean mayView(User by, Map<String, Object> request) { return ctx.atLeast(ctx.pathAccess(by.username(), by.role(), (String) request.get("path")), "view"); }
+
+    /** Whether the person checked in this very version and the setting for small teams does not let them decide on it. */
+    private boolean authorBarred(User by, String path, int version) {
+        if (ctx.intSetting("production_approval_author") == 1) return false;
+        Map<String, Object> v = db.one("SELECT author FROM bot_versions WHERE path = ? AND version = ?", path, version);
+        return v != null && by.username().equalsIgnoreCase(String.valueOf(v.get("author")));
+    }
+
+    /** An agent or folder moved: its requests go with it, in the move's transaction. */
+    void pathMoved(String from, String to) {
+        db.update("UPDATE production_requests SET path = ? WHERE path = ?", to, from);
+        db.update("UPDATE production_requests SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", to, from.length() + 1, Db.likeBelow(from));
     }
 
     /** Requests the person can see (folders they can view): pending first, newest first; status filters. */
@@ -89,9 +107,12 @@ public final class ProductionApproval {
             + (status == null || status.isBlank() ? "" : " WHERE status = ?") + " ORDER BY requested DESC";
         List<Map<String, Object>> rows = status == null || status.isBlank() ? db.query(sql) : db.query(sql, status);
         for (Map<String, Object> r : rows) {
-            if (!ctx.atLeast(ctx.pathAccess(by.username(), by.role(), (String) r.get("path")), "view")) continue;
+            if (!mayView(by, r)) continue;
             Map<String, Object> m = new LinkedHashMap<>(r);
-            m.put("can_decide", "pending".equals(r.get("status")) && ctx.can(by, "repo.approve") && !by.username().equals(r.get("requested_by")));
+            boolean waiting = "pending".equals(r.get("status")) && ctx.can(by, "repo.approve") && !by.username().equals(r.get("requested_by"));
+            boolean own = waiting && authorBarred(by, (String) r.get("path"), ((Number) r.get("version")).intValue());
+            m.put("can_decide", waiting && !own);
+            if (own) m.put("own_version", true);   // the page says why there are no buttons
             out.add(m);
             if (out.size() >= 500) break;
         }
