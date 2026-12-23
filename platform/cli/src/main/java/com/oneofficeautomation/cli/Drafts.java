@@ -102,7 +102,7 @@ final class Drafts {
         Map<String, Object> d = read(draftFile(path));
         if (d == null) return;
         Object c = d.get("content");
-        addToHistory(path, (c instanceof String s ? s : json.write(c, true)).getBytes(StandardCharsets.UTF_8), KEPT_DRAFT);
+        addToHistory(path, (c instanceof String s ? s : json.write(c, true)).getBytes(StandardCharsets.UTF_8), KEPT_DRAFT, Instant.parse(String.valueOf(d.get("at"))));
         Files.deleteIfExists(draftFile(path));
     }
 
@@ -113,7 +113,7 @@ final class Drafts {
         Path p = ws.resolve(path);
         if (!Files.isRegularFile(p)) return;
         byte[] now = Files.readAllBytes(p);
-        if (!Arrays.equals(now, next.getBytes(StandardCharsets.UTF_8))) addToHistory(path, now, SAVED);
+        if (!Arrays.equals(now, next.getBytes(StandardCharsets.UTF_8))) addToHistory(path, now, SAVED, Files.getLastModifiedTime(p).toInstant());
     }
 
     synchronized List<Map<String, Object>> history(String path) throws IOException {
@@ -123,7 +123,7 @@ final class Drafts {
             String n = f.getFileName().toString();
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", n);
-            m.put("at", Instant.ofEpochMilli(time(f)).toString());
+            m.put("at", Files.getLastModifiedTime(f).toInstant().toString());   // when it was saved, not when it was replaced
             m.put("size", Files.size(f));
             if (n.endsWith(KEPT_DRAFT)) m.put("draft", true);
             out.add(m);
@@ -181,7 +181,7 @@ final class Drafts {
 
     // ---------- files ----------
 
-    private void addToHistory(String path, byte[] content, String kind) throws IOException {
+    private void addToHistory(String path, byte[] content, String kind, Instant savedAt) throws IOException {
         Path h = dir.resolve(HISTORY).resolve(key(rel(path)));
         Files.createDirectories(h);
         if (!Files.exists(h.resolve(PATH))) Files.writeString(h.resolve(PATH), rel(path));
@@ -190,6 +190,7 @@ final class Drafts {
         long at = Math.max(System.currentTimeMillis(), have.isEmpty() ? 0 : time(have.get(0)) + 1);   // always after the last one
         Path tmp = h.resolve("." + at + ".tmp");
         Files.write(tmp, content);
+        Files.setLastModifiedTime(tmp, java.nio.file.attribute.FileTime.from(savedAt));
         Files.move(tmp, h.resolve(at + kind), StandardCopyOption.REPLACE_EXISTING);
         long size = 0;
         List<Path> all = saves(path);

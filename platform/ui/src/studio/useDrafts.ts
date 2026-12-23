@@ -80,8 +80,10 @@ export function useDrafts(api: StudioApi, tabs: DraftTab[], { connected, onFail,
   }, [write]);
   useEffect(() => {
     const hidden = () => { if (document.visibilityState === "hidden") void flush(); };
+    const leaving = () => { void flush(); };   // sent while the browser asks its own question about leaving the page
     document.addEventListener("visibilitychange", hidden);
-    return () => { document.removeEventListener("visibilitychange", hidden); void flush(); };
+    addEventListener("beforeunload", leaving);
+    return () => { document.removeEventListener("visibilitychange", hidden); removeEventListener("beforeunload", leaving); void flush(); };
   }, [flush]);
 
   return {

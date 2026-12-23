@@ -74,8 +74,11 @@ class DraftsTest {
 
         // text items too; paths and ids stay inside the workspace
         Files.writeString(root.resolve("clean.py"), "print(1)\n");
+        Instant yesterday = Instant.now().minus(Duration.ofDays(1)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Files.setLastModifiedTime(root.resolve("clean.py"), FileTime.from(yesterday));
         call(base, "PUT", "/api/item?path=clean.py", Map.of("text", "print(2)\n"));
         Map<String, Object> first = list(call(base, "GET", "/api/history?path=clean.py", null), "saves").get(0);
+        assertEquals(yesterday, Instant.parse(String.valueOf(first.get("at"))), "shown with the time it was saved, not the time it was replaced");
         assertEquals("print(1)\n", call(base, "GET", "/api/history?path=clean.py&id=" + first.get("id"), null).get("content"));
         assertEquals("WORKSPACE.OUTSIDE", code(call(base, "PUT", "/api/drafts/item?path=" + enc("../x.py"), Map.of("content", "x"))));
         assertEquals("WORKSPACE.HIDDEN", code(call(base, "GET", "/api/history?path=" + enc(".ooa/drafts.json"), null)));

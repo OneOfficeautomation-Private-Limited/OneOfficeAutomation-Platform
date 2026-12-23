@@ -112,6 +112,14 @@ describe("drafts of unsaved changes", () => {
     await waitFor(() => expect(s.drafts[PATH]).toBeUndefined());
   });
 
+  it("writes the draft at once when the browser tab is closed or hidden", async () => {
+    const s = studioServer();
+    render(<App api={s.api} />);
+    change(await openedAgent());
+    fireEvent(window, new Event("beforeunload", { cancelable: true }));
+    await waitFor(() => expect((s.drafts[PATH]?.content as any)?.steps).toHaveLength(1));
+  });
+
   it("writes none when the administrator switched them off, and says so once when they cannot be written", async () => {
     const off = studioServer({ seconds: 0 });
     render(<App api={off.api} />);
