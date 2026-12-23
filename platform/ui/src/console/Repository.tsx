@@ -789,9 +789,8 @@ function Approvals({ api, user, onClose, onNotice }: { api: CrApi; user: CrUser;
         : "Approval before going live is off (Manage > Settings); requests made before still wait here."}</p>}
       <table className="st-table" aria-label="Waiting"><thead><tr><th scope="col">Agent</th><th scope="col">Version</th><th scope="col">Asked by</th><th scope="col">What changed</th><th scope="col">Note</th><th scope="col"></th></tr></thead>
         <tbody>{(data?.pending ?? []).map((r) => <tr key={r.id} className="is-static"><td>{agentName(r.path)}</td><td>v{r.version}</td><td>{r.requested_by}<div className="st-muted">{when(r.requested)}</div></td><td>{r.comment ?? ""}</td>
-          <td>{r.can_decide && <TextInput aria-label={"Note on v" + r.version + " of " + agentName(r.path)} value={note[r.id] ?? ""} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />}</td>
+          <td>{r.can_decide && <TextInput aria-label={"Note on v" + r.version + " of " + agentName(r.path)} value={note[r.id] ?? ""} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />}{r.own_version && <span className="st-muted">You checked in this version; someone else decides.</span>}</td>
           <td className="cc-inline">{r.can_decide && <><Button kind="primary" onClick={() => decide(r, "approve")}>Approve</Button><Button kind="danger" onClick={() => decide(r, "reject")}>Reject</Button></>}
-            {r.own_version && <span className="st-muted">You checked in this version; someone else decides.</span>}
             {r.requested_by === user.username && <Button kind="plain" onClick={() => decide(r, "withdraw")}>Withdraw</Button>}</td></tr>)}
           {data && !data.pending.length && <tr className="is-static"><td colSpan={6} className="st-muted">Nothing is waiting.</td></tr>}</tbody></table>
       {data && data.done.length > 0 && <><h3 className="cc-log-title">Decided</h3>
