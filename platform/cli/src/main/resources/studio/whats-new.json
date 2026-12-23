@@ -18,6 +18,12 @@
     "doc": "user-guide/02-studio-basics"
   },
   {
+    "date": "2026-12-23",
+    "title": "Extract table waits for slow pages",
+    "text": "With Lazy load, a page that is slow to add rows no longer gives a short table. The run log says so when rows were still coming at the last scroll.",
+    "doc": "user-guide/10-web-and-desktop-automation"
+  },
+  {
     "date": "2026-12-03",
     "title": "Loading without a blank screen",
     "text": "Placeholder rows show while the workspace loads, with Retry if it fails. Agents you had open come back, read-only until toolkits and checks are ready.",
