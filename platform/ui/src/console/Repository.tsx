@@ -759,7 +759,7 @@ function FolderPermissions({ api, folder, onClose, onDone }: { api: CrApi; folde
     <Dialog open title={"Permissions of " + folder} width={680} onClose={onClose} help={<HelpLinks k="dialog:folder-permissions" label="Folder permissions" />} footer={<><Button kind="plain" onClick={onClose}>Cancel</Button>
       <Button kind="primary" disabled={!rows || stale} onClick={save}>Save</Button></>}>
       {error && <p className="st-alert" role="alert">{error}{stale && <> <Button kind="plain" onClick={load}>Load the list again</Button></>}</p>}
-      <p className="cc-list-hint">With permissions of its own, only those listed see the folder's agents (and its sub-folders', unless one has its own). Roles still apply: a folder never grants what a role does not allow.</p>
+      <p className="cc-list-hint" data-autofocus tabIndex={-1} style={{ outline: "none" }}>With permissions of its own, only those listed see the folder's agents (and its sub-folders', unless one has its own). Roles still apply: a folder never grants what a role does not allow.</p>
       {rows && (rows.length ? <table className="st-table" aria-label="Permissions"><tbody>{rows.map((r, i) => <tr key={r.principal} className="is-static"><td>{principalLabel(r.principal)}</td>
         <td><Select aria-label={"Access of " + principalLabel(r.principal)} value={r.access} onChange={(e) => setRows(rows.map((x, k) => k === i ? { ...x, access: e.target.value } : x))} options={ACCESS.map(([value, l]) => ({ value, label: l }))} /></td>
         <td><Button kind="plain" onClick={() => setRows(rows.filter((_, k) => k !== i))}>Remove</Button></td></tr>)}</tbody></table>
@@ -768,7 +768,7 @@ function FolderPermissions({ api, folder, onClose, onDone }: { api: CrApi; folde
         <Field label="Add people, teams or roles">{(id) => <PrincipalPicker id={id} value={who} onChange={setWho} source={directory} everyone="role:*" label="Add people, teams or roles" />}</Field>
         <Field label="Access">{(id) => <Select id={id} value={access} onChange={(e) => setAccess(e.target.value)} options={ACCESS.map(([value, l]) => ({ value, label: l }))} />}</Field>
       </div>
-      <Button kind="secondary" disabled={!rows || !who.trim()} onClick={() => { setRows(withPicked()); setWho(""); }}>Add</Button>
+      <div><Button kind="secondary" disabled={!rows || !who.trim()} onClick={() => { setRows(withPicked()); setWho(""); }}>Add</Button></div>
     </Dialog>
   );
 }

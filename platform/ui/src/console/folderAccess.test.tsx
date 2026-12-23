@@ -100,6 +100,7 @@ describe("Agents: what the person may do in a folder", () => {
     fireEvent.click(screen.getByRole("button", { name: "Folder permissions" }));
     const d = await screen.findByRole("dialog", { name: "Permissions of Mine" });
     await within(d).findByLabelText("Access of Role: auditor");
+    expect(within(d).queryByRole("listbox")).toBeNull();   // the picker's list opens when it is used, not with the dialog
     const pick = async () => {
       const box = within(d).getByLabelText("Add people, teams or roles");
       fireEvent.focus(box);
