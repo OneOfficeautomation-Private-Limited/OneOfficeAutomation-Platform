@@ -30,7 +30,7 @@
 | 1 No sign-in/Flow/Data store | UT Data store | local | 10 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Environment locks | UT Environment locks | local | 9 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Insights | UT Insights | local | 5 | 0 | 2026-12-23 |
-| 1 No sign-in/Flow/Interactive forms | UT Interactive forms | desktop | 20 | 0 | 2026-12-19 |
+| 1 No sign-in/Flow/Interactive forms | UT Interactive forms | desktop | 20 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Interrupt handlers | UT Interrupt handlers | local | 5 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Jobs and alerts | UT Jobs and alerts | commandcenter | 6 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Long-running agents | UT Long-running agents | commandcenter | 13 | 0 | 2026-12-23 |
@@ -38,14 +38,14 @@
 | 1 No sign-in/Flow/Run context | UT Run context | local | 2 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Shared values | UT Shared values | local | 10 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Trigger Loop | UT Trigger Loop | local | 8 | 0 | 2026-12-23 |
-| 1 No sign-in/Flow/Trigger Loop | UT Trigger Loop (screen) | desktop | 9 | 0 | 2026-12-19 |
+| 1 No sign-in/Flow/Trigger Loop | UT Trigger Loop (screen) | desktop | 9 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/Document Extraction | UT Document Extraction | local | 4 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/Excel Cells | UT Excel Cells | local | 47 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/Excel Desktop | UT Excel Desktop | office | 6 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/Excel Workbooks | UT Excel Workbooks | local | 45 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/Image | UT Image | local | 10 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/OCR | UT OCR | local | 11 | 0 | 2026-12-23 |
-| 1 No sign-in/Office/Outlook desktop | UT Outlook desktop | desktop | 18 | 0 | 2026-12-19 |
+| 1 No sign-in/Office/Outlook desktop | UT Outlook desktop | desktop | 18 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/PDF | UT PDF | local | 22 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/PowerPoint | UT PowerPoint | local | 17 | 0 | 2026-12-23 |
 | 1 No sign-in/Office/PowerPoint Desktop | UT PowerPoint Desktop | office | 7 | 0 | 2026-12-23 |
@@ -55,22 +55,22 @@
 | 1 No sign-in/System/Hash and encrypt | UT Hash and encrypt | local | 14 | 0 | 2026-12-23 |
 | 1 No sign-in/System/Network | UT Network | local | 12 | 0 | 2026-12-23 |
 | 1 No sign-in/System/PGP | UT PGP | local | 6 | 0 | 2026-12-23 |
-| 1 No sign-in/System/Play sound | UT Play sound | desktop | 5 | 0 | 2026-12-19 |
+| 1 No sign-in/System/Play sound | UT Play sound | desktop | 5 | 0 | 2026-12-23 |
 | 1 No sign-in/System/Printer | UT Printer | local | 6 | 0 | 2026-12-23 |
 | 1 No sign-in/System/Scripts | UT Scripts | local | 20 | 0 | 2026-12-23 |
 | 1 No sign-in/System/System | UT System | local | 17 | 0 | 2026-12-23 |
 | 1 No sign-in/System/Windows Services | UT Windows Services | local | 9 | 0 | 2026-12-23 |
-| 1 No sign-in/Windows and web/AI screen (vision) | UT AI screen (vision) | desktop | 4 | 0 | 2026-12-19 |
+| 1 No sign-in/Windows and web/AI screen (vision) | UT AI screen (vision) | desktop | 4 | 0 | 2026-12-23 |
 | 1 No sign-in/Windows and web/Application | UT Application | local | 13 | 0 | 2026-12-23 |
-| 1 No sign-in/Windows and web/Application | UT Application (windows) | desktop | 3 | 0 | 2026-12-19 |
+| 1 No sign-in/Windows and web/Application | UT Application (windows) | desktop | 3 | 0 | 2026-12-23 |
 | 1 No sign-in/Windows and web/Browser | UT Browser | standin | 38 | 0 | 2026-12-23 |
-| 1 No sign-in/Windows and web/Browser | UT Browser (capture) | desktop | 3 | 0 | 2026-12-19 |
-| 1 No sign-in/Windows and web/Desktop objects | UT Desktop objects | desktop | 12 | 0 | 2026-12-19 |
-| 1 No sign-in/Windows and web/Java apps | UT Java apps | desktop | 4 | 0 | 2026-12-19 |
-| 1 No sign-in/Windows and web/Mouse and keyboard | UT Mouse and keyboard | desktop | 22 | 1 | 2026-12-19 |
+| 1 No sign-in/Windows and web/Browser | UT Browser (capture) | desktop | 3 | 0 | 2026-12-23 |
+| 1 No sign-in/Windows and web/Desktop objects | UT Desktop objects | desktop | 12 | 0 | 2026-12-23 |
+| 1 No sign-in/Windows and web/Java apps | UT Java apps | desktop | 4 | 0 | 2026-12-23 |
+| 1 No sign-in/Windows and web/Mouse and keyboard | UT Mouse and keyboard | desktop | 22 | 1 | 2026-12-23 |
 | 1 No sign-in/Windows and web/Terminal emulator | UT Terminal emulator | standin | 19 | 0 | 2026-12-23 |
-| 1 No sign-in/Windows and web/Terminal emulator | UT Terminal emulator (viewer) | desktop | 1 | 0 | 2026-12-19 |
-| 1 No sign-in/Windows and web/Window | UT Window | desktop | 24 | 0 | 2026-12-19 |
+| 1 No sign-in/Windows and web/Terminal emulator | UT Terminal emulator (viewer) | desktop | 1 | 0 | 2026-12-23 |
+| 1 No sign-in/Windows and web/Window | UT Window | desktop | 24 | 0 | 2026-12-23 |
 | 2 With sign-in/AI/AI Agents | UT AI Agents | commandcenter | 3 | 0 | 2026-12-23 |
 | 2 With sign-in/AI/AWS AI services | UT AWS AI services | standin | 15 | 0 | 2026-12-23 |
 | 2 With sign-in/AI/Agent to agent | UT Agent to agent | standin | 12 | 0 | 2026-12-23 |
@@ -125,7 +125,7 @@
 | 4 Item types/ai-agent | UT Item AI agent | commandcenter | 2 | 0 | 2026-12-23 |
 | 4 Item types/api-agent | UT Item API agent | commandcenter | 3 | 0 | 2026-12-23 |
 | 4 Item types/document-type | UT Item Document type | standin | 2 | 0 | 2026-12-23 |
-| 4 Item types/form | UT Item Form | desktop | 3 | 0 | 2026-12-19 |
+| 4 Item types/form | UT Item Form | desktop | 3 | 0 | 2026-12-23 |
 | 4 Item types/object-repository | UT Item Object repository | standin | 3 | 0 | 2026-12-23 |
 | 4 Item types/powershell-script | UT Item PowerShell script | local | 3 | 0 | 2026-12-23 |
 | 4 Item types/prompt-skill | UT Item Prompt Skill | standin | 3 | 0 | 2026-12-23 |
@@ -179,16 +179,16 @@
 | active_directory/update_account_options | UT Active Directory | 2 | passed | 2026-12-19 |
 | active_directory/update_user_details | UT Active Directory | 2 | passed | 2026-12-19 |
 | ai_agent/run | UT AI Agents | 6 | passed | 2026-12-23 |
-| ai_screen/click_described | UT AI screen (vision) | 2 | passed | 2026-12-19 |
-| ai_screen/find_on_screen | UT AI screen (vision) | 2 | passed | 2026-12-19 |
-| ai_screen/read_described | UT AI screen (vision) | 2 | passed | 2026-12-19 |
-| ai_screen/type_described | UT AI screen (vision) | 2 | passed | 2026-12-19 |
+| ai_screen/click_described | UT AI screen (vision) | 2 | passed | 2026-12-23 |
+| ai_screen/find_on_screen | UT AI screen (vision) | 2 | passed | 2026-12-23 |
+| ai_screen/read_described | UT AI screen (vision) | 2 | passed | 2026-12-23 |
+| ai_screen/type_described | UT AI screen (vision) | 2 | passed | 2026-12-23 |
 | ai_skills/list | UT Prompt Skills | 4 | passed | 2026-12-23 |
 | ai_skills/run | UT Prompt Skills | 10 | passed | 2026-12-23 |
 | application/close_session | UT Application | 2 | passed | 2026-12-23 |
 | application/is_running | UT Application | 2 | passed | 2026-12-23 |
-| application/open_file | UT Application (windows) | 4 | passed | 2026-12-19 |
-| application/open_program_file | UT Application (windows) | 2 | passed | 2026-12-19 |
+| application/open_file | UT Application (windows) | 4 | passed | 2026-12-23 |
+| application/open_program_file | UT Application (windows) | 2 | passed | 2026-12-23 |
 | application/open_session | UT Application | 2 | passed | 2026-12-23 |
 | application/read_session | UT Application | 4 | passed | 2026-12-23 |
 | application/run_program | UT Application | 6 | passed | 2026-12-23 |
@@ -389,13 +389,13 @@
 | browser/open_for_automation | UT Browser | 2 | passed | 2026-12-23 |
 | browser/page_info | UT Browser | 2 | passed | 2026-12-23 |
 | browser/pages | UT Browser | 2 | passed | 2026-12-23 |
-| browser/pick_element | UT Browser (capture) | 2 | passed | 2026-12-19 |
-| browser/record | UT Browser (capture) | 2 | passed | 2026-12-19 |
+| browser/pick_element | UT Browser (capture) | 2 | passed | 2026-12-23 |
+| browser/record | UT Browser (capture) | 2 | passed | 2026-12-23 |
 | browser/run_javascript | UT Browser | 2 | passed | 2026-12-23 |
 | browser/screenshot | UT Browser | 2 | passed | 2026-12-23 |
 | browser/select_option | UT Browser | 2 | passed | 2026-12-23 |
 | browser/switch_tab | UT Browser | 6 | passed | 2026-12-23 |
-| browser/test_object | UT Browser (capture) | 2 | passed | 2026-12-19 |
+| browser/test_object | UT Browser (capture) | 2 | passed | 2026-12-23 |
 | browser/text_on_page | UT Browser | 2 | passed | 2026-12-23 |
 | browser/type_text | UT Browser | 4 | passed | 2026-12-23 |
 | browser/wait_for | UT Browser | 2 | passed | 2026-12-23 |
@@ -562,39 +562,39 @@
 | datetime/start_of | UT Date and time | 2 | passed | 2026-12-23 |
 | datetime/subtract | UT Date and time | 4 | passed | 2026-12-23 |
 | datetime/working_days_between | UT Date and time | 6 | passed | 2026-12-23 |
-| desktop/block_input | UT Mouse and keyboard | 2 | NOT PASSED | 2026-12-19 |
-| desktop/capture_screen | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/clipboard_clear | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/clipboard_get | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/clipboard_set | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/get_mouse_position | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/message_box | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/mouse_click | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/mouse_move | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/mouse_scroll | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/press_keys | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/prompt_file | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/prompt_folder | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/prompt_password | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/prompt_value | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/prompt_yes_no | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/set_key_state | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/show_callout | UT Mouse and keyboard | 4 | passed | 2026-12-19 |
-| desktop/type_text | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/unblock_input | UT Mouse and keyboard | 2 | passed | 2026-12-19 |
-| desktop/wait_for_input | UT Mouse and keyboard | 4 | passed | 2026-12-19 |
-| desktop_ui/find_legacy_objects | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/find_objects | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/get_object_properties | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/get_parent | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/get_table | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/get_text_at_point | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/legacy_object_action | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/object_action | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/object_exists | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/pick_object | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/record | UT Desktop objects | 2 | passed | 2026-12-19 |
-| desktop_ui/wait_for_object | UT Desktop objects | 2 | passed | 2026-12-19 |
+| desktop/block_input | UT Mouse and keyboard | 2 | NOT PASSED | 2026-12-23 |
+| desktop/capture_screen | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/clipboard_clear | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/clipboard_get | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/clipboard_set | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/get_mouse_position | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/message_box | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/mouse_click | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/mouse_move | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/mouse_scroll | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/press_keys | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/prompt_file | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/prompt_folder | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/prompt_password | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/prompt_value | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/prompt_yes_no | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/set_key_state | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/show_callout | UT Mouse and keyboard | 4 | passed | 2026-12-23 |
+| desktop/type_text | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/unblock_input | UT Mouse and keyboard | 2 | passed | 2026-12-23 |
+| desktop/wait_for_input | UT Mouse and keyboard | 4 | passed | 2026-12-23 |
+| desktop_ui/find_legacy_objects | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/find_objects | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/get_object_properties | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/get_parent | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/get_table | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/get_text_at_point | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/legacy_object_action | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/object_action | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/object_exists | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/pick_object | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/record | UT Desktop objects | 2 | passed | 2026-12-23 |
+| desktop_ui/wait_for_object | UT Desktop objects | 2 | passed | 2026-12-23 |
 | dictionary/contains_key | UT Dictionary | 2 | passed | 2026-12-23 |
 | dictionary/contains_value | UT Dictionary | 2 | passed | 2026-12-23 |
 | dictionary/get | UT Dictionary | 4 | passed | 2026-12-23 |
@@ -829,26 +829,26 @@
 | folder/rename_folder | UT Folder | 4 | passed | 2026-12-23 |
 | folder/special_folder | UT Folder | 2 | passed | 2026-12-23 |
 | folder/subfolders | UT Folder | 2 | passed | 2026-12-23 |
-| forms/assign | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/change_label | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/change_title | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/close | UT Interactive forms | 4 | passed | 2026-12-19 |
-| forms/disable | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/display | UT Interactive forms | 4 | passed | 2026-12-19 |
-| forms/dynamic_area | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/enable | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/get | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/hide | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/hide_form | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/highlight | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/reset | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/set | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/set_focus | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/show | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/show_form | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/unhighlight | UT Interactive forms | 2 | passed | 2026-12-19 |
-| forms/validate | UT Interactive forms | 4 | passed | 2026-12-19 |
-| forms/wait_for_event | UT Interactive forms | 2 | passed | 2026-12-19 |
+| forms/assign | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/change_label | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/change_title | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/close | UT Interactive forms | 4 | passed | 2026-12-23 |
+| forms/disable | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/display | UT Interactive forms | 4 | passed | 2026-12-23 |
+| forms/dynamic_area | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/enable | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/get | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/hide | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/hide_form | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/highlight | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/reset | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/set | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/set_focus | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/show | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/show_form | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/unhighlight | UT Interactive forms | 2 | passed | 2026-12-23 |
+| forms/validate | UT Interactive forms | 4 | passed | 2026-12-23 |
+| forms/wait_for_event | UT Interactive forms | 2 | passed | 2026-12-23 |
 | fuzzy/best_match | UT Fuzzy Match | 2 | passed | 2026-12-23 |
 | fuzzy/fuzzy_lookup | UT Fuzzy Match | 2 | passed | 2026-12-23 |
 | fuzzy/similarity | UT Fuzzy Match | 2 | passed | 2026-12-23 |
@@ -1003,10 +1003,10 @@
 | interrupts/clear_rules | UT Interrupt handlers | 2 | passed | 2026-12-23 |
 | interrupts/list_rules | UT Interrupt handlers | 2 | passed | 2026-12-23 |
 | interrupts/remove_rule | UT Interrupt handlers | 2 | passed | 2026-12-23 |
-| java_apps/find_objects | UT Java apps | 2 | passed | 2026-12-19 |
-| java_apps/list_apps | UT Java apps | 2 | passed | 2026-12-19 |
-| java_apps/object_action | UT Java apps | 2 | passed | 2026-12-19 |
-| java_apps/pick_object | UT Java apps | 2 | passed | 2026-12-19 |
+| java_apps/find_objects | UT Java apps | 2 | passed | 2026-12-23 |
+| java_apps/list_apps | UT Java apps | 2 | passed | 2026-12-23 |
+| java_apps/object_action | UT Java apps | 2 | passed | 2026-12-23 |
+| java_apps/pick_object | UT Java apps | 2 | passed | 2026-12-23 |
 | jira/add_comment | UT Jira | 2 | passed | 2026-12-23 |
 | jira/attach_file | UT Jira | 2 | passed | 2026-12-23 |
 | jira/connect | UT Jira | 2 | passed | 2026-12-23 |
@@ -1289,24 +1289,24 @@
 | okta/unlock_user | UT Okta | 2 | passed | 2026-12-23 |
 | okta/unsuspend_user | UT Okta | 2 | passed | 2026-12-23 |
 | okta/update_user | UT Okta | 2 | passed | 2026-12-23 |
-| outlook_desktop/connect | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/delete | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/delete_all | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/disconnect | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/emails | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/folder_exists | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/forward | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/get | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/get_folders | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/list | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/mark | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/move | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/move_all | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/reply | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/save_all | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/save_attachments | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/save_email | UT Outlook desktop | 2 | passed | 2026-12-19 |
-| outlook_desktop/send | UT Outlook desktop | 2 | passed | 2026-12-19 |
+| outlook_desktop/connect | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/delete | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/delete_all | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/disconnect | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/emails | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/folder_exists | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/forward | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/get | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/get_folders | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/list | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/mark | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/move | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/move_all | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/reply | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/save_all | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/save_attachments | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/save_email | UT Outlook desktop | 2 | passed | 2026-12-23 |
+| outlook_desktop/send | UT Outlook desktop | 2 | passed | 2026-12-23 |
 | pdf/decrypt | UT PDF | 2 | passed | 2026-12-23 |
 | pdf/encrypt | UT PDF | 2 | passed | 2026-12-23 |
 | pdf/extract_area_text | UT PDF | 2 | passed | 2026-12-23 |
@@ -1485,10 +1485,10 @@
 | snowflake/update_rows | UT Snowflake | 2 | passed | 2026-12-23 |
 | soap/read_wsdl | UT SOAP Web Service | 2 | passed | 2026-12-23 |
 | soap/send | UT SOAP Web Service | 8 | passed | 2026-12-23 |
-| sound/beep | UT Play sound | 2 | passed | 2026-12-19 |
-| sound/play | UT Play sound | 4 | passed | 2026-12-19 |
-| sound/play_media | UT Play sound | 2 | passed | 2026-12-19 |
-| sound/stop_media | UT Play sound | 2 | passed | 2026-12-19 |
+| sound/beep | UT Play sound | 2 | passed | 2026-12-23 |
+| sound/play | UT Play sound | 4 | passed | 2026-12-23 |
+| sound/play_media | UT Play sound | 2 | passed | 2026-12-23 |
+| sound/stop_media | UT Play sound | 2 | passed | 2026-12-23 |
 | string/change_case | UT String | 4 | passed | 2026-12-23 |
 | string/compare | UT String | 6 | passed | 2026-12-23 |
 | string/contains | UT String | 2 | passed | 2026-12-23 |
@@ -1555,45 +1555,45 @@
 | terminal/set_cursor | UT Terminal emulator | 2 | passed | 2026-12-23 |
 | terminal/set_field | UT Terminal emulator | 2 | passed | 2026-12-23 |
 | terminal/set_key_mapping | UT Terminal emulator | 2 | passed | 2026-12-23 |
-| terminal/show_terminal | UT Terminal emulator (viewer) | 2 | passed | 2026-12-19 |
+| terminal/show_terminal | UT Terminal emulator (viewer) | 2 | passed | 2026-12-23 |
 | terminal/wait | UT Terminal emulator | 2 | passed | 2026-12-23 |
 | terminal/wait_for_prompt | UT Terminal emulator | 2 | passed | 2026-12-23 |
 | terminal/wait_for_text | UT Terminal emulator | 2 | passed | 2026-12-23 |
 | triggerloop/file_arrives | UT Trigger Loop | 4 | passed | 2026-12-23 |
-| triggerloop/form_events | UT Trigger Loop (screen) | 2 | passed | 2026-12-19 |
-| triggerloop/key_pressed | UT Trigger Loop (screen) | 8 | passed | 2026-12-19 |
-| triggerloop/mouse_clicked | UT Trigger Loop (screen) | 6 | passed | 2026-12-19 |
+| triggerloop/form_events | UT Trigger Loop (screen) | 2 | passed | 2026-12-23 |
+| triggerloop/key_pressed | UT Trigger Loop (screen) | 8 | passed | 2026-12-23 |
+| triggerloop/mouse_clicked | UT Trigger Loop (screen) | 6 | passed | 2026-12-23 |
 | triggerloop/new_items | UT Trigger Loop | 2 | passed | 2026-12-23 |
 | triggerloop/process_running | UT Trigger Loop | 4 | passed | 2026-12-23 |
 | triggerloop/process_starts | UT Trigger Loop | 2 | passed | 2026-12-23 |
 | triggerloop/service_changes | UT Trigger Loop | 2 | passed | 2026-12-23 |
 | triggerloop/timer_tick | UT Trigger Loop | 2 | passed | 2026-12-23 |
-| triggerloop/window_changes | UT Trigger Loop (screen) | 2 | passed | 2026-12-19 |
+| triggerloop/window_changes | UT Trigger Loop (screen) | 2 | passed | 2026-12-23 |
 | vault/credential_expiry | UT Credential vault | 2 | passed | 2026-12-23 |
 | vault/is_expired | UT Credential vault | 4 | passed | 2026-12-23 |
 | vault/save_credential | UT Credential vault | 8 | passed | 2026-12-23 |
 | web_agent/end_session | UT Web goal agent | 2 | passed | 2026-12-23 |
 | web_agent/run | UT Web goal agent | 2 | passed | 2026-12-23 |
 | web_agent/start_session | UT Web goal agent | 2 | passed | 2026-12-23 |
-| window/activate | UT Window | 2 | passed | 2026-12-19 |
-| window/capture | UT Window | 2 | passed | 2026-12-19 |
-| window/close | UT Window | 2 | passed | 2026-12-19 |
-| window/close_all | UT Window | 4 | passed | 2026-12-19 |
-| window/exists | UT Window | 2 | passed | 2026-12-19 |
-| window/get_active | UT Window | 2 | passed | 2026-12-19 |
-| window/get_info | UT Window | 2 | passed | 2026-12-19 |
-| window/hide | UT Window | 4 | passed | 2026-12-19 |
-| window/is_active | UT Window | 2 | passed | 2026-12-19 |
-| window/list | UT Window | 2 | passed | 2026-12-19 |
-| window/maximize | UT Window | 2 | passed | 2026-12-19 |
-| window/minimize | UT Window | 2 | passed | 2026-12-19 |
-| window/move_resize | UT Window | 2 | passed | 2026-12-19 |
-| window/pick_point | UT Window | 2 | passed | 2026-12-19 |
-| window/restore | UT Window | 2 | passed | 2026-12-19 |
-| window/set_title | UT Window | 2 | passed | 2026-12-19 |
-| window/show | UT Window | 4 | passed | 2026-12-19 |
-| window/type_in_background | UT Window | 2 | passed | 2026-12-19 |
-| window/wait_for | UT Window | 6 | passed | 2026-12-19 |
+| window/activate | UT Window | 2 | passed | 2026-12-23 |
+| window/capture | UT Window | 2 | passed | 2026-12-23 |
+| window/close | UT Window | 2 | passed | 2026-12-23 |
+| window/close_all | UT Window | 4 | passed | 2026-12-23 |
+| window/exists | UT Window | 2 | passed | 2026-12-23 |
+| window/get_active | UT Window | 2 | passed | 2026-12-23 |
+| window/get_info | UT Window | 2 | passed | 2026-12-23 |
+| window/hide | UT Window | 4 | passed | 2026-12-23 |
+| window/is_active | UT Window | 2 | passed | 2026-12-23 |
+| window/list | UT Window | 2 | passed | 2026-12-23 |
+| window/maximize | UT Window | 2 | passed | 2026-12-23 |
+| window/minimize | UT Window | 2 | passed | 2026-12-23 |
+| window/move_resize | UT Window | 2 | passed | 2026-12-23 |
+| window/pick_point | UT Window | 2 | passed | 2026-12-23 |
+| window/restore | UT Window | 2 | passed | 2026-12-23 |
+| window/set_title | UT Window | 2 | passed | 2026-12-23 |
+| window/show | UT Window | 4 | passed | 2026-12-23 |
+| window/type_in_background | UT Window | 2 | passed | 2026-12-23 |
+| window/wait_for | UT Window | 6 | passed | 2026-12-23 |
 | word/add_paragraph | UT Word | 2 | passed | 2026-12-23 |
 | word/add_table | UT Word | 2 | passed | 2026-12-23 |
 | word/close | UT Word | 2 | passed | 2026-12-23 |
