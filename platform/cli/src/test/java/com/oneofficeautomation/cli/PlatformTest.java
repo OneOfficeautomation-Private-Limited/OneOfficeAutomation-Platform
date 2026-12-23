@@ -66,7 +66,7 @@ class PlatformTest {
                     + "\"steps\":[{\"id\":\"s1\",\"action\":\"core/if\",\"args\":{\"condition\":{\"op\":\"eq\",\"left\":\"$work_item.kind\",\"right\":\"bad\"}},"
                     + "\"children\":[{\"id\":\"s2\",\"action\":\"core/throw\",\"args\":{\"code\":\"BUSINESS.BAD_ITEM\",\"message\":\"bad item\"}}],\"else\":[]},"
                     + "{\"id\":\"s3\",\"action\":\"core/set\",\"args\":{\"variable\":\"total\",\"value\":\"$work_item.amount\"}}]}");
-            call(base, "POST", "/api/repo/checkin", Map.of("path", "Finance/Invoice worker.flow.json", "flow", flow, "comment", "v1"), admin);
+            call(base, "POST", "/api/repo/checkin", Map.of("production", true, "path", "Finance/Invoice worker.flow.json", "flow", flow, "comment", "v1"), admin);
             agent = Ooa.startLocalAgent(cr, base, agentHome.resolve("agent.json"), agentHome.resolve("work"));
             String deviceId = (String) ((Map<String, Object>) ((List<Object>) call(base, "GET", "/api/devices", null, admin).json().get("devices")).get(0)).get("id");
             String pool = (String) call(base, "POST", "/api/pools", Map.of("name", "Finance runners", "devices", List.of(deviceId)), admin).json().get("id");
@@ -112,7 +112,7 @@ class PlatformTest {
                     + "{\"id\":\"b\",\"action\":\"ooa.workload/add_item\",\"args\":{\"queue\":\"Claims\",\"central\":true,\"data\":{\"claim\":\"C-1\"},\"reference\":\"C-1\",\"if_exists\":\"skip\"},\"out\":{\"outcome\":\"dup\"}},"
                     + "{\"id\":\"c\",\"action\":\"ooa.workload/get_next\",\"args\":{\"queue\":\"Claims\",\"central\":true,\"tags\":[\"motor\"],\"wait_seconds\":5},\"out\":{\"item_id\":\"got\"}},"
                     + "{\"id\":\"d\",\"action\":\"ooa.workload/fail\",\"args\":{\"queue\":\"Claims\",\"central\":true,\"item_id\":\"$got\",\"error\":\"no policy\",\"kind\":\"business\"},\"out\":{\"will_retry\":\"retry\"}}]}");
-            call(base, "POST", "/api/repo/checkin", Map.of("path", "Claims/Claimer.flow.json", "flow", claimer, "comment", "v1"), admin);
+            call(base, "POST", "/api/repo/checkin", Map.of("production", true, "path", "Claims/Claimer.flow.json", "flow", claimer, "comment", "v1"), admin);
             String claimRun = (String) call(base, "POST", "/api/runs", Map.of("bot_path", "Claims/Claimer.flow.json", "pool_id", pool), admin).json().get("run_id");
             assertTrue(ControlRoomE2ETest.until(() -> "success".equals(call(base, "GET", "/api/runs/" + claimRun, null, admin).json().get("status")), 120000),
                     "the agent worked the central queue: " + call(base, "GET", "/api/runs/" + claimRun, null, admin).body());
@@ -144,7 +144,7 @@ class PlatformTest {
             assertEquals(400, call(base, "PATCH", "/api/toolkits/core", Map.of("enabled", false), admin).status(), "core cannot be switched off");
             Map<String, Object> f2 = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"text_agent\",\"name\":\"Text\",\"variables\":[{\"name\":\"r\",\"type\":\"String\"}],"
                     + "\"steps\":[{\"id\":\"s1\",\"action\":\"ooa.string/change_case\",\"args\":{\"text\":\"a\",\"case\":\"upper\"},\"out\":{\"result\":\"r\"}}]}");
-            call(base, "POST", "/api/repo/checkin", Map.of("path", "Text.flow.json", "flow", f2, "comment", "v1"), admin);
+            call(base, "POST", "/api/repo/checkin", Map.of("production", true, "path", "Text.flow.json", "flow", f2, "comment", "v1"), admin);
             call(base, "PATCH", "/api/toolkits/ooa.string", Map.of("enabled", false), admin);
             UnifiedServerTest.Res refused = call(base, "POST", "/api/runs", Map.of("bot_path", "Text.flow.json", "device_id", deviceId), admin);
             assertEquals("CR.TOOLKIT_DISABLED", ((Map<String, Object>) refused.json().get("error")).get("code"), "agents using a switched-off toolkit do not run");

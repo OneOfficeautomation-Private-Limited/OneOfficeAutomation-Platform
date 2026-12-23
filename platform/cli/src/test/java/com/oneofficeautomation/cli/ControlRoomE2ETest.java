@@ -97,7 +97,7 @@ class ControlRoomE2ETest {
             Map<String, Object> pay = bot("pay_vendor", "{\"id\":\"1\",\"action\":\"ooa.crypto/encrypt_text\",\"args\":{\"text\":\"invoice\",\"passphrase\":\"$api_key\"},\"out\":{\"result\":\"enc\"}},"
                     + "{\"id\":\"2\",\"action\":\"core/set\",\"args\":{\"variable\":\"note\",\"value\":\"paid ${vendor} signed ${len($enc) > 20} on ${sys.machine} limit ${global.limit}\"}}",
                     ",{\"name\":\"vendor\",\"type\":\"String\",\"direction\":\"input\",\"required\":true},{\"name\":\"api_key\",\"type\":\"Credential\",\"direction\":\"input\",\"required\":true},{\"name\":\"enc\",\"type\":\"String\"}");
-            assertEquals(200, call("POST", "/api/repo/checkin", d1, Map.of("path", "Finance/Pay vendor.flow.json", "flow", pay, "comment", "first")).status());
+            assertEquals(200, call("POST", "/api/repo/checkin", d1, Map.of("production", true, "path", "Finance/Pay vendor.flow.json", "flow", pay, "comment", "first")).status());
             assertEquals("CR.NOT_CHECKED_OUT", call("POST", "/api/repo/checkin", d1, Map.of("path", "Finance/Pay vendor.flow.json", "flow", pay)).err().get("code"));
             assertEquals(200, call("POST", "/api/repo/checkout", d1, Map.of("path", "Finance/Pay vendor.flow.json")).status());
             R locked = call("POST", "/api/repo/checkout", d2, Map.of("path", "Finance/Pay vendor.flow.json"));
@@ -152,7 +152,7 @@ class ControlRoomE2ETest {
 
             // ---------- stop a long run ----------
             Map<String, Object> slow = bot("slow_bot", "{\"id\":\"1\",\"action\":\"core/delay\",\"args\":{\"seconds\":30}}", "");
-            call("POST", "/api/repo/checkin", d1, Map.of("path", "Ops/Slow.flow.json", "flow", slow));
+            call("POST", "/api/repo/checkin", d1, Map.of("production", true, "path", "Ops/Slow.flow.json", "flow", slow));
             String slowRun = (String) call("POST", "/api/runs", d1, Map.of("bot_path", "Ops/Slow.flow.json", "device_id", deviceId)).body().get("run_id");
             assertTrue(until(() -> "running".equals(call("GET", "/api/runs/" + slowRun, d1, null).body().get("status")), 15000));
             assertEquals(200, call("POST", "/api/runs/" + slowRun + "/stop", d1, null).status());
@@ -169,7 +169,7 @@ class ControlRoomE2ETest {
                     + "{\"id\":\"5\",\"action\":\"ooa.jobs/stop_job\",\"args\":{\"job_id\":\"$job\"},\"out\":{\"stopped\":\"stopped\"}}",
                     ",{\"name\":\"jobs\",\"type\":\"List\"},{\"name\":\"job\",\"type\":\"String\",\"direction\":\"output\"},{\"name\":\"seen\",\"type\":\"String\",\"direction\":\"output\"},"
                     + "{\"name\":\"raised\",\"type\":\"Number\",\"direction\":\"output\"},{\"name\":\"stopped\",\"type\":\"Boolean\",\"direction\":\"output\"}");
-            call("POST", "/api/repo/checkin", d1, Map.of("path", "Ops/Watch.flow.json", "flow", watch));
+            call("POST", "/api/repo/checkin", d1, Map.of("production", true, "path", "Ops/Watch.flow.json", "flow", watch));
             String watchRun = (String) call("POST", "/api/runs", d1, Map.of("bot_path", "Ops/Watch.flow.json", "device_id", deviceId)).body().get("run_id");
             String slow2 = (String) call("POST", "/api/runs", d1, Map.of("bot_path", "Ops/Slow.flow.json", "device_id", deviceId)).body().get("run_id");
             assertTrue(until(() -> Set.of("success", "failed").contains(String.valueOf(call("GET", "/api/runs/" + watchRun, d1, null).body().get("status"))), 90000));
@@ -183,7 +183,7 @@ class ControlRoomE2ETest {
             // ---------- schedule, webhook and file triggers ----------
             Map<String, Object> echo = bot("echo_bot", "{\"id\":\"1\",\"action\":\"core/set\",\"args\":{\"variable\":\"note\",\"value\":\"got ${trigger_file}${payload}\"}}",
                     ",{\"name\":\"trigger_file\",\"type\":\"String\",\"direction\":\"input\"},{\"name\":\"payload\",\"type\":\"Any\",\"direction\":\"input\"}");
-            call("POST", "/api/repo/checkin", d1, Map.of("path", "Ops/Echo.flow.json", "flow", echo));
+            call("POST", "/api/repo/checkin", d1, Map.of("production", true, "path", "Ops/Echo.flow.json", "flow", echo));
             String sid = (String) call("POST", "/api/schedules", d1, Map.of("name", "Every minute", "bot_path", "Ops/Echo.flow.json", "device_id", deviceId, "kind", "every", "every_minutes", 1)).body().get("id");
             assertEquals("CR.BAD_SCHEDULE", call("POST", "/api/schedules", d1, Map.of("name", "x", "bot_path", "Ops/Echo.flow.json", "device_id", deviceId, "kind", "daily", "at_time", "25:00")).err().get("code"));
             // G35: monthly and cron schedules, and the preview of a draft's next times
@@ -249,7 +249,7 @@ class ControlRoomE2ETest {
         try {
             String admin = login("admin", pw);
             call("POST", "/api/auth/password", admin, Map.of("current", pw, "new", "Admin-Passw0rd-2026"));
-            assertEquals(200, call("POST", "/api/repo/checkin", admin, Map.of("path", "Ops/Find.flow.json", "flow", bot("find_bot", "{\"id\":\"1\",\"action\":\"core/log\",\"args\":{\"message\":\"x\"}}", ""))).status());
+            assertEquals(200, call("POST", "/api/repo/checkin", admin, Map.of("production", true, "path", "Ops/Find.flow.json", "flow", bot("find_bot", "{\"id\":\"1\",\"action\":\"core/log\",\"args\":{\"message\":\"x\"}}", ""))).status());
             Map<String, Object> reg = cr.registerDevice((String) call("POST", "/api/devices/registration-key", admin, Map.of("hours", 1)).body().get("key"), "HEAL-PC", "heal-pc", "Windows 11", "0.2.0", null);
             Map<String, String> device = Map.of("X-OOA-Device", (String) reg.get("device_id"), "X-OOA-Device-Secret", (String) reg.get("secret"));
             String healed = (String) call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Find.flow.json", "device_id", reg.get("device_id"))).body().get("run_id");
