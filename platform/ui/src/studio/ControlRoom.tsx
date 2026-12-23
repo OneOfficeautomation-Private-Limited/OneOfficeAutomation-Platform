@@ -356,7 +356,9 @@ export function CheckInDialog({ api, name, status, home, deps = [], paths = [], 
     setSuggesting(true); setSuggestError(null);
     try { setComment(await onSuggest()); } catch (e) { setSuggestError(message(e)); } finally { setSuggesting(false); }
   };
-  const [live, setLive] = useState(false);
+  const [ticked, setLive] = useState(false);
+  const mayReplace = status.user?.may_replace_live !== false;   // an older One CommandCenter does not say
+  const live = ticked && mayReplace;
   const [busy, setBusy] = useState(false);
   const optional = (d: CheckInDep) => d.status === "checked_out" || d.status === "checked_out_edited";
   // RU-080: names the repository will refuse, with the character, before anything is sent
@@ -388,8 +390,10 @@ export function CheckInDialog({ api, name, status, home, deps = [], paths = [], 
                 {suggestOff && <span className="ui-info st-suggest-off" tabIndex={0} role="note" title={suggestOff} aria-label={"Suggest is not offered: " + suggestOff}>i</span>}
               </div>}</Field>
             {suggestError && <p className="st-cr-error" role="alert">{suggestError}</p>}
-            <label className="st-check-line"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Make this the live version (runs, schedules and triggers use it from now on)</label>
-            <p className="ui-field-hint">Leave it off to add a new version only; the live version can be changed later in One CommandCenter. An agent's first version is always live. With approval before production switched on, ticking it sends a request instead.</p>
+            <label className="st-check-line"><input type="checkbox" checked={live} disabled={!mayReplace} onChange={(e) => setLive(e.target.checked)} /> Make this the live version (runs, schedules and triggers use it from now on)</label>
+            <p className="ui-field-hint">{mayReplace
+              ? "Leave it off to add a new version only; the live version can be changed later in One CommandCenter. An agent without a live version goes live. With approval before production switched on, ticking it sends a request instead."
+              : "Your role may not replace a live version. Yours is added as a new version, and someone with that right can make it live under Versions in One CommandCenter. An agent without a live version goes live."}</p>
             {deps.length > 0 && <fieldset className="st-deps">
               <legend>Agents it runs</legend>
               {deps.map((d) => <label key={d.path} className="st-check-line" title={d.path}>

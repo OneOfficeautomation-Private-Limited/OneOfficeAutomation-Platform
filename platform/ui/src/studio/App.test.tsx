@@ -2076,6 +2076,21 @@ describe("new Studio", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("greys out going live, with the reason, for someone who may not replace a live version", async () => {
+    const { api, routes, created } = fakeServer();
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    routes["GET cr/status"] = () => ({ connected: true, url: "http://cc.example:8720", user: { username: "ravi", may_replace_live: false } });
+    render(<App api={api} />);
+    await openIntake();
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in Invoice intake" });
+    const box = within(dialog).getByRole("checkbox", { name: /Make this the live version/ }) as HTMLInputElement;
+    expect(box.disabled).toBe(true);
+    expect(within(dialog).getByText(/Your role may not replace a live version/)).toBeTruthy();
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Check in" })); });
+    expect(created.filter((c: any) => c.checkin).every((c: any) => c.checkin.production === false)).toBe(true);
+  });
+
   it("suggests What changed from the step diff, sending names only, and leaves it editable (Phase 4.4)", async () => {
     const { api, routes, created } = fakeServer();
     await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); await api.crCheckout("Finance/Invoice intake.flow.json"); });

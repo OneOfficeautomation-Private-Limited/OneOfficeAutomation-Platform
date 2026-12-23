@@ -127,6 +127,8 @@ final class ControlRoomLink {
             throw new OoaException("STUDIO.CR_PASSWORD_CHANGE", "Your One CommandCenter password must be changed first", "Sign in to One CommandCenter in the browser (" + url + "), choose a new password, then connect again.");
         token = (String) r.get("token");
         user = u;
+        // the full facts: what custom roles allow, and whether this person may replace a live version
+        try { user = call("GET", "auth/me", null, true); } catch (OoaException e) { user = u; }
         adopted = false;
         Files.createDirectories(stateFile("x").getParent());
         Files.writeString(stateFile("controlroom.json"), JsonLite.write(Map.of("url", url)), StandardCharsets.UTF_8);

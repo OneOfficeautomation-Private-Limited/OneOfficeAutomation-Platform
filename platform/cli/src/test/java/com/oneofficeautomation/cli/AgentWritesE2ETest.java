@@ -48,7 +48,7 @@ class AgentWritesE2ETest {
                     + "{\"id\":\"1\",\"action\":\"ooa.global_values/set\",\"args\":{\"name\":\"limit\",\"value\":7000},\"out\":{\"value\":\"v\"}},"
                     + "{\"id\":\"2\",\"action\":\"ooa.vault/save_credential\",\"args\":{\"credential\":\"it/app/password\",\"value\":{\"$credential\":\"it/reset/password\"},\"expires_in_days\":60},\"out\":{\"days_left\":\"d\"}},"
                     + "{\"id\":\"3\",\"action\":\"ooa.vault/credential_expiry\",\"args\":{\"credential\":\"it/app\"},\"out\":{\"expires\":\"e\"}}]}");
-            assertEquals(200, call("POST", "/api/repo/checkin", admin, Map.of("path", "IT/Rotate.flow.json", "flow", flow, "comment", "g30")).status());
+            assertEquals(200, call("POST", "/api/repo/checkin", admin, Map.of("production", true, "path", "IT/Rotate.flow.json", "flow", flow, "comment", "g30")).status());
 
             String key = (String) call("POST", "/api/devices/registration-key", admin, Map.of("hours", 1)).body().get("key");
             Path cfg = agentHome.resolve("agent.json");

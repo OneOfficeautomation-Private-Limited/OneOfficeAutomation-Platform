@@ -425,8 +425,9 @@ and watched workspace folders; watching pauses while a folder with a watched fol
   approval before it goes live"). An agent with no live version yet gets its first one live even with the tick off. One CommandCenter validates it first; problems open the Problems tab. Check-in
   needs `repo.checkin`, edit access on the folder (manage access too when the tick is on), and a Developer or Citizen
   Developer seat. A new agent checked in with the tick off has no live version until one is set.
-- Workflows and forms are published with **Publish to One CommandCenter** in their editors. Publishing always makes the
-  new version live (or asks for approval).
+- The tick is greyed out, with the reason, for someone without `repo.production` while approval is off: their version is
+  added, and someone with that right makes it live under Versions.
+- Workflows and forms are checked in the same way.
 
 ## 20. Other item editors
 

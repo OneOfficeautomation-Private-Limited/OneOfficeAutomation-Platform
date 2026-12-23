@@ -69,9 +69,8 @@ How they apply:
 | --- | --- |
 | Check-out | Locks a public item for the person and copies its latest version into their workspace. Refused while someone else has it (`CR.LOCKED`, naming who and since when). Others see "Checked out by NAME". Needs folder access edit. |
 | Check-in | Validates the item ([document 01](01-agents-and-automation-items.md), section 11; workflows and forms by their own rules) and applies the code analysis policy. Problems block it (`CR.INVALID_BOT`, with the list). An existing item must be checked out by the same person (`CR.NOT_CHECKED_OUT`). Stores a new version with a comment and releases the lock. Needs a Developer or Citizen Developer seat while a licence is in force. |
-| Check-in as production | Also makes the new version live (needs folder access manage), or asks for approval when approval before production is on. Studio's **Agent check-in** does this only when **Make this the live version** is ticked (off by default); **Publish to One CommandCenter** for workflows and forms always does. |
+| Check-in as production | Also makes the new version live (needs folder access manage, and `repo.production` when it replaces a live version: refused with `CR.FORBIDDEN` before anything is stored), or asks for approval when approval before production is on. Studio's **Agent check-in** does this only when **Make this the live version** is ticked (off by default); it is greyed out, with the reason, for someone who may not replace a live version. An item without a live version always goes live. |
 | Undo check-out | Releases the lock without a new version; by the person who has it, or someone with `repo.production` |
-| Publish to One CommandCenter (workflows, forms) | Checks the item in as the live production version |
 | First check-in | Creates the item at version 1 |
 
 An agent's id must be unique across the repository (`CR.DUPLICATE_ID`). Checking in at the path of a deleted item is
@@ -96,7 +95,9 @@ refused until it is recovered (`CR.DELETED`).
 
 - One version of each item can be live. Runs, schedules, triggers, work queues, Agent APIs, tests and workflows always
   use it; child agents use their own live version unless the step names another.
-- Setting it needs `repo.production` and folder access manage. An item without one cannot run (`CR.NO_PRODUCTION`).
+- Setting it needs `repo.production` and folder access manage. Check-in and import follow the same rule: only an item
+  without a live version may get its first one without `repo.production`. The API makes a check-in live only when
+  `production` is true; without the field the version is stored and the live one stays. An item without one cannot run (`CR.NO_PRODUCTION`).
 - Changes are audited (`repo.set_production`) and reported to the Git mirror.
 
 ## 7. Approval before production

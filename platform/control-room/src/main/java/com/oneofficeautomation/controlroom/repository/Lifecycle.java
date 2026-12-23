@@ -129,6 +129,7 @@ public final class Lifecycle {
                 Map<String, Object> flow = (Map<String, Object>) JsonLite.parse(content);
                 cr.folders.require(by, path, production ? "manage" : "edit", "import agents");
                 cr.folders.requireNewName(path);
+                if (production && !(mode.equals("skip") && db.one("SELECT path FROM bots WHERE path = ?", path) != null)) cr.requireReplaceLive(by, path);
                 Map<String, Object> existing = db.one("SELECT path, deleted_at, latest_version FROM bots WHERE path = ?", path);
                 Map<String, Object> sameId = db.one("SELECT path FROM bots WHERE bot_id = ? AND path <> ?", a.get("bot_id"), path);
                 if (sameId != null) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + a.get("bot_id") + "' is already used here by " + sameId.get("path"), "Give one of the two agents another id (the Agent id in its details), then import again.");

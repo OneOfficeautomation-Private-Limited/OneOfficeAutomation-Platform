@@ -38,9 +38,9 @@ describe("Manage > Policies (Manage review PO1-PO3)", () => {
     const { api } = fakeApi();
     render(<HelpProvider><Policies api={api} user={USER} onNotice={() => {}} /></HelpProvider>);
     const table = await screen.findByRole("table", { name: "Policies list" });
-    // the Kind filter came from the address: only code analysis policies
+    // the Kind filter came from the address: only code analysis policies (the rows come a moment after the table)
+    expect(await within(table).findByText("HR strict")).toBeTruthy();
     expect(within(table).queryByText("Finance AI")).toBeNull();
-    expect(within(table).getByText("HR strict")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search policies" }), { target: { value: "hr" } });
     await waitFor(() => expect(location.hash).toContain("q=hr"));
     expect(location.hash).toContain("kind=code");
@@ -52,7 +52,7 @@ describe("Manage > Policies (Manage review PO1-PO3)", () => {
     const notices: string[] = [];
     render(<HelpProvider><Policies api={api} user={USER} onNotice={(t) => notices.push(t)} /></HelpProvider>);
     const table = await screen.findByRole("table", { name: "Policies list" });
-    expect(within(table).getByText("1 missing")).toBeTruthy();
+    expect(await within(table).findByText("1 missing")).toBeTruthy();
     fireEvent.click(within(table).getByText("Finance AI"));
     fireEvent.click(await screen.findByRole("tab", { name: /Folders/ }));
     expect(screen.getByText(/No longer in the repository: Old/)).toBeTruthy();

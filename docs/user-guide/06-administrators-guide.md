@@ -539,7 +539,9 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
   `repo.approve` approves it. Requests appear under **Production approvals (n waiting)**, with **Approve**, **Reject**
   and **Withdraw**; nobody decides their own request.
 - **Make live** on an agent's **Versions** tab (needs `repo.production`) picks the live production version directly when
-  approval is off.
+  approval is off. The same right is needed to replace a live version at check-in or import; builders without it add the
+  version and ask you to make it live. To let a team lead do this, give their role **Put versions in production**, or
+  turn on **Approval before production**.
 - **Export / promote** and **Import** (need `lifecycle.export` and `lifecycle.import`) move agents between Command
   Centers as checked bundles. To stop agents being promoted anywhere but your own test and production installs, list
   their addresses in **Settings > Agents and repository > Promote agents only to** (separated by commas). Any other
