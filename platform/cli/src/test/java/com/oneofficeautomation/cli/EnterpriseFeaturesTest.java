@@ -123,7 +123,7 @@ class EnterpriseFeaturesTest {
                     + "{\"name\":\"key\",\"type\":\"Credential\",\"direction\":\"input\"},{\"name\":\"answer\",\"type\":\"String\",\"direction\":\"output\"}],"
                     + "\"steps\":[{\"id\":\"s1\",\"action\":\"ooa.genai/prompt\",\"args\":{\"prompt\":\"Say hello\",\"provider\":\"openai_compatible\",\"model\":\"test-model\","
                     + "\"api_key\":\"$key\",\"base_url\":\"" + fakeBase + "/v1\",\"mask_pii\":false},\"out\":{\"text\":\"answer\"}}]}");
-            assertEquals(200, call(base, "POST", "/api/repo/checkin", Map.of("path", "AI/Ask AI.flow.json", "flow", ai, "comment", "v1"), admin).status());
+            assertEquals(200, call(base, "POST", "/api/repo/checkin", Map.of("production", true, "path", "AI/Ask AI.flow.json", "flow", ai, "comment", "v1"), admin).status());
             String deviceId = (String) ((Map<String, Object>) ((List<Object>) call(base, "GET", "/api/devices", null, admin).json().get("devices")).get(0)).get("id");
             String aiRun = (String) call(base, "POST", "/api/runs", Map.of("bot_path", "AI/Ask AI.flow.json", "device_id", deviceId,
                     "inputs", Map.of("key", Map.of("$credential", "corp/erp/password"))), admin).json().get("run_id");
@@ -142,7 +142,7 @@ class EnterpriseFeaturesTest {
                     + "\"variables\":[{\"name\":\"amount\",\"type\":\"Number\",\"direction\":\"input\",\"required\":true,\"description\":\"Any amount\"},"
                     + "{\"name\":\"total\",\"type\":\"Number\",\"direction\":\"output\"}],"
                     + "\"steps\":[{\"id\":\"s1\",\"action\":\"core/set\",\"args\":{\"variable\":\"total\",\"value\":\"$amount\"}}]}");
-            call(base, "POST", "/api/repo/checkin", Map.of("path", "Finance/Echo amount.flow.json", "flow", echo, "comment", "v1"), admin);
+            call(base, "POST", "/api/repo/checkin", Map.of("production", true, "path", "Finance/Echo amount.flow.json", "flow", echo, "comment", "v1"), admin);
             Map<String, Object> init = call(base, "POST", "/api/mcp", Map.of("jsonrpc", "2.0", "id", 1, "method", "initialize",
                     "params", Map.of("protocolVersion", "2025-06-18", "capabilities", Map.of(), "clientInfo", Map.of("name", "test", "version", "1"))), apiKey).json();
             assertEquals("2025-06-18", ((Map<String, Object>) init.get("result")).get("protocolVersion"), String.valueOf(init));
@@ -172,7 +172,7 @@ class EnterpriseFeaturesTest {
             // ---- Workflow and the task inbox ----
             Map<String, Object> form = (Map<String, Object>) JsonLite.parse("{\"name\":\"Expense details\",\"fields\":[{\"id\":\"reason\",\"type\":\"text\",\"label\":\"Reason\",\"required\":true},"
                     + "{\"id\":\"level\",\"type\":\"dropdown\",\"label\":\"Level\",\"options\":[\"low\",\"high\"]}]}");
-            assertEquals(200, call(base, "POST", "/api/repo/checkin", Map.of("path", "Forms/Expense details.form.json", "flow", form, "comment", "v1"), admin).status());
+            assertEquals(200, call(base, "POST", "/api/repo/checkin", Map.of("production", true, "path", "Forms/Expense details.form.json", "flow", form, "comment", "v1"), admin).status());
             Map<String, Object> bad = (Map<String, Object>) JsonLite.parse("{\"name\":\"Bad\",\"stages\":[{\"id\":\"a\",\"type\":\"bot\",\"name\":\"No agent\"}]}");
             assertEquals("CR.INVALID_BOT", ((Map<String, Object>) call(base, "POST", "/api/repo/checkin", Map.of("path", "Flows/Bad.process.json", "flow", bad), admin).json().get("error")).get("code"));
             Map<String, Object> wfDef = (Map<String, Object>) JsonLite.parse("{\"name\":\"Expense\",\"stages\":["
@@ -181,7 +181,7 @@ class EnterpriseFeaturesTest {
                     + "{\"id\":\"approve\",\"type\":\"approval\",\"name\":\"Manager approval\",\"assignee\":\"user:admin\",\"on_reject\":\"end\"},"
                     + "{\"id\":\"pay\",\"type\":\"bot\",\"name\":\"Pay\",\"bot\":\"Finance/Echo amount.flow.json\",\"inputs\":{\"amount\":\"$amount\"}},"
                     + "{\"id\":\"tell\",\"type\":\"notify\",\"name\":\"Paid\",\"to\":\"user:admin\",\"message\":\"Paid ${total}\"}]}");
-            assertEquals(200, call(base, "POST", "/api/repo/checkin", Map.of("path", "Flows/Expense.process.json", "flow", wfDef, "comment", "v1"), admin).status());
+            assertEquals(200, call(base, "POST", "/api/repo/checkin", Map.of("production", true, "path", "Flows/Expense.process.json", "flow", wfDef, "comment", "v1"), admin).status());
             assertEquals("CR.NOT_AN_AGENT", ((Map<String, Object>) call(base, "POST", "/api/runs", Map.of("bot_path", "Flows/Expense.process.json", "device_id", deviceId), admin).json().get("error")).get("code"));
 
             String wf = (String) call(base, "POST", "/api/workflows/start", Map.of("path", "Flows/Expense.process.json", "data", Map.of("amount", 12)), admin).json().get("id");

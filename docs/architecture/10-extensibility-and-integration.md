@@ -66,7 +66,7 @@ Every call checks a permission of the caller's role and folder permissions. Erro
 | --- | --- |
 | `GET /api/repo?q=` | List agents the caller may see |
 | `GET /api/repo/bot?path=&version=` | Read an agent's definition |
-| `POST /api/repo/checkin` | Check in a new version (from Studio or a pipeline) |
+| `POST /api/repo/checkin` | Check in a new version (from Studio or a pipeline). It goes live only with `production: true`; replacing a live version needs `repo.production` or an approval |
 | `POST /api/runs` `{bot_path, inputs, device_id? \| pool_id? \| run_as?, priority?, callback_url?, mode?, source: "api"}` | Start a run; `run_as_users` or `device_ids` lists start one run per target |
 | `GET /api/runs/{id}?after=N` | Run state, result and events after sequence N |
 | `POST /api/runs/{id}/{stop\|pause\|resume}` | Control a run |
