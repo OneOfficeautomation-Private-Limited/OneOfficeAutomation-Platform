@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { CrApi, CrUser, FlowVariable, FolderMoved, ProductionRequest, RepoAgent, RepoFolder, RepoVersion, Run, Runner, RunnerPool } from "../api/cr";
+import type { CrApi, CrUser, FlowVariable, FolderMoved, FolderPermission, ProductionRequest, RepoAgent, RepoFolder, RepoFolderTree, RepoVersion, Run, Runner, RunnerPool } from "../api/cr";
 import type { FlowStep } from "../api/client";
-import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom, StepDiff, type DiffFlow,
+import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, PrincipalPicker, principalDirectory, principalLabel, principalTokens, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom, StepDiff, type DiffFlow,
   FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { conditionText, describeAction, plainValue, stepRows, summarize } from "../studio/toolkits";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
@@ -36,6 +36,12 @@ export function FolderIcon({ open }: { open?: boolean }) {
 }
 const AgentIcon = ({ kind }: { kind: string }) => <span className={"cc-aico is-" + kind.toLowerCase()} aria-hidden="true">{kind === "Workflow" ? "W" : kind === "Form" ? "F" : "A"}</span>;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
+/** Whether an access to a folder (or an agent in it) is at least this one; without it (an older One CommandCenter) nothing is hidden. */
+const mayIn = (access: string | undefined, level: "view" | "run" | "edit" | "manage") => {
+  const order = ["none", "view", "run", "edit", "manage"];
+  return !access || order.indexOf(access) >= order.indexOf(level);
+};
+const NAME_ONLY = "You may open only some of the folders in this one.";
 const ACCESS = [["view", "View: see and export"], ["run", "Run: also run and schedule"], ["edit", "Edit: also check out, check in, move, delete"], ["manage", "Manage: also live version and labels"]];
 /** The list's filters (Phase 3.1): Type and Status, by the values the address uses (#/automation?type=agent&status=live). */
 const TYPES = [{ value: "agent", label: "Agents" }, { value: "workflow", label: "Workflows" }, { value: "form", label: "Forms" }];
@@ -63,7 +69,7 @@ const HELP: HelpTopic = { title: "Agents",
     { name: "Group by", text: "Puts the agents under a heading per type, status or folder, with a count; click a heading to fold it." },
     { name: "Live and Status", text: "Live is the version that runs; Latest is the newest checked-in version. Status shows who has the agent checked out to "
       + "change it in their Private workspace." },
-    { name: "Folder permissions", text: "Lets you say who sees the chosen folder's agents and what they may do: view, run, edit or manage. Roles still "
+    { name: "Folder permissions", text: "Lets you say who sees the chosen folder's agents and what they may do: view, run, edit or manage. Give it to people, teams or roles. Roles still "
       + "apply; a folder never gives more than a role allows." },
     { name: "Manage", text: "Import agents, export or promote them to another One CommandCenter, decide production approvals, recover deleted agents and "
       + "set the code analysis rules. What you see depends on your permissions." },
@@ -107,7 +113,8 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
    *  an agent's Edit (check out), Clone or Copy to Private. */
   onPrivate?: (go?: PrivateGo) => void }) {
   const [agents, setAgents] = useState<RepoAgent[] | null>(null);
-  const [folders, setFolders] = useState<RepoFolder[]>([]);
+  const [tree, setTree] = useState<RepoFolderTree>({ folders: [], above: [] });
+  const folders = tree.folders;
   const [requests, setRequests] = useState<{ requests: ProductionRequest[]; approval_on: boolean }>({ requests: [], approval_on: false });
   const [error, setError] = useState<string | null>(null);
   // the list in the address (Phase 3.1): #/automation?folder=Finance&q=<agent>&type=agent&status=live&group=type&page=2 (q from the top bar's search)
@@ -123,13 +130,15 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
   const can = (p: string) => user.permissions.includes(p);
   const load = useCallback(async () => {
     try {
-      const [a, f, r] = await Promise.all([api.repo(folder), api.repoFolders(), api.productionRequests("pending").catch(() => ({ requests: [], approval_on: false }))]);
-      setAgents(a); setFolders(f); setRequests(r); setError(null);
+      const [a, f, r] = await Promise.all([api.repo(folder), api.repoFolderTree(), api.productionRequests("pending").catch(() => ({ requests: [], approval_on: false }))]);
+      setAgents(a); setTree(f); setRequests(r); setError(null);
       if (!folder) setAtTop(a.filter((x) => !x.path.includes("/")).length);
     } catch (e) { setError(message(e)); }
   }, [api, folder]);
   useEffect(() => { load(); }, [load]);
   const cur = folders.find((f) => f.path === folder);
+  // the buttons follow what the person may do in the folder, as the server does; a folder not in the list gives nothing
+  const here = !folder ? tree.topAccess ?? "manage" : cur ? cur.access ?? "manage" : "none";
   const inside = cur ? folders.filter((f) => f.path === cur.path || f.path.startsWith(cur.path + "/")).reduce((n, f) => n + f.agents, 0) : 0;
   const shown = useMemo(() => (agents ?? []).filter((a) => (!q.trim() || (a.path + " " + (a.description ?? "") + " " + (a.bot_id ?? "")).toLowerCase().includes(q.trim().toLowerCase()))
     && choiceHas(kind, kindOf(a.path).toLowerCase())
@@ -140,7 +149,7 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
   const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "type", label: "Type", options: TYPES }, { key: "status", label: "Status", options: STATES }]);
   const rowMenu = (a: RepoAgent) => [
     { key: "open", label: "Open", onSelect: () => setDialog({ kind: "agent", a }) },
-    ...(can("runs.start") && a.production_version && kindOf(a.path) === "Agent" ? [{ key: "run", label: "Run…", onSelect: () => setDialog({ kind: "run", a }) }] : []),
+    ...(can("runs.start") && mayIn(a.access, "run") && a.production_version && kindOf(a.path) === "Agent" ? [{ key: "run", label: "Run…", onSelect: () => setDialog({ kind: "run", a }) }] : []),
     // Notify me (29 Nov 2026): anyone who sees the agent can be told when its runs fail or succeed
     ...(kindOf(a.path) === "Agent" ? [{ key: "notify", label: "Notify me…", onSelect: () => setDialog({ kind: "notify", a }) }] : []),
     { key: "folder", label: "Show its folder", onSelect: () => setFolder(folderOf(a.path)) },
@@ -162,7 +171,9 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
   // the same columns, and the same choice of them, as the Private workspace's Public tab
   const [hiddenCols, setHiddenCols] = usePersistent<string[]>(PUBLIC_HIDDEN_KEY, PUBLIC_HIDDEN);
   const [choosingCols, setChoosingCols] = useState(false);
-  const kids = (p: string) => folders.filter((f) => folderOf(f.path) === p).sort((a, b) => a.path.localeCompare(b.path));
+  // the way to a folder someone may open under one they may not: the closed one is shown by its name only
+  const nodes = useMemo(() => [...tree.folders, ...tree.above.map((path): RepoFolder => ({ path, agents: 0, access: "none" }))], [tree]);
+  const kids = (p: string) => nodes.filter((f) => folderOf(f.path) === p).sort((a, b) => a.path.localeCompare(b.path));
   const total = (p: string) => folders.filter((f) => !p || f.path === p || f.path.startsWith(p + "/")).reduce((n, f) => n + f.agents, p ? 0 : atTop);
   const isOpen = (p: string) => opened.includes(p) || folder === p || folder.startsWith(p + "/");
   const toggle = (p: string) => setOpened(opened.includes(p) ? opened.filter((x) => x !== p) : [...opened, p]);
@@ -171,15 +182,15 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
     return <li key={f.path}>
       <div className={"cc-tree-row" + (folder === f.path ? " is-on" : "")} style={{ paddingLeft: 6 + 16 * depth }}>
         {children.length ? <button type="button" className="cc-tree-chev" aria-expanded={open} aria-label={(open ? "Close " : "Open ") + name} onClick={() => toggle(f.path)}>{open ? "▾" : "▸"}</button> : <span className="cc-tree-chev" />}
-        <button type="button" className="cc-tree-name" aria-current={folder === f.path ? "page" : undefined} title={f.description ?? undefined} onClick={() => setFolder(f.path)}>
-          <FolderIcon open={open && children.length > 0} />{name}{f.has_permissions && <span className="cc-tag">Own permissions</span>}<span className="cc-tree-n">{total(f.path)}</span></button>
+        <button type="button" className="cc-tree-name" aria-current={folder === f.path ? "page" : undefined} title={f.access === "none" ? NAME_ONLY : f.description ?? undefined} onClick={() => setFolder(f.path)}>
+          <FolderIcon open={open && children.length > 0} />{name}{f.access === "none" && <span className="cc-tag">Name only</span>}{f.has_permissions && <span className="cc-tag">Own permissions</span>}<span className="cc-tree-n">{total(f.path)}</span></button>
       </div>
       {open && children.length > 0 && <ul>{children.map((c) => node(c, depth + 1))}</ul>}
     </li>;
   };
-  const here = shown.filter((a) => withSub || folderOf(a.path) === folder);
+  const listed = shown.filter((a) => withSub || folderOf(a.path) === folder);
   const inFolder = (agents ?? []).filter((a) => withSub || folderOf(a.path) === folder).length;
-  const pageOf = pageRows(here, filters.page, size);
+  const pageOf = pageRows(listed, filters.page, size);
   const subfolders = filtered || filters.page > 1 ? [] : kids(folder);   // folders first, on the first page
   const crumbs = folder ? folder.split("/") : [];
   const manage = [
@@ -208,13 +219,13 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
     }
   };
   const create = [
-    ...(can("repo.checkin") ? [{ key: "folder", label: "New folder" + (folder ? " in " + folder.split("/").pop() : ""), onSelect: () => setDialog({ kind: "folder", parent: folder }) }] : []),
+    ...(can("repo.checkin") && mayIn(here, "edit") ? [{ key: "folder", label: "New folder" + (folder ? " in " + folder.split("/").pop() : ""), onSelect: () => setDialog({ kind: "folder", parent: folder }) }] : []),
     ...(studio && can("repo.checkin") ? [{ key: "agent", label: "New agent", description: "In your Private workspace", onSelect: () => { if (onPrivate) onPrivate({ startNew: true }); else location.href = "../studio/#private/new"; } }] : []),
   ];
   const folderMenu = [
-    ...(can("repo.checkin") ? [{ key: "sub", label: "New subfolder", onSelect: () => setDialog({ kind: "folder", parent: folder }) },
-      { key: "rename", label: "Rename or move folder", onSelect: () => setDialog({ kind: "rename" }) }] : []),
-    ...(can("repo.delete") && cur && inside === 0 ? [{ key: "delete", label: "Delete folder…", separatorBefore: true, onSelect: () => setConfirmDelete(true) }] : []),
+    ...(can("repo.checkin") && mayIn(here, "edit") ? [{ key: "sub", label: "New subfolder", onSelect: () => setDialog({ kind: "folder", parent: folder }) }] : []),
+    ...(can("repo.checkin") && mayIn(here, "manage") ? [{ key: "rename", label: "Rename or move folder", onSelect: () => setDialog({ kind: "rename" }) }] : []),
+    ...(can("repo.delete") && mayIn(here, "manage") && cur && inside === 0 ? [{ key: "delete", label: "Delete folder…", separatorBefore: true, onSelect: () => setConfirmDelete(true) }] : []),
   ];
 
   if (dialog?.kind === "agent" || (dialog?.kind === "run" && dialog.from === "agent")) {
@@ -268,6 +279,7 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
               <button type="button" className="cc-link" onClick={() => setFolder("")}>Agents</button>
               {crumbs.map((c, i) => <span key={i}> › {i === crumbs.length - 1 ? <strong>{c}</strong> : <button type="button" className="cc-link" onClick={() => setFolder(crumbs.slice(0, i + 1).join("/"))}>{c}</button>}</span>)}</span>
             {cur?.description && <span className="cc-none">{cur.description}</span>}
+            {tree.above.includes(folder) && <span className="cc-none">{NAME_ONLY}</span>}
             <span className="ov-fill" />
             {folder && can("repo.permissions") && <Button kind="plain" onClick={() => setDialog({ kind: "permissions" })}>Folder permissions</Button>}
             {folder && folderMenu.length > 0 && <RowMenu label={"Actions for the folder " + folder} items={folderMenu} />}
@@ -287,7 +299,7 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
               <Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button><RefreshButton onClick={load} /></div>
             {choosingCols && <ColumnsDialog columns={PUBLIC_COLUMNS} hidden={hiddenCols} onChange={setHiddenCols} onClose={() => setChoosingCols(false)} />}
           </div>
-          <FilterSummary table="Agents list" shown={here.length} total={agents ? inFolder : null} noun={["agent", "agents"]} chips={chips} onClear={() => filters.reset(["folder", "group"])} />
+          <FilterSummary table="Agents list" shown={listed.length} total={agents ? inFolder : null} noun={["agent", "agents"]} chips={chips} onClear={() => filters.reset(["folder", "group"])} />
           <div className="cc-list-scroll">
             <table className="cc-list-table" aria-label="Agents list">
               <thead><tr><th scope="col">Name</th>{showFolder && <th scope="col">Folder</th>}{shownCols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}
@@ -295,7 +307,7 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
               <tbody>
                 {subfolders.map((f) => (
                   <tr key={"f:" + f.path} className="cc-folder-row" onClick={rowClick(() => setFolder(f.path))}>
-                    <td title={f.description ?? undefined}><FolderIcon /><strong>{f.path.split("/").pop()}</strong> <span className="cc-none">({total(f.path)})</span></td>
+                    <td title={f.access === "none" ? NAME_ONLY : f.description ?? undefined}><FolderIcon /><strong>{f.path.split("/").pop()}</strong> <span className="cc-none">({total(f.path)})</span></td>
                     {showFolder && <td>{folderOf(f.path) || <span className="cc-none">(top)</span>}</td>}{shownCols.map((c) => <td key={c.key}>{c.key === "type" ? "Folder" : ""}</td>)}<td className="cc-list-menu" />
                   </tr>
                 ))}
@@ -307,14 +319,14 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + agentName(a.path)} items={rowMenu(a)} /></td>
                   </tr>
                 ) })}
-                {agents && !subfolders.length && !here.length && <tr className="is-static"><td colSpan={span} className="cc-none">{agents.length ? "Nothing matches." : "No agents here yet. Build one in Private and check it in."}</td></tr>}
+                {agents && !subfolders.length && !listed.length && <tr className="is-static"><td colSpan={span} className="cc-none">{agents.length ? "Nothing matches." : "No agents here yet. Build one in Private and check it in."}</td></tr>}
                 {!agents && !error && <tr className="is-static"><td colSpan={span} className="cc-none" role="status">Loading…</td></tr>}
               </tbody>
             </table>
           </div>
-          {agents && <Pager total={here.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize}
+          {agents && <Pager total={listed.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize}
             note={(subfolders.length ? subfolders.length + " folder" + (subfolders.length === 1 ? "" : "s") + " · " : "") + (withSub ? "here and in subfolders" : "in this folder")} />}
-          <RepoFiles key={folder} api={api} user={user} folder={folder} onNotice={onNotice} />
+          <RepoFiles key={folder} api={api} user={user} folder={folder} mayAdd={mayIn(here, "edit")} onNotice={onNotice} />
         </div>
       </div>
       {dialog?.kind === "run" && <RunAgent api={api} a={dialog.a} onClose={() => setDialog(null)} onDone={done} />}
@@ -354,7 +366,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
   }, [onClose]);
   const can = (p: string) => user.permissions.includes(p);
-  const editable = ["edit", "manage"].includes(a.access ?? "edit");
+  const editable = mayIn(a.access, "edit"), manages = mayIn(a.access, "manage"), mayRun = mayIn(a.access, "run");
   const [vars, setVars] = useState<FlowVariable[] | null>(null);
   const [deps, setDeps] = useState<Awaited<ReturnType<CrApi["dependencies"]>> | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -413,7 +425,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
       { key: "copy", label: "Copy to Private…", description: "A new agent of your own, in OneAgentStudio", onSelect: () => goStudio("copy") },
       { key: "clone", label: "Clone to Private", description: "A read-only copy to look at; it follows the repository", onSelect: () => goStudio("clone") }] : []),
     ...(can("repo.production") && editable ? [{ key: "move", label: "Move…", description: "Administrators: to another folder of the repository", onSelect: () => { setText(folderOf(a.path)); setAsk({ kind: "move" }); } }] : []),
-    ...(a.locked_by && (a.locked_by === user.username || can("repo.production")) ? [{ key: "undo", label: "Undo check-out", onSelect: () => { api.undoCheckout(a.path).then(() => onDone("Undid the check-out of " + agentName(a.path) + "."), fail); } }] : []),
+    ...(a.locked_by && editable && (a.locked_by === user.username || can("repo.production")) ? [{ key: "undo", label: "Undo check-out", onSelect: () => { api.undoCheckout(a.path).then(() => onDone("Undid the check-out of " + agentName(a.path) + "."), fail); } }] : []),
     ...(can("repo.delete") && editable ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => { setText(""); setAsk({ kind: "delete" }); } }] : []),
   ];
   const TABS: [typeof tab, string][] = [["steps", "Steps" + (flow ? " (" + rows.filter((r) => r.kind === "step").length + ")" : "")], ["about", "Inputs and details"],
@@ -430,11 +442,11 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
         {a.production_version ? <span className="cc-pill is-active"><span className="cc-pill-dot" />Live v{a.production_version}</span> : <span className="cc-pill is-stopped"><span className="cc-pill-dot" />Not live</span>}
         <span className="cc-none">{a.locked_by ? "Checked out by " + a.locked_by : "Checked in"} · latest v{a.latest_version}</span>
         <span className="ov-fill" />
-        {can("runs.start") && a.production_version && kind === "Workflow" && <a className="ui-btn ui-btn-secondary cc-btn-link" href="#/workflows">Start in Workflow</a>}
-        {studio && can("repo.checkin") && <a className="ui-btn ui-btn-secondary cc-btn-link" href={toStudio("checkout")}
+        {can("runs.start") && mayRun && a.production_version && kind === "Workflow" && <a className="ui-btn ui-btn-secondary cc-btn-link" href="#/workflows">Start in Workflow</a>}
+        {studio && can("repo.checkin") && editable && <a className="ui-btn ui-btn-secondary cc-btn-link" href={toStudio("checkout")}
           onClick={(e) => { if (onStudio) { e.preventDefault(); onStudio("checkout"); } }}
           title={a.locked_by && a.locked_by !== user.username ? "Checked out by " + a.locked_by + ": OneAgentStudio offers Clone or Copy to Private instead" : "Check this agent out to your Private workspace in OneAgentStudio, change it there, then check it in"}>Edit</a>}
-        {can("runs.start") && a.production_version && kind === "Agent" && <Button kind="primary" onClick={onRun}>Run</Button>}
+        {can("runs.start") && mayRun && a.production_version && kind === "Agent" && <Button kind="primary" onClick={onRun}>Run</Button>}
         {more.length > 0 && <RowMenu label={"More for " + agentName(a.path)} items={more} />}
         <CloseView onClick={onClose} to="the folder" />
       </div>
@@ -447,7 +459,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
           ? <Field label={"Ask for v" + ask.version + " to go live: what changed, for the approver"}>{(id) => <TextInput id={id} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
           : <span>Make v{ask.version} the live version? Runners, schedules and triggers use it from their next run.</span>)}
         {ask.kind === "move" && <Field label="Move to folder">{(id) => <Select id={id} value={text} onChange={(e) => setText(e.target.value)}
-          options={[{ value: "", label: "(top)" }, ...folders.map((f) => ({ value: f.path, label: f.path }))]} />}</Field>}
+          options={[{ value: "", label: "(top)" }, ...folders.filter((f) => mayIn(f.access, "edit")).map((f) => ({ value: f.path, label: f.path }))]} />}</Field>}
         <Button kind={ask.kind === "delete" ? "danger" : "primary"} disabled={ask.kind === "label" && !text.trim()} onClick={confirm}>
           {{ delete: "Delete", label: "Save label", live: approvalOn ? "Ask" : "Make live", move: "Move" }[ask.kind]}</Button>
         <Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button>
@@ -559,14 +571,14 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
             <td><input type="checkbox" aria-label={"Select v" + v.version} checked={picks.includes(v.version)}
               onChange={(e) => setPicks(e.target.checked ? [...picks, v.version].slice(-2) : picks.filter((x) => x !== v.version))} /></td>
             <td>v{v.version}{v.version === a.production_version && <span className="cc-tag">Live</span>}</td>
-            <td>{v.labels.map((l) => <span key={l} className="cc-tag">{l}{can("repo.checkin") && <button type="button" className="ui-btn-plain" aria-label={"Remove label " + l}
+            <td>{v.labels.map((l) => <span key={l} className="cc-tag">{l}{can("repo.checkin") && manages && <button type="button" className="ui-btn-plain" aria-label={"Remove label " + l}
               onClick={() => api.removeLabel(a.path, l).then(loadVersions, fail)}>×</button>}</span>)}</td>
             <td>{v.comment ?? ""}</td><td>{v.author ?? ""}</td><td>{when(v.created)}</td>
             <td className="cc-inline">
               <Button kind="plain" onClick={() => { setShownVersion(String(v.version)); setTab("steps"); }}>View steps</Button>
-              {(approvalOn ? can("repo.checkin") : can("repo.production")) && v.version !== a.production_version &&
+              {manages && (approvalOn ? can("repo.checkin") : can("repo.production")) && v.version !== a.production_version &&
                 <Button kind="plain" onClick={() => { setText(""); setAsk({ kind: "live", version: v.version }); }}>{approvalOn ? "Ask to make live" : "Make live"}</Button>}
-              {can("repo.checkin") && <Button kind="plain" onClick={() => { setText(""); setAsk({ kind: "label", version: v.version }); }}>Label</Button>}
+              {can("repo.checkin") && manages && <Button kind="plain" onClick={() => { setText(""); setAsk({ kind: "label", version: v.version }); }}>Label</Button>}
             </td>
           </tr>))}
           {versions && !versions.length && <tr className="is-static"><td colSpan={7} className="st-muted">No versions.</td></tr>}
@@ -726,31 +738,37 @@ function RenameFolder({ api, folder, onClose, onDone }: { api: CrApi; folder: st
 
 /** Who may see the folder's agents, and what they may do. */
 function FolderPermissions({ api, folder, onClose, onDone }: { api: CrApi; folder: string; onClose: () => void; onDone: (m: string) => void }) {
-  const [rows, setRows] = useState<{ principal: string; access: string }[] | null>(null);
-  const [roles, setRoles] = useState<string[]>([]);
-  const [add, setAdd] = useState({ who: "role:*", user: "", access: "view" });
+  const [rows, setRows] = useState<FolderPermission[] | null>(null);
+  const [version, setVersion] = useState<string | undefined>();
+  const [who, setWho] = useState("");
+  const [access, setAccess] = useState("view");
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api.folderPermissions(folder).then(setRows, (e) => setError(message(e)));
-    api.roles().then((r) => setRoles(r.map((x) => x.name)), (e) => reportMinor("the list of roles", e));
-  }, [api, folder]);
-  const label = (p: string) => p === "role:*" ? "Everyone" : p.startsWith("role:") ? "Role " + p.slice(5) : p.startsWith("team:") ? "Team " + p.slice(5) : "User " + p.slice(5);
-  const plus = () => { const pr = add.user.trim() ? "user:" + add.user.trim() : add.who; if (!rows!.some((r) => r.principal === pr)) setRows([...rows!, { principal: pr, access: add.access }]); setAdd({ ...add, user: "" }); };
+  const [stale, setStale] = useState(false);   // someone else saved the list meanwhile
+  const directory = useCallback(() => principalDirectory(api), [api]);
+  const load = useCallback(() => api.folderPermissions(folder).then((r) => { setRows(r.permissions); setVersion(r.version); setError(null); setStale(false); }, (e) => setError(message(e))), [api, folder]);
+  useEffect(() => { load(); }, [load]);
+  // those picked get the chosen access; someone already in the list gets it instead of what they had
+  const withPicked = () => {
+    const picked = principalTokens(who);
+    return [...(rows ?? []).map((r) => picked.includes(r.principal) ? { ...r, access } : r),
+      ...picked.filter((t) => !(rows ?? []).some((r) => r.principal === t)).map((principal) => ({ principal, access }))];
+  };
+  const save = () => api.saveFolderPermissions(folder, withPicked().map(({ principal, access: a }) => ({ principal, access: a })), version)
+    .then(() => onDone("Saved the permissions of " + folder + "."), (e) => { setError(message(e)); setStale((e as { code?: string }).code === "CR.CONFLICT"); });
   return (
     <Dialog open title={"Permissions of " + folder} width={680} onClose={onClose} help={<HelpLinks k="dialog:folder-permissions" label="Folder permissions" />} footer={<><Button kind="plain" onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!rows} onClick={() => api.saveFolderPermissions(folder, rows!).then(() => onDone("Saved the permissions of " + folder + "."), (e) => setError(message(e)))}>Save</Button></>}>
-      {error && <p className="st-alert" role="alert">{error}</p>}
+      <Button kind="primary" disabled={!rows || stale} onClick={save}>Save</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}{stale && <> <Button kind="plain" onClick={load}>Load the list again</Button></>}</p>}
       <p className="cc-list-hint">With permissions of its own, only those listed see the folder's agents (and its sub-folders', unless one has its own). Roles still apply: a folder never grants what a role does not allow.</p>
-      {rows && (rows.length ? <table className="st-table" aria-label="Permissions"><tbody>{rows.map((r, i) => <tr key={r.principal} className="is-static"><td>{label(r.principal)}</td>
-        <td><Select aria-label={"Access of " + label(r.principal)} value={r.access} onChange={(e) => setRows(rows.map((x, k) => k === i ? { ...x, access: e.target.value } : x))} options={ACCESS.map(([value, l]) => ({ value, label: l }))} /></td>
+      {rows && (rows.length ? <table className="st-table" aria-label="Permissions"><tbody>{rows.map((r, i) => <tr key={r.principal} className="is-static"><td>{principalLabel(r.principal)}</td>
+        <td><Select aria-label={"Access of " + principalLabel(r.principal)} value={r.access} onChange={(e) => setRows(rows.map((x, k) => k === i ? { ...x, access: e.target.value } : x))} options={ACCESS.map(([value, l]) => ({ value, label: l }))} /></td>
         <td><Button kind="plain" onClick={() => setRows(rows.filter((_, k) => k !== i))}>Remove</Button></td></tr>)}</tbody></table>
         : <p className="st-muted">No permissions of its own: it follows its parent folder, or at the top, the roles alone.</p>)}
       <div className="cc-grid2">
-        <Field label="Add a role">{(id) => <Select id={id} value={add.who} onChange={(e) => setAdd({ ...add, who: e.target.value })} options={[{ value: "role:*", label: "Everyone" }, ...roles.map((r) => ({ value: "role:" + r, label: r }))]} />}</Field>
-        <Field label="Or a user name">{(id) => <TextInput id={id} value={add.user} onChange={(e) => setAdd({ ...add, user: e.target.value })} />}</Field>
-        <Field label="Access">{(id) => <Select id={id} value={add.access} onChange={(e) => setAdd({ ...add, access: e.target.value })} options={ACCESS.map(([value, l]) => ({ value, label: l }))} />}</Field>
+        <Field label="Add people, teams or roles">{(id) => <PrincipalPicker id={id} value={who} onChange={setWho} source={directory} everyone="role:*" label="Add people, teams or roles" />}</Field>
+        <Field label="Access">{(id) => <Select id={id} value={access} onChange={(e) => setAccess(e.target.value)} options={ACCESS.map(([value, l]) => ({ value, label: l }))} />}</Field>
       </div>
-      <Button kind="secondary" disabled={!rows} onClick={plus}>Add</Button>
+      <Button kind="secondary" disabled={!rows || !who.trim()} onClick={() => { setRows(withPicked()); setWho(""); }}>Add</Button>
     </Dialog>
   );
 }
@@ -765,7 +783,7 @@ function Deleted({ api, onClose, onDone }: { api: CrApi; onClose: () => void; on
       {error && <p className="st-alert" role="alert">{error}</p>}
       <table className="st-table" aria-label="Deleted agents list"><tbody>
         {(list ?? []).map((b) => <tr key={b.path} className="is-static"><td>{agentName(b.path)}<div className="st-muted">{folderOf(b.path)}</div></td><td>{when(b.deleted_at)}</td><td>{b.deleted_by ?? ""}</td>
-          <td><Button kind="secondary" onClick={() => api.recoverAgent(b.path).then(() => { onDone("Recovered " + agentName(b.path) + "."); load(); }, (e) => setError(message(e)))}>Recover</Button></td></tr>)}
+          <td>{mayIn(b.access, "edit") && <Button kind="secondary" onClick={() => api.recoverAgent(b.path).then(() => { onDone("Recovered " + agentName(b.path) + "."); load(); }, (e) => setError(message(e)))}>Recover</Button>}</td></tr>)}
         {list && !list.length && <tr className="is-static"><td className="st-muted">No deleted agents.</td></tr>}
       </tbody></table>
     </Dialog>

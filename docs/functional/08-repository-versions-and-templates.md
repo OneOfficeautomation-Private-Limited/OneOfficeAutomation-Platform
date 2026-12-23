@@ -62,6 +62,12 @@ How they apply:
 - Role permissions still apply: folder access never grants what the role does not allow.
 - Who has access to a folder is told only to people with `repo.permissions` and to those with Manage on that folder.
 - People with `repo.permissions` see everything. An empty permission list removes the folder's own permissions.
+- A folder someone may open under one they may not is still reachable: the folders above it are listed by name only
+  (`above` in `GET /api/repo/folders`), without their agents, counts or any action.
+- The buttons follow the access to the folder: an action the server would refuse is not offered.
+- Folder permissions are picked from the lists of people, teams and roles. The list is saved with the `version` it was
+  read at: when someone else saved it meanwhile, nothing is stored (`CR.CONFLICT`) and the dialog offers to load the
+  list again. The audit trail keeps the list as it was and as it is now.
 - A refused action returns `CR.FORBIDDEN`.
 
 ## 3. Check-out and check-in
@@ -205,7 +211,7 @@ author. One CommandCenter stays the source of truth: changes made in Git are ove
 | Action | Rule |
 | --- | --- |
 | Export | A bundle of the ticked items at a version (production, latest, a number or a label) and optionally every agent they call. Each item's content carries its SHA-256; the bundle has a checksum. Needs `lifecycle.export` and view access. |
-| Import | First shows what the bundle holds: each agent, its version, whether it was included because another calls it, where it will go (its own folders under the folder chosen) and whether it is already here. Then checks the bundle and validates every item as check-in does, with folder permissions. Stores all of them or none. An existing item is skipped or gets a new version; history is never replaced. Can place items under another folder and make the versions live (or request approval). Needs `lifecycle.import`. |
+| Import | First shows what the bundle holds: each agent, its version, whether it was included because another calls it, where it will go (its own folders under the folder chosen) and whether it is already here. Then checks the bundle and validates every item as check-in does, with folder permissions and the same licence rules (a Developer or Citizen Developer seat, and only toolkits the seat includes; an item that is skipped asks for none). Stores all of them or none. An existing item is skipped or gets a new version; history is never replaced. Can place items under another folder and make the versions live (or request approval). Needs `lifecycle.import`. |
 | Promote | Export and import in one step against another One CommandCenter, using an API key of someone allowed to import there, kept in a vault folder here; the key is read from the vault and sent only to that address. The address must be listed in Settings > Agents and repository > Promote agents only to; an empty list allows none (`CR.TARGET_NOT_ALLOWED`, recorded in the audit trail). Only https, except an address on this computer |
 
 ## 14. Templates

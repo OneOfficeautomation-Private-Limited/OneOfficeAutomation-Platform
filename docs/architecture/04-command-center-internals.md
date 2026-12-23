@@ -414,7 +414,7 @@ not updated this way, and a build from source never offers updates.
 | Lifecycle | `Lifecycle` | Export/import bundles with checksums, all or nothing; promote to another One CommandCenter with an API key from the vault |
 | Git mirror | `GitSync` | One-way mirror to a Git remote |
 | Templates | `Templates` | Signed vendor catalogue and, in SaaS, the region's shared templates |
-| Folder permissions | `Folders` | view, run, edit, manage per folder for roles, teams and users |
+| Folder permissions | `Folders` | view, run, edit, manage per folder for roles, teams and users; a list is saved only at the version it was read at |
 
 ## 15. Settings
 

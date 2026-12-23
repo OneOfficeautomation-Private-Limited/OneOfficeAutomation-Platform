@@ -412,6 +412,9 @@ export type RepoAgent = { path: string; bot_id?: string; name?: string; descript
   updated?: string; updated_by?: string; folder?: string; access?: string; labels?: { label: string; version: number }[]; deleted_at?: string; deleted_by?: string;
   platform?: "Windows" | "Any"; size?: number; analysis?: { errors: number; warnings: number } };
 export type RepoFolder = { path: string; description?: string | null; agents: number; has_permissions?: boolean; access?: string };
+/** The folders a person may open; above: the names of folders on the way that they may not; topAccess: what they may do at the top level. */
+export type RepoFolderTree = { folders: RepoFolder[]; above: string[]; topAccess?: string };
+export type FolderPermission = { principal: string; access: string };
 export type RepoVersion = { version: number; comment?: string | null; author?: string; created?: string; labels: string[] };
 export type ProductionRequest = { id: string; path: string; version: number; requested_by: string; requested?: string; comment?: string | null; status: string;
   can_decide?: boolean; own_version?: boolean; decided_by?: string | null; decided?: string | null; note?: string | null };
@@ -1090,12 +1093,20 @@ export class CrApi {
   // ---- Agent repository: folders and their permissions, agents with versions, labels, live production and approvals ----
   async repo(folder?: string) { return (await this.call<{ bots?: RepoAgent[] }>("GET", "repo" + (folder ? "?folder=" + encodeURIComponent(folder) : ""))).bots ?? []; }
   async deletedAgents() { return (await this.call<{ bots?: RepoAgent[] }>("GET", "repo?deleted=true")).bots ?? []; }
-  async repoFolders() { return (await this.call<{ folders?: RepoFolder[] }>("GET", "repo/folders")).folders ?? []; }
+  async repoFolders() { return (await this.repoFolderTree()).folders; }
+  async repoFolderTree(): Promise<RepoFolderTree> {
+    const r = await this.call<{ folders?: RepoFolder[]; above?: string[]; top_access?: string }>("GET", "repo/folders");
+    return { folders: r.folders ?? [], above: r.above ?? [], topAccess: r.top_access };
+  }
   createFolder(path: string, description: string) { return this.call<{ path: string }>("POST", "repo/folders", { path, description }); }
   renameFolder(from: string, to: string) { return this.call<FolderMoved>("POST", "repo/folders/rename", { from, to }); }
   async deleteFolder(path: string) { await this.call("DELETE", "repo/folders?path=" + encodeURIComponent(path)); }
-  async folderPermissions(folder: string) { return (await this.call<{ permissions?: { principal: string; access: string }[] }>("GET", "repo/permissions?folder=" + encodeURIComponent(folder))).permissions ?? []; }
-  async saveFolderPermissions(folder: string, permissions: { principal: string; access: string }[]) { await this.call("PUT", "repo/permissions", { folder, permissions }); }
+  /** The list with its version: saving sends the version back, so a list someone else changed meanwhile is not overwritten. */
+  async folderPermissions(folder: string) {
+    const r = await this.call<{ permissions?: FolderPermission[]; version?: string }>("GET", "repo/permissions?folder=" + encodeURIComponent(folder));
+    return { permissions: r.permissions ?? [], version: r.version };
+  }
+  async saveFolderPermissions(folder: string, permissions: FolderPermission[], version?: string) { await this.call("PUT", "repo/permissions", { folder, permissions, version }); }
   moveAgent(path: string, folder: string) { return this.call<{ path: string }>("POST", "repo/move", { path, folder }); }
   /** A copy straight into the repository: administrators only (builders use Copy to Private in OneAgentStudio). */
   copyAgent(path: string, to: string) { return this.call<{ path?: string }>("POST", "repo/copy", { path, to }); }
