@@ -51,9 +51,13 @@ function workflowRunsPage<T extends { status: string; late?: boolean; waiting_ki
   return { runs, total: runs.length, workflows: ["Finance/Purchase approval.process.json"], counts: Object.fromEntries(Object.entries(tests).map(([k, t]) => [k, all.filter(t).length])) };
 }
 
+/** What lifecycle/targets answers: the addresses agents may be promoted to. */
+let promotionTargets: string[] = [];
+
 function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mfa = false, studio = true, plugins = [] as unknown[], sso = false, notice = false } = {}) {
   let user = signedIn;
   let logsAsked = false;
+  promotionTargets = [];
   const calls: { method: string; route: string; body?: unknown; headers?: Record<string, string>; url?: string }[] = [];
   const f = (async (url: string, init: RequestInit) => {
     const route = url.replace(/^\/api\//, "").replace(/\?.*$/, "");
@@ -189,6 +193,7 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "lifecycle/export") return ok({ format: "ooa.bundle", exported_by: "admin", agents: [{ path: "Finance/Invoice intake.flow.json", version: 3, production: true }] });
     if (route === "lifecycle/import") return ok({ ok: true, imported: 2, results: [{ path: "Imported/Finance/Invoice intake.flow.json", status: "created", version: 1 },
       { path: "Imported/Shared/Read PDF.flow.json", status: "created", version: 1 }] });
+    if (route === "lifecycle/targets") return ok({ targets: promotionTargets });
     if (route === "lifecycle/promote") return ok({ ok: true, status: 200, target: "https://cc-prod.example.com", result: { ok: true, imported: 1,
       results: [{ path: "Finance/Invoice intake.flow.json", status: "updated", version: 4 }] } });
     if (route === "repo" && url.includes("deleted=true")) return ok({ bots: [{ path: "HR/Old offboard.flow.json", latest_version: 2, deleted_at: "2026-10-20T08:00:00Z", deleted_by: "admin" }] });
@@ -1488,7 +1493,12 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(within(pick).getByLabelText(/^Invoice intake/));
     if (inFinance > 1) expect((within(pick).getByLabelText("All of Finance") as HTMLInputElement).indeterminate).toBe(true);
     fireEvent.click(within(ex).getByRole("button", { name: "Promote to another One CommandCenter" }));
-    fireEvent.change(within(ex).getByLabelText("Its address"), { target: { value: "https://cc-prod.example.com" } });
+    await screen.findByText(/No address is listed yet/);
+    expect(within(ex).queryByLabelText("Its address")).toBeNull();
+    promotionTargets = ["https://cc-test.example.com", "https://cc-prod.example.com"];
+    fireEvent.click(within(ex).getByRole("button", { name: "Promote to another One CommandCenter" }));
+    fireEvent.click(within(ex).getByRole("button", { name: "Promote to another One CommandCenter" }));
+    fireEvent.change(await within(ex).findByLabelText("Its address"), { target: { value: "https://cc-prod.example.com" } });
     fireEvent.change(within(ex).getByLabelText("Its API key (vault reference)"), { target: { value: "Prod/cc-key/token" } });
     fireEvent.change(within(ex).getByLabelText("If an agent is already there"), { target: { value: "overwrite" } });
     await act(async () => { fireEvent.click(within(ex).getByRole("button", { name: "Promote" })); });

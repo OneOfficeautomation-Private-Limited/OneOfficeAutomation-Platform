@@ -543,9 +543,10 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
   version and ask you to make it live. To let a team lead do this, give their role **Put versions in production**, or
   turn on **Approval before production**.
 - **Export / promote** and **Import** (need `lifecycle.export` and `lifecycle.import`) move agents between Command
-  Centers as checked bundles. To stop agents being promoted anywhere but your own test and production installs, list
-  their addresses in **Settings > Agents and repository > Promote agents only to** (separated by commas). Any other
-  address is then refused (`CR.TARGET_NOT_ALLOWED`) and the attempt is recorded in the Audit trail.
+  Centers as checked bundles. Before anyone can promote, list the addresses of your other installs in **Settings >
+  Agents and repository > Promote agents only to** (separated by commas, starting with https; only one on this computer
+  may start with http). People then choose from that list. While it is empty nothing can be promoted, and any other
+  address is refused (`CR.TARGET_NOT_ALLOWED`) and the attempt is recorded in the Audit trail.
 - **Delete** on an agent is refused while a schedule, trigger, work queue or API task uses it; the message names
   them (for example "API task Invoice lookup"). Change or delete those first.
 - **Deleted agents** brings deleted agents back (**Recover**).
@@ -945,7 +946,7 @@ running an agent in production. Other export formats are not converted yet.
 | The identity provider's SCIM sync reports a name already taken (409) | A local account already has that user name; SCIM never takes over local accounts. Rename one of them |
 | A new runner cannot register: `CR.REGISTRATION_CLOSED` | Switch on **New runners may register** in Settings > Runner machines |
 | Runners are refused with `CR.HTTPS_REQUIRED` | **Runners connect only over HTTPS** is on: point the runners at the `https://` address ([07 Runner guide](07-runner-guide.md)) |
-| Promotion is refused with `CR.TARGET_NOT_ALLOWED` | The target is not in **Promote agents only to**; add it there if it is right |
+| Promotion is refused with `CR.TARGET_NOT_ALLOWED` | The target is not in **Promote agents only to**; add it there if it is right. An empty list allows no address |
 | An AI step stops with `AI.MODEL_NOT_ALLOWED` | The folder's AI guardrails policy does not allow that model connection. Tick it in the policy, or change the step |
 | An AI step stops with `AI.REGION_NOT_ALLOWED` | The connection's data region (or a connection with none) is not among the policy's **Allowed data regions**. Give the connection a fallback in an allowed region, or allow its region in the policy |
 | An upload is refused as too large | Raise **Largest upload (MB)** |

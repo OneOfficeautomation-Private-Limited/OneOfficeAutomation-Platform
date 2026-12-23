@@ -239,7 +239,7 @@ public final class Platform {
         DEFAULTS.put("siem_https_url", "");             // audit entries also go to this HTTPS collector (Splunk HEC, Sentinel, Elastic...)
         DEFAULTS.put("siem_https_token_ref", "");       // a vault reference to its token
         DEFAULTS.put("siem_https_auth", "bearer");      // bearer or splunk (Authorization: Splunk <token>)
-        DEFAULTS.put("promotion_targets", "");          // the only One CommandCenters agents may be promoted to; empty: any
+        DEFAULTS.put("promotion_targets", "");          // the only One CommandCenters agents may be promoted to; empty: nowhere
         DEFAULTS.put("environment_label", "");          // shown in the top bar and on the sign-in page, e.g. Development, Test, Production
         DEFAULTS.put("environment_colour", "blue");     // blue, green, amber, red or grey
         // Business (Operational Insights step 2): this year's savings goal; set with insights.admin on the Value tab
@@ -441,12 +441,17 @@ public final class Platform {
 
     public int intSetting(String name) { Object v = setting(name); return v instanceof Number n ? n.intValue() : Integer.parseInt(String.valueOf(v)); }
 
-    /** The addresses agents may be promoted to (Settings), without a trailing slash and in lower case; empty: any. */
+    /** The addresses agents may be promoted to (Settings), without a trailing slash and in lower case; empty: nowhere. */
     public List<String> promotionTargets() {
         List<String> out = new ArrayList<>();
         for (String t : String.valueOf(setting("promotion_targets")).split("[,;\\s]+"))
             if (!t.isBlank()) out.add(t.trim().replaceAll("/+$", "").toLowerCase(Locale.ROOT));
         return out;
+    }
+
+    /** Whether a secret may be sent to this address: over https, or to this computer. */
+    public static boolean encryptedOrHere(String url) {
+        return url.matches("(?i)^(https://|http://(localhost|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|\\[::1])(:\\d+)?(/|$)).*");
     }
 
     /** This environment's name and colour (Settings), for the top bar and the sign-in page; null when none is set. */
@@ -560,6 +565,8 @@ public final class Platform {
                     for (String t : s.split("[,;\\s]+"))
                         if (!t.isEmpty() && !t.matches("(?i)^https?://[^\\s/]+(:\\d+)?(/\\S*)?$"))
                             throw new OoaException("CR.BAD_INPUT", "Not a One CommandCenter address: " + t, "List addresses such as https://cc-prod.example.com, separated by commas");
+                        else if (!t.isEmpty() && !encryptedOrHere(t))
+                            throw new OoaException("CR.BAD_INPUT", "Agents are promoted only over https: " + t, "List the https address of the other One CommandCenter. Only an address on this computer may start with http.");
                 if (k.equals("environment_label") && s.length() > 30) throw new OoaException("CR.BAD_INPUT", "The environment name is at most 30 characters");
                 if (k.equals("help_link_mode") && !HELP_LINK_MODES.contains(s)) throw new OoaException("CR.BAD_INPUT", "How help links are made is one of " + HELP_LINK_MODES);
                 if (k.equals("help_video_open") && !HELP_VIDEO_OPEN.contains(s)) throw new OoaException("CR.BAD_INPUT", "Where a video opens is one of " + HELP_VIDEO_OPEN);
