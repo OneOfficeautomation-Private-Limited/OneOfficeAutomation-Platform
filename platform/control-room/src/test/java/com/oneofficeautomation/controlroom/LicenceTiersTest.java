@@ -35,6 +35,13 @@ class LicenceTiersTest {
         cr.licensing.install(admin, new License("LIC-G45-" + edition, "Test", edition, LocalDate.of(2026, 1, 1), LocalDate.of(2027, 12, 31), 14, seats, "", "", features).sign(priv), null);
     }
 
+    /** Imports a bundle under a folder; the first agent's error code, or null when it went well. */
+    @SuppressWarnings("unchecked")
+    String importError(ControlRoom.User by, Map<String, Object> bundle, String folder) {
+        Map<String, Object> first = ((List<Map<String, Object>>) cr.lifecycle.importBundle(by, bundle, "skip", false, folder, null).get("results")).get(0);
+        return first.get("error") == null ? null : (String) ((Map<String, Object>) first.get("error")).get("code");
+    }
+
     @BeforeAll void start() throws Exception {
         Path data = Files.createTempDirectory("ooa-g45");
         db = Db.embedded(data);
@@ -78,6 +85,22 @@ class LicenceTiersTest {
         assertEquals("ok", code(() -> cr.checkin(cleo, "C/Simple.flow.json", agent("simple", "core/log"), "v1", true, null)));
         assertEquals("CR.LICENSE_CITIZEN", code(() -> cr.checkin(cleo, "C/Script.flow.json", agent("script", "ooa.script/run_powershell"), "v1", true, null)));
         assertEquals("ok", code(() -> cr.checkin(dana, "C/Script.flow.json", agent("script", "ooa.script/run_powershell"), "v1", true, null)));
+
+        // an import asks for the same seat and limits, agent by agent, and stores nothing when one is refused
+        cr.platform.createRole(admin, "importer", "", List.of("repo.view", "repo.checkin", "lifecycle.import"), null);
+        ControlRoom.User ivy = RepositoryLifecycleTest.person(cr, admin, "ivy", "importer");
+        Map<String, Object> script = cr.lifecycle.export(admin, List.<Object>of("C/Script.flow.json"), "latest", false, null);
+        Map<String, Object> simple = cr.lifecycle.export(admin, List.<Object>of("C/Simple.flow.json"), "latest", false, null);
+        db.update("UPDATE bots SET bot_id = CONCAT('old_', bot_id) WHERE path LIKE 'C/%'");   // so the ids are free for the import
+        assertEquals("CR.LICENSE_REQUIRED", importError(ivy, script, "Ivy"));
+        cr.licensing.assign(admin, "citizen_developer", "cleo", false, null);
+        cr.licensing.assign(admin, "citizen_developer", "ivy", true, null);
+        assertEquals("CR.LICENSE_CITIZEN", importError(ivy, script, "Ivy"));
+        assertNull(db.one("SELECT path FROM bots WHERE path = ?", "Ivy/C/Script.flow.json"));
+        assertNull(importError(ivy, simple, "Ivy"));
+        // an agent that is here already and skipped stores nothing, so it asks for no seat
+        cr.licensing.assign(admin, "citizen_developer", "ivy", false, null);
+        assertNull(importError(ivy, simple, "Ivy"));
 
         // runner seats: non-production takes runs by hand and from Studio, never production work; the licence's one
         // Testing Runner seat (an older licence file) counts as a second Non-production Runner seat

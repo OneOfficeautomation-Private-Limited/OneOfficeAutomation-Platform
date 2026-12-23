@@ -530,11 +530,14 @@ the runner's rights: trust only code you would install yourself.
 The agent repository is the **Public** tab of **Build > Agents**; builders use it daily (see
 [15 Publishing](15-publishing-to-command-center.md)). Administrator tasks:
 
-- **Folder permissions** (needs `repo.permissions`): choose a folder, press **Folder permissions**, add roles
-  (or **Everyone**) or users with **View (see, export)**, **Run (also run and schedule)**, **Edit (also check out,
+- **Folder permissions** (needs `repo.permissions`): choose a folder, press **Folder permissions**, pick people, teams
+  or roles (or **Everyone**) and give them **View (see, export)**, **Run (also run and schedule)**, **Edit (also check out,
   check in, delete)** or **Manage (also live version and labels)**. The nearest folder with permissions decides; a
   folder with permissions shuts out everyone it does not name; folder access never grants what the role does not
-  allow.
+  allow. If someone else saved the list while you were changing it, yours is not stored: press **Load the list again**
+  and make your change on the current list.
+- **Import** needs a Developer or Citizen Developer seat for the person importing while a licence is in force, as
+  check-in does. With **Promote**, that person is the owner of the API key on the other One CommandCenter.
 - **Approval before production** (Settings > Agents and repository): a version then goes live only after a second person with
   `repo.approve` approves it. Requests appear under **Production approvals (n waiting)**, with **Approve**, **Reject**
   and **Withdraw**; nobody decides their own request, nor a version they checked in. In a small team, switch on

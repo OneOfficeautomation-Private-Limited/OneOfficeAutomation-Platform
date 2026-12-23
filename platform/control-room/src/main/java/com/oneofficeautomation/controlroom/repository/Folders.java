@@ -3,6 +3,7 @@ package com.oneofficeautomation.controlroom.repository;
 import com.oneofficeautomation.controlroom.AgentRefs;
 import com.oneofficeautomation.controlroom.ControlRoom;
 import com.oneofficeautomation.controlroom.Db;
+import com.oneofficeautomation.controlroom.Security;
 import com.oneofficeautomation.sdk.OoaException;
 
 import java.util.*;
@@ -195,6 +196,18 @@ public final class Folders {
         return list;
     }
 
+    /**
+     * The folders above the ones list() gives that the person may not open themselves: names only, so a list can show the
+     * way to a folder further down. Their names are already part of that folder's path.
+     */
+    public static List<String> above(List<Map<String, Object>> listed) {
+        Set<String> open = new HashSet<>();
+        for (Map<String, Object> f : listed) open.add((String) f.get("path"));
+        Set<String> above = new TreeSet<>();
+        for (String f : open) for (String x = parentOf(f); !x.isEmpty(); x = parentOf(x)) if (!open.contains(x)) above.add(x);
+        return List.copyOf(above);
+    }
+
     public Map<String, Object> create(User by, String path, String description, String ip) {
         cr.require(by, "repo.checkin", "create folders");
         String p = normalize(path);
@@ -305,9 +318,23 @@ public final class Folders {
         return db.query("SELECT principal, access, updated, updated_by FROM folder_permissions WHERE folder = ? ORDER BY principal", f);
     }
 
-    /** Replaces a folder's permissions; an empty list removes them, so the folder follows its parent again. */
+    /** A permission list's version, from who has what: it tells a list changed since it was read. */
+    public static String permissionsVersion(List<Map<String, Object>> list) {
+        List<String> each = new ArrayList<>();
+        for (Map<String, Object> p : list) each.add(p.get("principal") + "=" + p.get("access"));
+        Collections.sort(each);
+        return Security.sha256(String.join("\n", each));
+    }
+
+    public void setPermissions(User by, String folder, List<Object> list, String ip) { setPermissions(by, folder, list, null, ip); }
+
+    /**
+     * Replaces a folder's permissions; an empty list removes them, so the folder follows its parent again. With version
+     * (permissionsVersion when the list was read), a list someone else changed since is refused, so neither change is
+     * lost. The audit trail keeps the list as it was and as it is now.
+     */
     @SuppressWarnings("unchecked")
-    public void setPermissions(User by, String folder, List<Object> list, String ip) {
+    public void setPermissions(User by, String folder, List<Object> list, String version, String ip) {
         cr.require(by, "repo.permissions", "set folder permissions");
         String f = folder == null || folder.isEmpty() ? "" : normalize(folder);
         List<Map<String, Object>> clean = new ArrayList<>();
@@ -318,13 +345,17 @@ public final class Folders {
             cr.teams.checkPrincipal(principal);
             clean.add(Map.of("principal", principal, "access", access));
         }
-        db.tx(() -> {
+        List<Map<String, Object>> was = db.tx(() -> {
+            List<Map<String, Object>> before = db.query("SELECT principal, access FROM folder_permissions WHERE folder = ? ORDER BY principal", f);
+            if (version != null && !version.isBlank() && !version.equals(permissionsVersion(before)))
+                throw new OoaException("CR.CONFLICT", "Someone else changed the permissions of " + (f.isEmpty() ? "the top folder" : f) + " while you were changing them",
+                        "Load the list again, then make your change.");
             db.update("DELETE FROM folder_permissions WHERE folder = ?", f);
             for (Map<String, Object> e : clean)
                 db.update("INSERT INTO folder_permissions (folder, principal, access, updated, updated_by) VALUES (?,?,?,?,?)", f, e.get("principal"), e.get("access"), now(), by.username());
-            return null;
+            return before;
         });
-        cr.audit.record(by.username(), "repo.folder_permissions", "folder", f.isEmpty() ? "(root)" : f, Map.of("permissions", clean), "ok", ip);
+        cr.audit.record(by.username(), "repo.folder_permissions", "folder", f.isEmpty() ? "(root)" : f, Map.of("was", was, "permissions", clean), "ok", ip);
     }
 
     public static String normalize(String path) {

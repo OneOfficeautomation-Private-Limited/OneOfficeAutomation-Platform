@@ -1083,12 +1083,19 @@ public final class ControlRoomServer {
             case "repo" -> {
                 String p = q.get("path");
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("bots", cr.repoList(u, q.get("q"), q.get("folder"), "true".equals(q.get("deleted")))));
-                else if (m.equals("GET") && route.equals("repo/folders")) sendJson(ex, 200, Map.of("folders", cr.folders.list(u)));
+                else if (m.equals("GET") && route.equals("repo/folders")) {
+                    // above: names of the folders on the way that may not be opened; top_access: what the person may do at the top level
+                    List<Map<String, Object>> open = cr.folders.list(u);
+                    sendJson(ex, 200, Map.of("folders", open, "above", com.oneofficeautomation.controlroom.repository.Folders.above(open), "top_access", cr.folders.access(u.username(), u.role(), "x")));
+                }
                 else if (m.equals("POST") && route.equals("repo/folders")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.folders.create(u, (String) b.get("path"), (String) b.get("description"), ip)); }
                 else if (m.equals("DELETE") && route.equals("repo/folders")) { cr.folders.delete(u, p, ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && route.equals("repo/folders/rename")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.folders.rename(u, (String) b.get("from"), (String) b.get("to"), ip)); }
-                else if (m.equals("GET") && route.equals("repo/permissions")) sendJson(ex, 200, Map.of("folder", q.getOrDefault("folder", ""), "permissions", cr.folders.permissions(u, q.get("folder"))));
-                else if (m.equals("PUT") && route.equals("repo/permissions")) { Map<String, Object> b = map(body(ex)); cr.folders.setPermissions(u, (String) b.get("folder"), (List<Object>) b.get("permissions"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("GET") && route.equals("repo/permissions")) {
+                    List<Map<String, Object>> rows = cr.folders.permissions(u, q.get("folder"));
+                    sendJson(ex, 200, Map.of("folder", q.getOrDefault("folder", ""), "permissions", rows, "version", com.oneofficeautomation.controlroom.repository.Folders.permissionsVersion(rows)));
+                }
+                else if (m.equals("PUT") && route.equals("repo/permissions")) { Map<String, Object> b = map(body(ex)); cr.folders.setPermissions(u, (String) b.get("folder"), (List<Object>) b.get("permissions"), b.get("version") instanceof String v ? v : null, ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("GET") && route.equals("repo/files")) sendJson(ex, 200, Map.of("files", cr.repoFiles.list(u, q.get("folder"))));
                 else if (m.equals("PUT") && route.equals("repo/files")) {
                     // the request body is the file itself

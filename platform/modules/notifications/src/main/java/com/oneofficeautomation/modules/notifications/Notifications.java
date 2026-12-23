@@ -50,8 +50,8 @@ public final class Notifications {
         if (!queue.offer(Map.entry(type, data == null ? Map.of() : new LinkedHashMap<>(data)))) dropped.incrementAndGet();
     }
 
-    /** Writes the queued events (the module's worker, every second; tests call it). */
-    public void drain() {
+    /** Writes the queued events, one caller at a time (the module's worker, every second; tests call it): two at once could both open a runner's one notice. */
+    public synchronized void drain() {
         Map.Entry<String, Map<String, Object>> e;
         while ((e = queue.poll()) != null) {
             try { if (enabled() || e.getKey().equals("alert.cleared")) record(e.getKey(), e.getValue()); }

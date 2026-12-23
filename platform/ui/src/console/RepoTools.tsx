@@ -293,7 +293,9 @@ export function AgentAnalysis({ api, path }: { api: CrApi; path: string }) {
 }
 
 /** The files kept in a folder (templates, workbooks, lists agents use), with upload, download and delete (files in the public workspace). */
-export function RepoFiles({ api, user, folder, onNotice }: { api: CrApi; user: CrUser; folder: string; onNotice: (t: string) => void }) {
+export function RepoFiles({ api, user, folder, mayAdd = true, onNotice }: { api: CrApi; user: CrUser; folder: string;
+  /** Whether the person may add files to this folder (edit access). */
+  mayAdd?: boolean; onNotice: (t: string) => void }) {
   const [files, setFiles] = useState<RepoFile[] | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -312,7 +314,7 @@ export function RepoFiles({ api, user, folder, onNotice }: { api: CrApi; user: C
   const remove = (path: string) => api.deleteRepoFile(path).then(() => { onNotice("Deleted " + path + "."); setDeleting(null); load(); }, (e) => setError(message(e)));
   return <div className="cc-card cc-card-flat cc-files">
     <div className="cc-card-head"><h2>Files{folder ? " in " + folder : " at the top"}</h2>
-      {can("repo.checkin") && <><Button kind="secondary" onClick={() => picker.current?.click()}>Upload a file</Button>
+      {can("repo.checkin") && mayAdd && <><Button kind="secondary" onClick={() => picker.current?.click()}>Upload a file</Button>
         <input ref={picker} type="file" hidden aria-label="File to upload" onChange={(e) => upload(e.target.files?.[0])} /></>}</div>
     <p className="st-muted">Templates, workbooks and lists agents use. An agent lists the files it needs; runners receive them at the same path before the run. Uploading a file that is here adds a version.</p>
     {error && <p className="st-alert" role="alert">{error}</p>}

@@ -1,6 +1,12 @@
 [
   {
     "date": "2026-12-23",
+    "title": "Folders, clearer and safer",
+    "text": "Folder permissions can be given to teams, and two people saving at once no longer overwrite each other. A folder you may open is shown even under one you may not. Buttons you may not use in a folder are no longer offered, and import asks for the same licence seat as check-in.",
+    "doc": "user-guide/06-administrators-guide"
+  },
+  {
+    "date": "2026-12-23",
     "title": "Private folders stay private",
     "text": "Dependencies and refusals count agents in folders you cannot see instead of naming them. With approval before production, the person who checked a version in no longer approves it; a setting allows it for small teams.",
     "doc": "user-guide/01-getting-started"

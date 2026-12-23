@@ -1116,9 +1116,14 @@ public final class ControlRoom {
      * someone else meanwhile refuses it (CR.CONFLICT) instead of being overwritten. Without it, as before.
      */
     public Map<String, Object> checkin(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, Integer baseVersion, String ip) {
+        requireMayBuild(by, flow);
+        return storeVersion(by, path, flow, comment, makeProduction, true, baseVersion, ip);
+    }
+
+    /** What the licence asks of whoever adds a version, at check-in and import: a builder's seat, and only toolkits the seat includes. */
+    public void requireMayBuild(User by, Map<String, Object> flow) {
         licensing.requireDeveloper(by);
         licensing.checkCitizen(by, flow);
-        return storeVersion(by, path, flow, comment, makeProduction, true, baseVersion, ip);
     }
 
     /** The toolkits' manifests, what Studio shows for each command (S5: the Studio area of AI assistants). */

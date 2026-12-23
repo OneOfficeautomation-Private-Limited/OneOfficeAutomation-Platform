@@ -138,6 +138,7 @@ public final class Lifecycle {
                 if (existing != null && mode.equals("skip")) { r.put("status", "skipped"); r.put("version", existing.get("latest_version")); results.add(r); continue; }
                 List<Map<String, Object>> problems = cr.problemsOf(path, flow);
                 if (!problems.isEmpty()) throw new OoaException("CR.INVALID_BOT", problems.size() + " validation problem(s): " + problems.get(0).get("message"), "Open the agent in the source One CommandCenter, fix the problems Check now lists, and export it again.", false, Map.of("problems", problems));
+                cr.requireMayBuild(by, flow);   // the seat and its limits, as at check-in; last, so only an agent that can be stored takes a seat
                 r.put("status", existing == null ? "created" : "updated");
                 toStore.add(new Object[]{path, flow, a, r});
             } catch (OoaException e) {

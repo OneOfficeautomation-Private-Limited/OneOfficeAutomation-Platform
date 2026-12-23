@@ -3019,8 +3019,12 @@ describe("rebuilt One CommandCenter console", () => {
     await waitFor(() => expect(within(list).queryByText("Onboard")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Folder permissions" }));
     const perm = await screen.findByRole("dialog", { name: "Permissions of Finance" });
-    expect(await within(perm).findByText("Role bot_runner")).toBeTruthy();
-    fireEvent.change(within(perm).getByLabelText("Or a user name"), { target: { value: "vic" } });
+    expect(await within(perm).findByLabelText("Access of Role: bot_runner")).toBeTruthy();
+    // people, teams and roles from one box; nobody has to type a name exactly
+    const who = within(perm).getByLabelText("Add people, teams or roles");
+    fireEvent.focus(who);
+    fireEvent.change(who, { target: { value: "vic" } });
+    fireEvent.mouseDown(await within(perm).findByRole("option", { name: /^User: vic/ }));
     fireEvent.change(within(perm).getByLabelText("Access"), { target: { value: "edit" } });
     fireEvent.click(within(perm).getByRole("button", { name: "Add" }));
     await act(async () => { fireEvent.click(within(perm).getByRole("button", { name: "Save" })); });
