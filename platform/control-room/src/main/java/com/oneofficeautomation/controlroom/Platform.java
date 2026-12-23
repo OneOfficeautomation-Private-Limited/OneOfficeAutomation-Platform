@@ -216,6 +216,7 @@ public final class Platform {
         DEFAULTS.put("run_max_hours", 24);              // the longest a run may last on a runner (RUN.TIMEOUT after it); older runners keep 24
         DEFAULTS.put("queue_abandon_hours", 0);         // a work item in progress longer than this is marked failed (abandoned); 0: never
         DEFAULTS.put("runner_error_screenshots", 1);    // runners take a picture of the screen when a step fails (a Catch block asks)
+        DEFAULTS.put("studio_draft_seconds", 5);        // Studio keeps a draft of unsaved changes this long after a change; 0: no drafts
         DEFAULTS.put("studio_agents_md", 1);            // Studio writes AGENTS.md and CLAUDE.md for coding assistants into a workspace that has none (Phase 1.8)
         // the run window on a runner's screen while an agent runs (item 1, 21 Nov 2026)
         DEFAULTS.put("run_window_show", 1);             // shown for runs on a runner with a signed-in desktop (not headless runs)
@@ -337,6 +338,7 @@ public final class Platform {
         Map.entry("queue_abandon_hours", new long[] { 0, 720 }),
         Map.entry("runner_error_screenshots", new long[] { 0, 1 }),
         Map.entry("studio_agents_md", new long[] { 0, 1 }),
+        Map.entry("studio_draft_seconds", new long[] { 0, 600 }),
         Map.entry("run_window_show", new long[] { 0, 1 }),
         Map.entry("run_window_size", new long[] { 0, 2 }),
         Map.entry("run_window_minimised", new long[] { 0, 1 }),

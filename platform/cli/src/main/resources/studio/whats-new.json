@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-23",
+    "title": "Your work is kept",
+    "text": "Studio asks before you leave with unsaved changes, keeps a draft a few seconds after each change, and keeps the last 20 saves of each item: click the clock beside its name.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
     "date": "2026-12-03",
     "title": "Loading without a blank screen",
     "text": "Placeholder rows show while the workspace loads, with Retry if it fails. Agents you had open come back, read-only until toolkits and checks are ready.",

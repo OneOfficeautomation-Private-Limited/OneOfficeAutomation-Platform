@@ -74,6 +74,13 @@ New items go into the selected folder (or the folder of the selected file). Clos
   move after Cut; an open agent follows a move), Copy path, Upload file(s)… (a taken name gets " (2)"), Download (files
   as they are, folders as .zip), Delete (to the workspace trash, after confirmation).
 - **Search** finds agents by name, description or action.
+- **Drafts and earlier saves** (since 23 Dec 2026): `Drafts.java` keeps unsaved changes in `.ooa/drafts` and the last 20
+  saves of each item in `.ooa/history` (at most 40 MB for one item; those of files that are gone go after 30 days).
+  Routes: `GET drafts`, `GET|PUT|DELETE drafts/item`, `POST drafts/set-aside`, `GET history`. The page writes a draft
+  `studio_draft_seconds` after a change (One CommandCenter setting, 5; 0 is off) and removes it after a save; the server
+  never removes a draft on a save, so one still being offered survives. Renames and moves take both along. The console
+  asks before every way out of a page with unsaved work (`shell/leaveGuard.ts`); an idle sign-out or an ended session
+  keeps drafts first.
 - **AGENTS.md for coding assistants** (since 3 Dec 2026): when Studio starts on a workspace without `AGENTS.md`, it
   writes one, and a short `CLAUDE.md` that points to it (`cli/AgentsMd.java`). It says where agents live
   (`*.flow.json`), describes the flow schema (`contracts/flow-schema/flow.v1.json`) in brief, because a customer's

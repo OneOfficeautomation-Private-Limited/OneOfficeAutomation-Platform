@@ -1,4 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { LeaveDialog, type Leaving } from "../shell/LeaveDialog";
+import { commitField, keepBeforeSignOut, leaveGuard } from "../shell/leaveGuard";
 import { CrApi, CrFailure, type CrUser, type Environment } from "../api/cr";
 import { StudioApi } from "../api/client";
 import { onSessionEnd } from "../api/sessionEnd";
@@ -82,14 +84,40 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   // 14 Nov 2026: a click in the menu always opens the page fresh, at its list, even when it is the page already open
   // with an agent, a run or a person shown (it used to stay on that view, which felt stuck)
   const [visit, setVisit] = useState(0);
-  const setPage = (id: string) => { location.hash = id === "home" ? "" : "/" + id; setPageState(id); setAgentsTab("public"); setVisit((n) => n + 1); };
+  // item 2 (23 Dec 2026): every way out of a page with unsaved work asks first (shell/leaveGuard.ts)
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const place = useRef(location.hash);   // the address shown, to stay on when Back or a link is refused
+  const guarded = (go: () => void) => {
+    const g = leaveGuard();
+    if (g) commitField();
+    const names = g?.unsaved() ?? [];
+    if (names.length) setLeaving({ names, keepsDrafts: g!.keepsDrafts(), go }); else go();
+  };
+  const goTo = (id: string) => { location.hash = id === "home" ? "" : "/" + id; place.current = location.hash; setPageState(id); setAgentsTab("public"); setVisit((n) => n + 1); };
+  const setPage = (id: string) => guarded(() => goTo(id));
   const [repoRequest, setRepoRequest] = useState<PrivateGo["request"] | null>(null);   // an agent's Edit, Clone or Copy to Private
   const openPrivate = (go: PrivateGo = {}) => {
     location.hash = "/automation/private" + (go.startNew ? "/new" : "");
     setAgentsTab(go.startNew ? "new" : "private"); setRepoRequest(go.request ?? null);
   };
-  const openPublic = () => { location.hash = "/automation"; setAgentsTab("public"); };
-  useEffect(() => { const on = () => { setPageState(pageOf(location.hash)); setAgentsTab(agentsTabOf(location.hash)); }; addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
+  const openPublic = () => guarded(() => { location.hash = "/automation"; place.current = location.hash; setAgentsTab("public"); });
+  useEffect(() => {
+    const show = (hash: string) => { place.current = hash; setPageState(pageOf(hash)); setAgentsTab(agentsTabOf(hash)); };
+    const on = () => {
+      const to = location.hash, g = leaveGuard();
+      const stays = pageOf(to) === "automation" && agentsTabOf(to) !== "public";   // still the workspace
+      if (g && !stays && to !== place.current) {
+        commitField();
+        if (g.unsaved().length) {
+          history.pushState(null, "", place.current || location.pathname + location.search);   // Back or a link: the page stays until the person has chosen
+          guarded(() => { place.current = to; location.hash = to; show(to); });
+          return;
+        }
+      }
+      show(to);
+    };
+    addEventListener("hashchange", on); return () => removeEventListener("hashchange", on);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const [notice, setNotice] = useState<string | null>(null);
   useFullTextOnHover();   // cut-off text shows in full on hover (13 Nov 2026, item 11)
   const [reloads, setReloads] = useState(0);   // Retry on a page that could not load mounts it again (E2b)
@@ -130,10 +158,13 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
     const seen = () => { last = Date.now(); };
     const kinds = ["keydown", "pointerdown", "wheel", "touchstart"];
     kinds.forEach((k) => addEventListener(k, seen, { passive: true }));
+    let going = false;
     const timer = setInterval(() => {
-      if (Date.now() - last < idle * 60_000) return;
-      api.logout().catch(() => { /* already signed out */ });
-      setIdleOut(idle); setUser(null);
+      if (going || Date.now() - last < idle * 60_000) return;
+      going = true;
+      // nobody is there to ask: unsaved work in the workspace is kept as drafts, then the session ends
+      const out = () => { api.logout().catch(() => { /* already signed out */ }); setLeaving(null); setIdleOut(idle); setUser(null); };
+      if (leaveGuard()) void keepBeforeSignOut().then(out); else out();
     }, 15_000);
     return () => { kinds.forEach((k) => removeEventListener(k, seen)); clearInterval(timer); };
   }, [api, idle]);
@@ -142,7 +173,11 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   const [ended, setEnded] = useState(false);
   const signedIn = useRef(false);
   signedIn.current = !!user;
-  useEffect(() => onSessionEnd(() => { if (signedIn.current) { setEnded(true); setUser(null); } }), []);
+  useEffect(() => onSessionEnd(() => {
+    if (!signedIn.current) return;
+    const out = () => { setLeaving(null); setEnded(true); setUser(null); };
+    if (leaveGuard()) void keepBeforeSignOut().then(out); else out();
+  }), []);
   // coming back to the tab: ask once whether the session is still there (a refusal ends it as above)
   useEffect(() => {
     if (!user) return;
@@ -167,7 +202,11 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   if (user.mfa_setup_required) return <TwoStepSetup api={api} onDone={setUser} />;
   if (twoStep) return <TwoStepSetup api={api} onDone={(u) => { setTwoStep(false); setUser(u); setNotice("Two-step sign-in is on."); }} />;
 
-  const signOut = async () => { try { await api.logout(); } catch { /* already signed out */ } setUser(null); setPage("home"); };
+  const signOut = () => guarded(() => { void (async () => {
+    if (leaveGuard()) await keepBeforeSignOut();   // Leave without saving keeps the drafts, as leaving for another page does
+    try { await api.logout(); } catch { /* already signed out */ }
+    setUser(null); goTo("home");
+  })(); });
   const hrefFor = (id: string) => "#/" + id;
   // a menu entry of several pages (board B1): its pages are the tab row, so a page's own views show as a switch
   const entry = groupOf(page);
@@ -175,13 +214,14 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
 
   return (
     <div className="st-app cc-app">
-      <TopBar api={api} user={user} page={page} onPage={setPage} onSignOut={signOut} onShortcuts={() => setShowKeys(true)} onChangePassword={() => setChanging(true)} onTwoStep={() => setTwoStep(true)} studio={studio} />
+      <TopBar api={api} user={user} page={page} onPage={setPage} onSignOut={signOut} onShortcuts={() => setShowKeys(true)} onChangePassword={() => guarded(() => setChanging(true))} onTwoStep={() => guarded(() => setTwoStep(true))} studio={studio} />
       {showKeys && <ShortcutsDialog app="console" onClose={() => setShowKeys(false)} />}
+      {leaving && <LeaveDialog leaving={leaving} onStay={() => setLeaving(null)} />}
       {user.announcement && <div className="st-notice" role="status"><span>{user.announcement}</span></div>}
       {user.license_banner && <div className="st-alert" role="alert"><span>{user.license_banner}</span></div>}
       {user.password_expires_in_days !== undefined && <div className="st-notice" role="status">
         <span>Your password must be changed {user.password_expires_in_days === 0 ? "today" : "within " + user.password_expires_in_days + " day" + (user.password_expires_in_days === 1 ? "" : "s")}.</span>
-        <Button kind="secondary" onClick={() => setChanging(true)}>Change it now</Button></div>}
+        <Button kind="secondary" onClick={() => guarded(() => setChanging(true))}>Change it now</Button></div>}
       {notice && <Notice text={notice} onClose={() => setNotice(null)} />}
       <MinorNotices />
       <HelpProvider><div className="st-body">

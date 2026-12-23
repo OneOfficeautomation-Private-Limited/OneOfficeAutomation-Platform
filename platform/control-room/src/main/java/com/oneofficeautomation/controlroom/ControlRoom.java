@@ -716,6 +716,7 @@ public final class ControlRoom {
         // Setup > Install and set up in the menu: administrators, unless an administrator switched it off for everyone
         // Studio, once signed in, writes AGENTS.md for coding assistants only while this is on (Phase 1.8)
         m.put("studio_agents_md", platform.intSetting("studio_agents_md") == 1);
+        m.put("studio_draft_seconds", platform.intSetting("studio_draft_seconds"));   // how often Studio keeps a draft of unsaved changes
         if (mfa.setupNeeded(u)) m.put("mfa_setup_required", true);
         Object note = platform.setting("announcement");
         if (note instanceof String n && !n.isBlank()) m.put("announcement", n);
