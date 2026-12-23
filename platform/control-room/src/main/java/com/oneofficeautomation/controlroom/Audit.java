@@ -138,7 +138,21 @@ public final class Audit {
         return false;
     }
 
-    private void write(String actor, String action, String objectType, String objectId, Object details, String result, String ip) {
+    /**
+     * Who did it, in at most max characters: a runner's or an agent's long name loses its beginning ("agent:… invoices
+     * for ann"), never the kind before the colon nor the person after it. What was done is not refused for a long name.
+     */
+    public static String fitActor(String actor, int max) {
+        if (actor == null || actor.length() <= max) return actor;
+        int colon = actor.indexOf(':');
+        String kind = colon > 0 && colon < 20 ? actor.substring(0, colon + 1) : "";
+        int from = actor.length() - (max - kind.length() - 1);
+        if (Character.isLowSurrogate(actor.charAt(from))) from++;
+        return kind + "\u2026" + actor.substring(from);
+    }
+
+    private void write(String who, String action, String objectType, String objectId, Object details, String result, String ip) {
+        String actor = fitActor(who, 120);
         db.tx(() -> {
             boolean locked = lockSequence();
             Map<String, Object> last = db.one("SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1");

@@ -486,6 +486,9 @@ final class ControlRoomLink {
     Map<String, Object> checkin(String local, String repoPathOverride, String comment, boolean production, Integer replaces, JsonCodec json) throws IOException {
         Path p = ws.resolve(local);
         if (!Files.isRegularFile(p)) throw new OoaException("STUDIO.NOT_FOUND", "Agent not found: " + local, "Reload the workspace (F5); it may have been renamed, moved or deleted.");
+        // scripts, prompt skills, document types and object repositories have no versions of their own there
+        if (java.util.stream.Stream.of(".flow.json", ".process.json", ".form.json").noneMatch(local::endsWith))
+            throw new OoaException("STUDIO.BAD_INPUT", p.getFileName() + " cannot be checked in by itself", "Check in an agent, a workflow or a form. Upload a file that agents use on the Agents page, under Files.");
         Map<String, Object> flow = (Map<String, Object>) json.parse(Files.readString(p));
         Map<String, Object> m = mapping();
         String repoPath = repoPathOverride != null && !repoPathOverride.isBlank() ? repoPathOverride : repoPathOf(local, m);

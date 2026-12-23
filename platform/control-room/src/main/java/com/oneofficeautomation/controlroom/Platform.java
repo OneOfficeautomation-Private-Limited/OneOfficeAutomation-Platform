@@ -1435,7 +1435,7 @@ public final class Platform {
 
     /** Run review Q9: one line of an item's history. */
     void itemEvent(String itemId, String qid, String actor, String action, String detail) {
-        db.update("INSERT INTO queue_item_events (id, item_id, queue_id, at, actor, action, detail) VALUES (?,?,?,?,?,?,?)", id("qie"), itemId, qid, now(), actor, action,
+        db.update("INSERT INTO queue_item_events (id, item_id, queue_id, at, actor, action, detail) VALUES (?,?,?,?,?,?,?)", id("qie"), itemId, qid, now(), Audit.fitActor(actor, 120), action,
                 detail == null ? null : detail.length() > 1900 ? detail.substring(0, 1900) : detail);
     }
 

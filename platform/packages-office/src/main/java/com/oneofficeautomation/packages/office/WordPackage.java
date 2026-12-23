@@ -90,7 +90,7 @@ public final class WordPackage {
         } else if (Files.exists(p)) {
             try (InputStream in = OfficeCrypto.open(p, pw, "WORD")) { doc = new XWPFDocument(in); }
             catch (ActionException e) { throw e; }
-            catch (IOException | RuntimeException e) { throw new ActionException("WORD.OPEN_FAILED", "Cannot open " + p + ": " + e.getMessage(), "Close it in Word and check it is a .docx file.", true); }
+            catch (IOException | RuntimeException e) { throw new ActionException("WORD.OPEN_FAILED", OfficeFile.cannotOpen("", p, e, OfficeFile.DOCUMENT), "Close it in Word and check it is a .docx file.", true); }
         } else if (create) doc = new XWPFDocument();
         else throw new ActionException("WORD.NOT_FOUND", "Document not found: " + p, "Set create to true or fix the path.");
         String edit = OfficeCrypto.secret(editPassword);
@@ -846,7 +846,7 @@ public final class WordPackage {
             if (!Files.isRegularFile(t)) throw new ActionException("WORD.NOT_FOUND", "Template not found: " + t, "Fix the template path.");
             if (com.oneofficeautomation.packages.OfficeConvert.needsConversion("word", com.oneofficeautomation.packages.OfficeConvert.extension(t))) doc = readConverted(ctx, t);
             else try (InputStream in = Files.newInputStream(t)) { doc = new XWPFDocument(in); }
-            catch (IOException | RuntimeException e) { throw new ActionException("WORD.OPEN_FAILED", "Cannot open template " + t + ": " + e.getMessage(), "Use a .docx template.", true); }
+            catch (IOException | RuntimeException e) { throw new ActionException("WORD.OPEN_FAILED", OfficeFile.cannotOpen("template ", t, e, OfficeFile.DOCUMENT), "Use a .docx template.", true); }
         } else {
             doc = new XWPFDocument();
             doc.createParagraph();
@@ -897,7 +897,7 @@ public final class WordPackage {
             try (InputStream in = Files.newInputStream(tmp)) { return new XWPFDocument(in); }
         } catch (IOException | RuntimeException e) {
             if (e instanceof ActionException a) throw a;
-            throw new ActionException("WORD.OPEN_FAILED", "Cannot open " + p + ": " + e.getMessage(), "Check the file opens in Word.", true);
+            throw new ActionException("WORD.OPEN_FAILED", OfficeFile.cannotOpen("", p, e, OfficeFile.DOCUMENT), "Check the file opens in Word.", true);
         } finally { if (tmp != null) try { Files.deleteIfExists(tmp); } catch (IOException ignored) { } }
     }
 

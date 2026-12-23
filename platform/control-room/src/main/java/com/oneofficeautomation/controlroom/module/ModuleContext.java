@@ -550,6 +550,9 @@ public interface ModuleContext {
     /** A folder path as the repository keeps it ("Finance/AP"); refuses one that is not valid (CR.BAD_PATH). */
     static String folderPath(String path) { return com.oneofficeautomation.controlroom.ControlRoom.normalizedFolder(path); }
 
+    /** Who did it ("agent:… for ann") in at most max characters: a long name loses its beginning, never the person. */
+    static String fitActor(String actor, int max) { return com.oneofficeautomation.controlroom.Audit.fitActor(actor, max); }
+
     /** The folder of a repository path ("Finance/AP/Post.flow.json" -> "Finance/AP"). */
     static String folderOf(String path) { return com.oneofficeautomation.controlroom.ControlRoom.folderOfPath(path); }
 

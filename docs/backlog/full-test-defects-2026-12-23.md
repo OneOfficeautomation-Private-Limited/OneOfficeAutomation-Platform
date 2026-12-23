@@ -149,3 +149,23 @@ be killed or cut off in the middle of an item. A recorder outside the product no
 Not done: machines that are really separate (containers or virtual machines) and an update of the runner while a queue
 works. SQL Server and PostgreSQL: the automatic tests run on both in the checks of each change, the four runners used
 the built-in database.
+
+## List 5: Part B, the commands run through One CommandCenter
+
+Until now most command agents had only run on their own (`ooa run`). Here all of them except the screen agents and SAP ran
+from One CommandCenter on four runners, with credentials from its vault, its saved connections, shared values, data store
+and work queues; Email for the first time against a mail server (a stand-in on this computer), Document Automation against
+a DocFlow of its own. The outside services were stand-ins; real accounts are Part C.
+
+| # | Weight | Where | What a person saw | Fixed by |
+| --- | --- | --- | --- | --- |
+| L6-01 | High | Data store commands, agents in a long folder | "The changed by is too long to save: at most 80 characters fit": such an agent could not add or change any record | A long agent name loses its beginning in "changed by"; the same for long runner names in the audit trail and the item history |
+| L6-02 | Medium | OCR commands, a file that is no picture | The text of the file came back as the error message | "Not a readable image", with the formats it takes |
+| L6-03 | Low | PowerPoint, Word and Excel: open | Inner words of a library for a wrong or damaged file | "it is an Excel workbook, not a PowerPoint presentation", "it is empty", "another program has it open" and so on |
+| L6-04 | Low | Checking in a script, prompt skill or object repository through Studio's API | "ClassCastException" or "Invalid JSON" | Says what can be checked in, and where shared files go |
+
+Three tests were corrected as well: Email cases now begin with an empty mailbox, the workflow test gives a reason when it
+cancels (now required), and the holiday calendar case accepts the answer of a connected runner.
+
+Result after the fixes: 141 of 141 agents pass, 1,750 cases, plus 1,377 tries with wrong input. Open: the 13 agents that
+move the mouse and keyboard, SAP (needs an SAP system), and the real accounts of Part C.
