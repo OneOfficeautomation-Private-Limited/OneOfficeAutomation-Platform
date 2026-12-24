@@ -30,6 +30,12 @@ concurrency:
 permissions:
   contents: read
 
+# Maven Central sometimes answers "Too Many Requests" (429): Gradle then waits and tries again for about a minute, instead of
+# the usual 3 seconds. Each job keeps its own Gradle cache (setup-gradle): written on master, read on branches. With
+# setup-java's "cache: gradle" all jobs shared the copy of whichever finished first, so the others always downloaded.
+env:
+  GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=8 -Dorg.gradle.internal.repository.initial.backoff=500"
+
 jobs:
   lint:
     name: ShellCheck
@@ -56,7 +62,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4; the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
