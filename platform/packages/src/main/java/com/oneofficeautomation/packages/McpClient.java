@@ -93,7 +93,7 @@ public final class McpClient {
         if (session != null) b.header("Mcp-Session-Id", session);
         HttpResponse<String> r;
         try { r = http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)); }
-        catch (java.io.IOException e) { throw new ActionException("MCP.UNREACHABLE", "Cannot reach the MCP server " + url.getHost() + ": " + e.getMessage(), "Check the address and that the server is running.", true, null); }
+        catch (java.io.IOException e) { throw new ActionException("MCP.UNREACHABLE", "Cannot reach the MCP server " + url.getHost() + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the address and that the server is running.", true, null); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new ActionException("RUN.CANCELLED", "Interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
         r.headers().firstValue("Mcp-Session-Id").ifPresent(s -> session = s);
         if (r.statusCode() == 401 || r.statusCode() == 403) throw new ActionException("MCP.DENIED", "The MCP server refused the sign-in (HTTP " + r.statusCode() + ")", "Check the token.");

@@ -64,7 +64,7 @@ export function Breadcrumb({ user, page, onPage }: { user: CrUser; page: string;
   return <nav aria-label="You are here" className="cc-here">
     <button type="button" onClick={() => onPage(home.pages.find((p) => canSee(p, user))?.id ?? "home")}>{sectionName(home.label)}</button>
     <span aria-hidden="true">›</span>
-    {group && shown.length > 1 ? <><button type="button" onClick={() => onPage(shown[0].id)}>{group.label}</button>
+    {group && shown.length > 1 && group.label !== label ? <><button type="button" onClick={() => onPage(shown[0].id)}>{group.label}</button>
       <span aria-hidden="true">›</span><span aria-current="page">{label}</span></>
       : <span aria-current="page">{group?.label ?? label}</span>}
   </nav>;
@@ -133,7 +133,7 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
         <Menu label="Your account" align="end" title={user.display_name + " · " + (user.roles?.length ? user.roles.join(", ") : user.role)}
           // round 3, item 9 (the user menu): My account holds the profile, sessions, API keys, password, two-step
           // sign-in and phone notifications; My devices the runners you work with
-          items={[{ key: "account", label: "My account", description: "Your profile, roles, licence seat and where you are signed in", onSelect: () => setAccount("profile") },
+          items={[{ key: "account", label: "My account", description: "Your profile, roles, license seat and where you are signed in", onSelect: () => setAccount("profile") },
             { key: "devices", label: "My devices", description: "Your default runner and the runners you work with", onSelect: () => setAccount("devices") },
             ...(user.tenant ? [{ key: "switch", label: "Switch workspace", description: "Open another workspace you use", separatorBefore: true, onSelect: () => setSwitching(true) },
               ...(user.account_url ? [{ key: "website", label: "Your OneOfficeAutomation account", description: "Your workspaces, sign-in and details on the company website", onSelect: () => openTab(user.account_url!) }] : [])] : []),

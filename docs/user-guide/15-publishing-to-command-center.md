@@ -198,7 +198,8 @@ Workbooks, templates and lists that your agent opens must be on the runner too:
 
 1. In One CommandCenter, open **Build > Agents**, choose the folder, and in **Files** below its agents press
    **Upload a file** (up to 25 MB; uploading again makes a new version).
-2. The agent lists the files it needs (its `requires.files`, for example `Finance/Templates/invoice.xlsx`). Before each
+2. In Studio, add the file to the agent under **Files from One CommandCenter** (in the agent's JSON: `files`, or
+   `requires.files`), for example `Finance/Templates/invoice.xlsx`. The files of agents it calls go along too. Before each
    run, the runner places each file at the same path in its workspace, so the agent opens it by that path.
 
 Keep the same folder layout in your Private workspace so the agent works the same in Studio and on runners.

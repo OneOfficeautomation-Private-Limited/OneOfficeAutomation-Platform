@@ -840,7 +840,7 @@ public final class DataStore {
     public Map<String, Object> forRun(Map<String, Object> device, Map<String, Object> body) {
         Map<String, Object> run = ctx.runOfDevice(device, (String) body.get("run_id"));
         if (!"running".equals(run.get("status"))) throw new OoaException("CR.FORBIDDEN", "Only running agents can use the data store", "Use this from a step of a running agent.");
-        String who = "agent:" + run.get("bot_path") + " for " + (run.get("run_as") != null ? run.get("run_as") : run.get("requested_by"));
+        String who = ModuleContext.fitActor("agent:" + run.get("bot_path") + " for " + (run.get("run_as") != null ? run.get("run_as") : run.get("requested_by")), 80);   // created_by and updated_by
         Map<String, Object> r = body.get("request") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         String op = String.valueOf(r.get("op"));
         if (List.of("upload", "download", "list_files", "delete_file").contains(op)) {

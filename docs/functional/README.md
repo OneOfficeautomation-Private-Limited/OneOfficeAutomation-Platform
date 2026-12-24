@@ -30,7 +30,7 @@ console where they are changed.
 | 09 | [AI features](09-ai-features.md) | Model connections, budgets, masking, content check, AI governance, Prompt skills, AI agents, web goal agent, Knowledge Q&A, AI calls tab, assistants over MCP |
 | 10 | [Users, roles, teams and security](10-users-roles-teams-and-security-features.md) | Users, built-in and custom roles, every permission, teams, sign-in, SSO, two-step sign-in, password policy, API keys, switched-off roles |
 | 11 | [Operations, audit and dashboards](11-operations-audit-and-dashboards.md) | Agent activity pages, Home, Operations, dashboards and KPIs, Audit trail, retention, e-mail, backups |
-| 13 | [Licensing and editions](13-licensing-and-editions.md) | Evaluation, licence files and states, seats, enforcement, SaaS subscription seats |
+| 13 | [Licensing and editions](13-licensing-and-editions.md) | Evaluation, license files and states, seats, enforcement, SaaS subscription seats |
 | 14 | [OneAgentStudio](14-studio-features.md) | Explorer, editor views, step settings, validation, run and debug, Run from here, child agents, recorder and capture, assistant, One CommandCenter link |
 
 ## Product parts named in this collection

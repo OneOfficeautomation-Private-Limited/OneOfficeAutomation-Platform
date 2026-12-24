@@ -15,6 +15,7 @@ import { varRef } from "../studio/variables";
 import { OpenStudioHint, OpenStudioLink } from "./OpenStudio";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { runtimeWarning } from "./runtimeRange";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Build > Agent repository, the public workspace (reviewed 31 Oct 2026): a folder tree beside the agents in the
@@ -182,8 +183,8 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
     return <li key={f.path}>
       <div className={"cc-tree-row" + (folder === f.path ? " is-on" : "")} style={{ paddingLeft: 6 + 16 * depth }}>
         {children.length ? <button type="button" className="cc-tree-chev" aria-expanded={open} aria-label={(open ? "Close " : "Open ") + name} onClick={() => toggle(f.path)}>{open ? "▾" : "▸"}</button> : <span className="cc-tree-chev" />}
-        <button type="button" className="cc-tree-name" aria-current={folder === f.path ? "page" : undefined} title={f.access === "none" ? NAME_ONLY : f.description ?? undefined} onClick={() => setFolder(f.path)}>
-          <FolderIcon open={open && children.length > 0} />{name}{f.access === "none" && <span className="cc-tag">Name only</span>}{f.has_permissions && <span className="cc-tag">Own permissions</span>}<span className="cc-tree-n">{total(f.path)}</span></button>
+        <button type="button" className="cc-tree-name" aria-current={folder === f.path ? "page" : undefined} title={f.access === "none" ? NAME_ONLY : f.description ? name + ": " + f.description : name} onClick={() => setFolder(f.path)}>
+          <FolderIcon open={open && children.length > 0} /><span className="cc-tree-text">{name}</span>{f.access === "none" && <span className="cc-tag">Name only</span>}{f.has_permissions && <span className="cc-tag">Own permissions</span>}<span className="cc-tree-n">{total(f.path)}</span></button>
       </div>
       {open && children.length > 0 && <ul>{children.map((c) => node(c, depth + 1))}</ul>}
     </li>;
@@ -308,13 +309,13 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
                 {subfolders.map((f) => (
                   <tr key={"f:" + f.path} className="cc-folder-row" onClick={rowClick(() => setFolder(f.path))}>
                     <td title={f.access === "none" ? NAME_ONLY : f.description ?? undefined}><FolderIcon /><strong>{f.path.split("/").pop()}</strong> <span className="cc-none">({total(f.path)})</span></td>
-                    {showFolder && <td>{folderOf(f.path) || <span className="cc-none">(top)</span>}</td>}{shownCols.map((c) => <td key={c.key}>{c.key === "type" ? "Folder" : ""}</td>)}<td className="cc-list-menu" />
+                    {showFolder && <td className="cc-clip cc-cap" title={folderOf(f.path) || undefined}>{folderOf(f.path) || <span className="cc-none">(top)</span>}</td>}{shownCols.map((c) => <td key={c.key}>{c.key === "type" ? "Folder" : ""}</td>)}<td className="cc-list-menu" />
                   </tr>
                 ))}
                 {groupedRows({ rows: pageOf, choice: group, folded, onFold: fold, span, row: (a) => (
                   <tr key={a.path} onClick={rowClick(() => setDialog({ kind: "agent", a }))}>
                     <td title={a.description ?? undefined}><AgentIcon kind={kindOf(a.path)} /><strong>{agentName(a.path)}</strong></td>
-                    {showFolder && <td>{folderOf(a.path) || <span className="cc-none">(top)</span>}</td>}
+                    {showFolder && <td className="cc-clip cc-cap" title={folderOf(a.path) || undefined}>{folderOf(a.path) || <span className="cc-none">(top)</span>}</td>}
                     {shownCols.map((c) => <td key={c.key}>{cellOf(c.key, a)}</td>)}
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + agentName(a.path)} items={rowMenu(a)} /></td>
                   </tr>
@@ -432,7 +433,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
     ["versions", "Versions" + (versions ? " (" + versions.length + ")" : "")], ["runs", "Runs" + (runs.length ? " (" + runs.length + ")" : "")], ["deps", "Dependencies"],
     ...(kind !== "File" ? [["findings", "Findings"] as [typeof tab, string]] : [])];
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={agentName(a.path)}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={agentName(a.path)}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link cc-back" onClick={onClose} title="Back to the folder">‹ Back</button>
           <button type="button" className="cc-link" onClick={() => onFolder("")}>Agents</button>

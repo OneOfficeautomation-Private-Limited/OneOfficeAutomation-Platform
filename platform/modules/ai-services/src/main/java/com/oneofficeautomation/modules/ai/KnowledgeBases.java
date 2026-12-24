@@ -152,7 +152,7 @@ public final class KnowledgeBases {
     public synchronized Map<String, Object> save(User by, String id, Map<String, Object> b, String ip) {
         ctx.require(by, "knowledge.manage", "manage knowledge bases");
         String name = b.get("name") == null ? "" : String.valueOf(b.get("name")).strip();
-        if (!name.matches("[A-Za-z0-9 _.-]{1,80}") || name.contains("..")) throw new OoaException("CR.BAD_INPUT", "Give the knowledge base a name of up to 80 letters, digits, spaces and _ . -");
+        if (!name.matches("[" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + " _.-]{1,80}") || name.contains("..")) throw new OoaException("CR.BAD_INPUT", "Give the knowledge base a name of up to 80 letters, digits, spaces and _ . -");
         String folder = b.get("folder") == null || String.valueOf(b.get("folder")).isBlank() ? "" : ctx.normalizeFolder(String.valueOf(b.get("folder")));
         String desc = b.get("description") == null ? "" : String.valueOf(b.get("description")).strip();
         if (desc.length() > 1000) throw new OoaException("CR.BAD_INPUT", "The description is up to 1,000 characters");

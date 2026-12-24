@@ -2270,6 +2270,8 @@ public final class Runner {
                         try { v = Values.coerce(v, in.type().flowName(), in.name(), workDir); }
                         catch (OoaException e) {
                             // name the step's input, not a variable: "Input 'values' expects Dictionary, got List"
+                            if ("VAR.INVALID".equals(e.code()))   // "Input 'decimals': Cannot convert String value "two" to Number"
+                                throw new OoaException(e.code(), "Input '" + in.name() + "': " + e.getMessage(), e.suggestedFix(), false, null);
                             if (!"VAR.TYPE_MISMATCH".equals(e.code())) throw e;
                             throw new OoaException(e.code(), e.getMessage().replaceFirst("^Variable '", "Input '"),
                                     "Give " + in.name() + " a " + in.type().flowName() + (in.description().isEmpty() ? "." : ": " + in.description()), false, null);

@@ -10,6 +10,7 @@ import { PlatformFolderField } from "./dialogs";
 import { TypePanel } from "./typePanel";
 import { VaultPicker, type VaultRef } from "../../components";
 import { RULE_KIND, TAX_PRESETS, money, parseAmount, ruleTest, type Check, type Delivery, type DeliveryType, type DocFlowApi, type DocType, type EmailInbox, type FieldKind, type Accuracy, type ReviewMode, type DeliveryLogRow, type InboxStatus, type ProcessDesign, type ProcessSettings, type RefTable, type RuleType } from "./api";
+import { listTime } from "../../components/time";
 
 /** The process builder's stage forms and its check and delivery dialogs. */
 
@@ -188,7 +189,7 @@ export function IntakeStage({ s, set, inbox, live, vaultRefs, api, processId, pr
             {text("subject_contains", "Subject contains (optional)", "invoice")}
           </div>
           {inbox && <p className={`df-small ${inbox.error ? "df-text-bad" : ""}`} role="status" style={{ margin: 0 }}>
-            {inbox.lastCheck ? `Last checked ${new Date(inbox.lastCheck).toLocaleString()}` : "Not checked yet"}{inbox.error ? `: ${inbox.error}` : ` · ${inbox.documents} document${inbox.documents === 1 ? "" : "s"} read so far`}</p>}
+            {inbox.lastCheck ? `Last checked ${listTime(inbox.lastCheck)}` : "Not checked yet"}{inbox.error ? `: ${inbox.error}` : ` · ${inbox.documents} document${inbox.documents === 1 ? "" : "s"} read so far`}</p>}
               </div>}
             </div>
             {(w !== "mail" || mailCount === 0) ? <button type="button" className="df-way-remove" aria-label={"Remove " + WAY_NAMES[w]} title="Remove" onClick={() => remove(w)}>✕</button>
@@ -466,7 +467,7 @@ function ReviewLevels({ s, set }: { s: ProcessSettings; set: SetSettings }) {
 
 /** A delivery a draft process held back (DocFlow 3.4.1): not a failure. */
 const held = (r: DeliveryLogRow) => !r.ok && r.detail.startsWith("Held:");
-const when = (iso: string) => { const d = new Date(iso); return isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
+const when = (iso: string) => { const d = new Date(iso); return isNaN(d.getTime()) ? iso : listTime(d); };
 
 /**
  * Step 7, Export & integration (walkthrough 28 Nov 2026): each delivery with what it last sent, a Send a test (the

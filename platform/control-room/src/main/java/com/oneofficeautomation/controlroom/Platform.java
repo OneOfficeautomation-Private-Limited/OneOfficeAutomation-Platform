@@ -1153,7 +1153,7 @@ public final class Platform {
         if (queueId != null && !queueId.isBlank()) requireQueue(by, queueId, "manage", "change this work queue");
         String model = q.get("model_id") instanceof String ms && !ms.isBlank() ? ms : null;
         if (model != null && db.one("SELECT id FROM work_item_models WHERE id = ?", model) == null) throw notFound("Work item model");
-        String name = String.valueOf(q.getOrDefault("name", "")).trim();
+        String name = q.get("name") instanceof String n0 ? n0.trim() : "";
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Queue names have 1 to 120 characters");
         if (db.one("SELECT id FROM queues WHERE name = ? AND id <> ?", name, queueId == null ? "" : queueId) != null) throw new OoaException("CR.CONFLICT", "There is already a work queue named " + name, "Give this queue another name.");
         if (q.get("description") instanceof String d0 && d0.length() > 1000) throw new OoaException("CR.BAD_INPUT", "A description has at most 1,000 characters");
@@ -1227,7 +1227,7 @@ public final class Platform {
     private static Integer smallInt(Object v, int min, int max, String what) {
         if (v == null || String.valueOf(v).isBlank()) return null;
         int n;
-        try { n = v instanceof Number x ? x.intValue() : Integer.parseInt(String.valueOf(v).trim()); } catch (NumberFormatException e) { throw new OoaException("CR.BAD_INPUT", what + ": a whole number"); }
+        try { n = new java.math.BigDecimal(String.valueOf(v).trim()).intValueExact(); } catch (NumberFormatException | ArithmeticException e) { throw new OoaException("CR.BAD_INPUT", what + ": a whole number"); }
         if (n < min || n > max) throw new OoaException("CR.BAD_INPUT", what + ": " + min + " to " + max);
         return n == 0 ? null : n;
     }
@@ -1435,7 +1435,7 @@ public final class Platform {
 
     /** Run review Q9: one line of an item's history. */
     void itemEvent(String itemId, String qid, String actor, String action, String detail) {
-        db.update("INSERT INTO queue_item_events (id, item_id, queue_id, at, actor, action, detail) VALUES (?,?,?,?,?,?,?)", id("qie"), itemId, qid, now(), actor, action,
+        db.update("INSERT INTO queue_item_events (id, item_id, queue_id, at, actor, action, detail) VALUES (?,?,?,?,?,?,?)", id("qie"), itemId, qid, now(), Audit.fitActor(actor, 120), action,
                 detail == null ? null : detail.length() > 1900 ? detail.substring(0, 1900) : detail);
     }
 
@@ -1527,7 +1527,7 @@ public final class Platform {
     @SuppressWarnings("unchecked")
     public Map<String, Object> saveWorkItemModel(User by, String modelId, Map<String, Object> m, String ip) {
         cr.require(by, "queues.manage", "manage work queues");
-        String name = String.valueOf(m.getOrDefault("name", "")).trim();
+        String name = m.get("name") instanceof String n0 ? n0.trim() : "";
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Model names have 1 to 120 characters");
         if (!(m.get("fields") instanceof List<?> list) || list.isEmpty()) throw new OoaException("CR.BAD_INPUT", "A model has at least one field");
         if (list.size() > 100) throw new OoaException("CR.TOO_LARGE", "A model has at most 100 fields", "Keep a work item model to at most 100 fields.");
@@ -1724,10 +1724,20 @@ public final class Platform {
     public void updateItem(User by, String qid, String itemId, Map<String, Object> changes, String ip) {
         cr.require(by, "queues.work", "change work items");
         requireQueue(by, qid, "add", "change work items in this queue");
-        Map<String, Object> i = db.one("SELECT i.status, i.unique_ref, q.model_id FROM queue_items i JOIN queues q ON q.id = i.queue_id WHERE i.id = ? AND i.queue_id = ?", itemId, qid);
+        Map<String, Object> i = db.one("SELECT i.status, i.unique_ref, i.updated, i.updated_by, q.model_id FROM queue_items i JOIN queues q ON q.id = i.queue_id WHERE i.id = ? AND i.queue_id = ?", itemId, qid);
         if (i == null) throw notFound("Work item");
         if ("in_progress".equals(i.get("status"))) throw new OoaException("CR.CONFLICT", "The item is being worked on", "Change it after its run ends.");
+        // "updated" as the caller last saw it: a change someone else made meanwhile is not overwritten
+        if (changes.get("updated") instanceof String seen && !seen.isBlank()) {
+            if (!Objects.equals(ControlRoom.instantOr(seen), Instant.parse(String.valueOf(i.get("updated")))))
+                throw new OoaException("CR.CONFLICT", (i.get("updated_by") == null ? "This item was" : i.get("updated_by") + " has") + " changed" + (i.get("updated_by") == null ? "" : " this item") + " since you opened it", "Close it, open the item again and make your changes there.");
+            changes = new LinkedHashMap<>(changes);
+            changes.remove("updated");
+        }
         Integer priority = priorityOf(changes.get("priority"));   // checked before anything is written
+        if (changes.get("data") != null && !(changes.get("data") instanceof Map<?, ?>)) throw new OoaException("CR.BAD_INPUT", "data is the item's fields with their values", "Send data as an object, such as {\"amount\": 10}.");
+        for (String k : changes.keySet()) if (!Set.of("data", "reference", "priority", "updated").contains(k))
+            throw new OoaException("CR.BAD_INPUT", "A work item has no '" + k + "' to change here", "Change data, reference or priority; defer, retry and the other steps have actions of their own.");
         if (changes.get("data") instanceof Map<?, ?> d) {
             Map<String, Object> data = new LinkedHashMap<>((Map<String, Object>) d);
             List<Map<String, Object>> fields = modelFields((String) i.get("model_id"));
@@ -1887,7 +1897,7 @@ public final class Platform {
                     if (cell == null) { cells.add(""); continue; }
                     org.apache.poi.ss.usermodel.CellType type = cell.getCellType() == org.apache.poi.ss.usermodel.CellType.FORMULA ? ev.evaluateFormulaCell(cell) : cell.getCellType();
                     if (type == org.apache.poi.ss.usermodel.CellType.NUMERIC && org.apache.poi.ss.usermodel.DateUtil.isCellDateFormatted(cell))
-                        cells.add(cell.getLocalDateTimeCellValue().toLocalDate().toString());
+                        cells.add(dateCell(cell.getLocalDateTimeCellValue(), cell.getNumericCellValue()));
                     else if (type == org.apache.poi.ss.usermodel.CellType.NUMERIC) {
                         double d = cell.getNumericCellValue();
                         cells.add(d == Math.rint(d) && Math.abs(d) < 1e15 ? String.valueOf((long) d) : java.math.BigDecimal.valueOf(d).toPlainString());
@@ -1902,13 +1912,26 @@ public final class Platform {
         return importRows(by, qid, rows, "workbook", ip);
     }
 
+    /** An Excel date as text: 2027-01-31, with its time when it has one (2027-01-31T14:30:00); a time alone is 14:30:00. */
+    static String dateCell(LocalDateTime t, double serial) {
+        var time = java.time.format.DateTimeFormatter.ISO_LOCAL_TIME;
+        if (serial >= 0 && serial < 1) return time.format(t.toLocalTime());
+        return t.toLocalTime().equals(LocalTime.MIDNIGHT) ? t.toLocalDate().toString() : t.toLocalDate() + "T" + time.format(t.toLocalTime());
+    }
+
     Map<String, Object> importRows(User by, String qid, List<List<String>> rows, String what, String ip) {
         if (rows.size() < 2) throw new OoaException("CR.BAD_INPUT", "The " + what + " needs a header row and at least one item");
         List<String> head = rows.get(0).stream().map(String::trim).toList();
+        Set<String> seen = new HashSet<>();
+        for (String h : head) if (!h.isEmpty() && !seen.add(h)) throw new OoaException("CR.BAD_INPUT", "The column " + h + " is in the " + what + " twice", "Give each column its own name; one of the two would be lost.");
         List<Object> items = new ArrayList<>();
         for (int r = 1; r < rows.size(); r++) {
             List<String> row = rows.get(r);
-            if (row.size() == 1 && row.get(0).isBlank()) continue;
+            if (row.stream().allMatch(String::isBlank)) continue;
+            for (int c = head.size(); c < row.size(); c++) if (!row.get(c).isBlank())
+                throw new OoaException("CR.BAD_INPUT", "Row " + (r + 1) + " has more values than the header has columns (" + head.size() + ")", "Name every column in the first row; put text that holds the separator in quotation marks.");
+            for (int c = 0; c < Math.min(head.size(), row.size()); c++) if (head.get(c).isEmpty() && !row.get(c).isBlank())
+                throw new OoaException("CR.BAD_INPUT", "Column " + (c + 1) + " has values but no name in the first row (see row " + (r + 1) + ")", "Name every column in the first row, or empty that column.");
             Map<String, Object> item = new LinkedHashMap<>();
             for (int c = 0; c < head.size(); c++) {
                 String v = c < row.size() ? row.get(c) : "";
@@ -2243,6 +2266,8 @@ public final class Platform {
             StringBuilder cell = new StringBuilder();
             boolean quoted = false;
             String t = text.startsWith("\uFEFF") ? text.substring(1) : text;
+            char sep = separator(t);
+            if (t.regionMatches(true, 0, "sep=", 0, 4) && t.length() > 4) { int end = t.indexOf('\n'); t = end < 0 ? "" : t.substring(end + 1); }
             for (int i = 0; i < t.length(); i++) {
                 char c = t.charAt(i);
                 if (quoted) {
@@ -2250,15 +2275,36 @@ public final class Platform {
                     else if (c == '"') quoted = false;
                     else cell.append(c);
                 } else if (c == '"' && cell.isEmpty()) quoted = true;
-                else if (c == ',') { row.add(cell.toString()); cell.setLength(0); }
+                else if (c == sep) { row.add(cell.toString()); cell.setLength(0); }
                 else if (c == '\n' || c == '\r') {
                     if (c == '\r' && i + 1 < t.length() && t.charAt(i + 1) == '\n') i++;
                     row.add(cell.toString()); cell.setLength(0);
                     rows.add(row); row = new ArrayList<>();
                 } else cell.append(c);
             }
+            if (quoted) throw new OoaException("CR.BAD_INPUT", "Row " + (rows.size() + 1) + " has a quotation mark (\") that is never closed, so the rows after it cannot be read",
+                    "Close the quotation mark, or write it twice (\"\") when it is part of the text.");
             if (!cell.isEmpty() || !row.isEmpty()) { row.add(cell.toString()); rows.add(row); }
             return rows;
+        }
+
+        /**
+         * What separates the columns, read from the first line: a comma, a semicolon (what spreadsheet programs write
+         * where the comma is the decimal sign) or a tab; the one used most outside quotes, a comma when there is none.
+         * A first line "sep=;" says it outright.
+         */
+        static char separator(String t) {
+            if (t.regionMatches(true, 0, "sep=", 0, 4) && t.length() > 4) return t.charAt(4);
+            int[] n = new int[3];
+            boolean quoted = false;
+            for (int i = 0; i < t.length(); i++) {
+                char c = t.charAt(i);
+                if (c == '"') quoted = !quoted;
+                else if (quoted) continue;
+                else if (c == '\n' || c == '\r') break;
+                else { int k = ",;\t".indexOf(c); if (k >= 0) n[k]++; }
+            }
+            return n[1] > n[0] && n[1] >= n[2] ? ';' : n[2] > n[0] ? '\t' : ',';
         }
 
         static String row(List<String> cells) {
@@ -2457,8 +2503,16 @@ public final class Platform {
     /** After a run of a queue item ends: success, or retry while attempts remain, or failed. */
     void itemFinished(String runId, String status, Object error, Object outputs) {
         Map<String, Object> r = db.one("SELECT queue_item_id FROM runs WHERE id = ?", runId);
-        if (r == null || r.get("queue_item_id") == null) return;
-        Map<String, Object> item = db.one("SELECT i.*, q.max_attempts FROM queue_items i JOIN queues q ON q.id = i.queue_id WHERE i.id = ?", r.get("queue_item_id"));
+        // items the agent took itself (Get next item) and had not finished when its run failed, was stopped or was lost:
+        // nobody works on them any more, so they are tried again or fail now, not when the daily clean-up finds them
+        if (!"success".equals(status))
+            for (Map<String, Object> held : db.query("SELECT id FROM queue_items WHERE run_id = ? AND status = 'in_progress'", runId))
+                if (r == null || !held.get("id").equals(r.get("queue_item_id"))) finishItem((String) held.get("id"), runId, status, error, null);
+        if (r != null && r.get("queue_item_id") != null) finishItem((String) r.get("queue_item_id"), runId, status, error, outputs);
+    }
+
+    private void finishItem(String itemId, String runId, String status, Object error, Object outputs) {
+        Map<String, Object> item = db.one("SELECT i.*, q.max_attempts FROM queue_items i JOIN queues q ON q.id = i.queue_id WHERE i.id = ?", itemId);
         if (item == null) return;
         // the agent marked its item itself while it ran (ooa.workload with central on, G31): its mark stays
         if (!"in_progress".equals(item.get("status")) && !("failed".equals(item.get("status")) && item.get("error_kind") == null)) return;
@@ -2542,7 +2596,7 @@ public final class Platform {
 
     public void saveModelConnection(User by, Map<String, Object> c, String ip) {
         cr.require(by, "connections.manage", "manage model connections");
-        String name = String.valueOf(c.getOrDefault("name", "")).trim();
+        String name = c.get("name") instanceof String given ? given.trim() : "";
         if (!name.matches("^[A-Za-z0-9_.-]{1,60}$")) throw new OoaException("CR.BAD_INPUT", "Connection names use letters, digits, . _ - (up to 60)");
         String provider = String.valueOf(c.get("provider"));
         if (!PROVIDERS.contains(provider)) throw new OoaException("CR.BAD_INPUT", "Provider must be one of " + PROVIDERS);
@@ -2848,7 +2902,7 @@ public final class Platform {
      */
     public void saveCalendar(User by, String name, Object dates, Object weekend, boolean weekendGiven, String ip) {
         cr.require(by, "schedules.manage", "manage holiday calendars");
-        if (name == null || !name.matches("^[A-Za-z0-9 _.-]{1,80}$")) throw new OoaException("CR.BAD_INPUT", "Calendar names use letters, digits, spaces and . _ -");
+        if (name == null || !name.matches("^[" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + " _.-]{1,80}$")) throw new OoaException("CR.BAD_INPUT", "Calendar names use letters, digits, spaces and . _ -");
         List<String> ds = new ArrayList<>(new TreeSet<>(csv(dates)));
         // run review S10: *-MM-DD is that day every year
         for (String d : ds) try { LocalDate.parse(d.startsWith("*-") ? "2024" + d.substring(1) : d); }

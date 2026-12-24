@@ -98,7 +98,7 @@ function StageRail({ data, view, stage, onPick, onDeleteView }: { data: IdeaList
   const row = (key: string, on: boolean, label: ReactNode, n: ReactNode, pick: Record<string, string | null>, dot?: string) =>
     <li key={key}><div className={"cc-tree-row" + (on ? " is-on" : "")} style={{ paddingLeft: 8 }}>
       <button type="button" className="cc-tree-name" aria-current={on ? "page" : undefined} onClick={() => onPick(pick)}>
-        {dot && <span className="cc-idea-dot" style={{ background: dot }} aria-hidden="true" />}{label}<span className="cc-tree-n">{n}</span></button></div></li>;
+        {dot && <span className="cc-idea-dot" style={{ background: dot }} aria-hidden="true" />}<span className="cc-tree-text">{label}</span><span className="cc-tree-n">{n}</span></button></div></li>;
   return <SidePanel as="nav" title="Stages" side="left" collapsed={hidden} onToggle={() => setHidden(!hidden)} className="cc-tree-pane cc-idea-rail">
     <ul className="cc-tree" aria-label="Stages">
       {row("board", view === "board", "All stages (board)", data.ideas.length, { view: "board" })}
@@ -111,7 +111,7 @@ function StageRail({ data, view, stage, onPick, onDeleteView }: { data: IdeaList
             {w ? <span className="cc-idea-late"> · {w} low</span> : null}</>, { stage: s.key }, colourOf(s.colour)); })}</ul></li>; })}
       {(data.views ?? []).length > 0 && <li><div className="cc-idea-group">My views</div><ul>{data.views!.map((sv) =>
         <li key={sv.id}><div className="cc-tree-row" style={{ paddingLeft: 8 }}>
-          <a className="cc-tree-name" href={"#/" + PAGE + "?" + sv.query} onClick={() => setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0)}>{sv.name}</a>
+          <a className="cc-tree-name" href={"#/" + PAGE + "?" + sv.query} onClick={() => setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0)}><span className="cc-tree-text">{sv.name}</span></a>
           <button type="button" className="cc-tree-chev" aria-label={"Delete the view " + sv.name} title="Delete this view" onClick={() => onDeleteView(sv.id)}>×</button></div></li>)}</ul></li>}
     </ul>
   </SidePanel>;

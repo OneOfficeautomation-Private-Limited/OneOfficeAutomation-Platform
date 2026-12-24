@@ -87,7 +87,7 @@ public final class ControlRoom {
     private final FlowValidator validator;
     private final PackageRegistry registry;
     static final Duration ONLINE = Duration.ofSeconds(60);
-    static final Pattern PATH = Pattern.compile("^[A-Za-z0-9 _.()-]+(/[A-Za-z0-9 _.()-]+){0,8}\\.(flow|process|form)\\.json$");
+    static final Pattern PATH = Pattern.compile("^[" + com.oneofficeautomation.controlroom.repository.RepoNames.NAME_CHARS + "]+(/[" + com.oneofficeautomation.controlroom.repository.RepoNames.NAME_CHARS + "]+){0,8}\\.(flow|process|form)\\.json$");
     public static final Pattern NAME = Pattern.compile("^[A-Za-z0-9_.-]{1,80}$");
 
     public final Path dataDir;
@@ -263,7 +263,7 @@ public final class ControlRoom {
 
     public static String id(String prefix) { return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16); }
     public static Instant now() { return Instant.now().truncatedTo(ChronoUnit.MILLIS); }
-    public static OoaException denied(String what) { return new OoaException("CR.FORBIDDEN", "You do not have permission to " + what, "Ask One CommandCenter administrator for the right role."); }
+    public static OoaException denied(String what) { return new OoaException("CR.FORBIDDEN", "You do not have permission to " + what, "Ask a One CommandCenter administrator for the right role."); }
     public static OoaException notFound(String what) { return new OoaException("CR.NOT_FOUND", what + " not found", "Reload the page and choose it again; it may have been renamed, moved or deleted."); }
 
     public void require(User u, String permission, String what) { if (!can(u, permission)) throw denied(what); }
@@ -1164,7 +1164,8 @@ public final class ControlRoom {
     }
 
     /** As above; a base version, when given, must still be the latest (RU-061). */
-    public Map<String, Object> storeVersion(User by, String path, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, Integer baseVersion, String ip) {
+    public Map<String, Object> storeVersion(User by, String givenPath, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, Integer baseVersion, String ip) {
+        String path = com.oneofficeautomation.controlroom.repository.RepoNames.composed(givenPath);
         // with approval before production, "as production" becomes a request that someone else approves
         ModuleContext.ProductionGate gate = modules == null ? null : modules.productionGate;
         boolean askApproval = asProduction && approvalOn(), makeProduction = asProduction && !askApproval;
@@ -1193,10 +1194,14 @@ public final class ControlRoom {
                 "Fix the problems in OneAgentStudio (Check now lists them) before checking in.", false, Map.of("problems", problems));
         // feature modules may refuse it first (governance: code analysis rules that block check-in)
         if (modules != null) for (ModuleContext.CheckinListener l : modules.checkins) l.before(path, flow);
-        String botId = workflow || form ? (workflow ? "workflow:" : "form:") + path.replaceAll("\\.(process|form)\\.json$", "") : String.valueOf(flow.get("id"));
+        boolean definition = workflow || form;
+        String ownId = definition ? FlowFiles.definitionId(path) : String.valueOf(flow.get("id"));
         return db.tx(() -> {
-            Map<String, Object> other = db.one("SELECT path FROM bots WHERE bot_id = ? AND path <> ?", botId, path);
-            if (other != null) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + botId + "' is already used by " + (folders.mayView(by, (String) other.get("path")) ? other.get("path") : "an agent in a folder you cannot see"), "Give this agent its own id: in OneAgentStudio, select no step and change Agent id under Properties. Copy and Duplicate give a copy its own id.");
+            Map<String, Object> other = db.one("SELECT path FROM bots WHERE bot_id = ? AND path <> ?", ownId, path);
+            // a workflow or form that was moved keeps its id: another one made where it was gets its own, nobody chose either
+            Map<String, Object> self = definition ? db.one("SELECT bot_id FROM bots WHERE path = ?", path) : null;
+            String botId = self != null ? (String) self.get("bot_id") : other != null && definition ? FlowFiles.definitionId(path + " " + java.util.UUID.randomUUID()) : ownId;
+            if (other != null && !definition) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + botId + "' is already used by " + (folders.mayView(by, (String) other.get("path")) ? other.get("path") : "an agent in a folder you cannot see"), "Give this agent its own id: in OneAgentStudio, select no step and change Agent id under Properties. Copy and Duplicate give a copy its own id.");
             Map<String, Object> b = db.one("SELECT latest_version, locked_by, production_version, deleted_at FROM bots WHERE path = ?", path);
             if (b != null && b.get("deleted_at") != null)
                 throw new OoaException("CR.DELETED", "A deleted agent is at " + path, "Recover it first (Deleted agents), or use another name.");
@@ -1386,6 +1391,7 @@ public final class ControlRoom {
     /** Puts a label (for example UAT or Release-3) on a version; a label is on one version of an agent at a time. */
     public void setLabel(User by, String path, String label, int version, String ip) {
         require(by, "repo.checkin", "label versions");
+        if (path == null || path.isBlank()) throw new OoaException("CR.BAD_INPUT", "Give the agent whose version gets the label");
         folders.require(by, path, "manage", "label versions");
         if (label == null || !LABEL.matcher(label).matches() || Set.of("latest", "production").contains(label.toLowerCase(Locale.ROOT)))
             throw new OoaException("CR.BAD_INPUT", "Labels use letters, digits, . _ - (up to 40); latest and production are reserved");
@@ -1806,7 +1812,7 @@ public final class ControlRoom {
             events.emit("runner.online", Map.of("runner_id", did, "name", String.valueOf(d.get("name")), "hostname", String.valueOf(info.getOrDefault("hostname", d.get("hostname")))));
         db.update("UPDATE devices SET last_seen = ?, agent_version = ?, hostname = COALESCE(?, hostname), os = COALESCE(?, os), session_state = COALESCE(?, session_state), build = COALESCE(?, build) WHERE id = ?",
                 now(), String.valueOf(info.getOrDefault("agent_version", d.get("agent_version"))), (String) info.get("hostname"), (String) info.get("os"), session, build, did);
-        List<Object> cancel = new ArrayList<>(), pause = new ArrayList<>(), resume = new ArrayList<>();
+        List<Object> cancel = new ArrayList<>(matchRuns(did, info)), pause = new ArrayList<>(), resume = new ArrayList<>();
         for (Map<String, Object> r : db.query("SELECT id, cancel_requested, pause_requested FROM runs WHERE device_id = ? AND status = 'running'", did)) {
             if (Boolean.TRUE.equals(r.get("cancel_requested"))) cancel.add(r.get("id"));
             else if (Boolean.TRUE.equals(r.get("pause_requested"))) pause.add(r.get("id")); else resume.add(r.get("id"));
@@ -2303,7 +2309,7 @@ public final class ControlRoom {
                 jobInputs = inputsForJob(String.valueOf(run.get("bot_path")), (String) run.get("inputs"));
                 requireToolkits(d, main, bundle);
                 custom = customToolkits.forJob(main, bundle);
-                files = repoFiles.forJob(main, String.valueOf(principal), role);
+                files = repoFiles.forJob(main, bundle, String.valueOf(principal), role);
                 // what feature modules add to the job (Prompt skills: the skills the agent names)
                 for (Map.Entry<String, ModuleContext.JobPart> p : modules.jobParts.entrySet()) moduleParts.put(p.getKey(), p.getValue().forJob(main, bundle, String.valueOf(principal)));
             } catch (OoaException e) {
@@ -3267,6 +3273,38 @@ public final class ControlRoom {
         }
     }
 
+    /**
+     * Ends a run its runner will never report: failed with AGENT.LOST, followed by all that follows any failed run (its
+     * work item, failure mail, callback, workflow). Does nothing when the run has ended meanwhile.
+     */
+    void loseRun(String runId, Instant ended, String why, String fix) {
+        Map<String, Object> error = Map.of("code", "AGENT.LOST", "message", why, "suggestedFix", fix);
+        if (db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ? AND status = 'running'", ended, JsonLite.write(error), runId) == 0) return;
+        audit.record("system", "run.lost", "run", runId, null, "failed", null);
+        try { locks.releaseForRun(runId, "its runner was lost"); } catch (RuntimeException ignored) { /* the server clock tries again */ }
+        try { runWaits.onRunEnd(runId, "failed"); } catch (RuntimeException ignored) { /* a wait left open runs out by itself */ }
+        afterRunEnded(db.one("SELECT * FROM runs WHERE id = ?", runId), "failed", Map.of("status", "failed", "error", error));
+    }
+
+    /**
+     * What the runner says it runs, against what One CommandCenter thinks. A run from before the runner was started (it
+     * crashed or the computer restarted) is lost; a run given up here while the line was cut is stopped on the runner, as
+     * its work item may be with another runner already. Returns the runs to stop. Older runners send no up_seconds.
+     */
+    private List<Object> matchRuns(String deviceId, Map<String, Object> info) {
+        if (!(info.get("up_seconds") instanceof Number up) || !(info.get("running") instanceof List<?> running)) return List.of();
+        Instant before = now().minusSeconds(up.longValue() + 2);
+        for (Map<String, Object> r : db.query("SELECT id FROM runs WHERE device_id = ? AND status = 'running' AND started < ?", deviceId, before))
+            if (!running.contains(r.get("id")))
+                loseRun((String) r.get("id"), now(), "The runner was started again while the agent was running", "Look in the runner's log for why it stopped (Run > Runners), then run the agent again.");
+        List<Object> stop = new ArrayList<>();
+        for (Object id : running) {
+            Map<String, Object> r = db.one("SELECT status FROM runs WHERE id = ? AND device_id = ?", String.valueOf(id), deviceId);
+            if (r != null && !"running".equals(r.get("status"))) stop.add(id);
+        }
+        return stop;
+    }
+
     /** Fails running jobs whose device stopped reporting (2 minutes), and marks schedules due. Called by the server clock. */
     public void reap() {
         try { platform.purgeIfDue(); } catch (RuntimeException ignored) { /* retention never stops the clock */ }
@@ -3279,11 +3317,7 @@ public final class ControlRoom {
                 Instant began = r.get("started") == null ? seen : Instant.parse(String.valueOf(r.get("started")));
                 ended = seen.isBefore(began) ? began : seen;
             }
-            db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ? AND status = 'running'", ended,
-                    JsonLite.write(Map.of("code", "AGENT.LOST", "message", "The runner stopped reporting while the agent was running", "suggestedFix", "Check the runner is on and the OneRunner is running.")), r.get("id"));
-            audit.record("system", "run.lost", "run", (String) r.get("id"), null, "failed", null);
-            try { locks.releaseForRun((String) r.get("id"), "its runner was lost"); } catch (RuntimeException ignored) { /* the sweep below tries again */ }
-            platform.itemFinished((String) r.get("id"), "failed", Map.of("code", "AGENT.LOST"), null);
+            loseRun((String) r.get("id"), ended, "The runner stopped reporting while the agent was running", "Check the runner is on and the OneRunner is running.");
         }
         platform.disableInactiveUsers();
         try { expireTemporaryRunners(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
@@ -4344,7 +4378,7 @@ public final class ControlRoom {
         if (trgPool != null) { if (db.one("SELECT id FROM device_pools WHERE id = ?", trgPool) == null) throw notFound("Runner pool"); platform.requirePoolUse(by.username(), by.role(), trgPool); }
         if (trgDevice == null && TriggerKinds.KINDS.get(kind).where() == TriggerKinds.Where.RUNNER)
             throw new OoaException("CR.BAD_INPUT", "This trigger is checked on a runner: choose the runner", "Pick the runner that watches for the event.");
-        String name = String.valueOf(t.getOrDefault("name", "Trigger"));
+        String name = !t.containsKey("name") ? "Trigger" : t.get("name") instanceof String given ? given.trim() : "";
         if (name.isBlank() || name.length() > 200) throw new OoaException("CR.BAD_INPUT", "Trigger names have 1 to 200 characters");
         boolean folderKind = TriggerKinds.FOLDER_KINDS.contains(kind);
         String pattern = t.get("pattern") == null || String.valueOf(t.get("pattern")).isBlank() ? "*" : String.valueOf(t.get("pattern"));

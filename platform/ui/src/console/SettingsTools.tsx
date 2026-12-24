@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CrFailure, type CrApi, type SettingHistory } from "../api/cr";
 import { Button, Dialog, TextInput } from "../components";
+import { listTime } from "../components/time";
 
 /**
  * Settings beyond saving (Manage review PL2, PL3, 22 Dec 2026): the confirmation a change that weakens protection needs
@@ -62,7 +63,7 @@ export function HistoryDialog({ api, name, label, show, onClose, onChanged, onGu
       <table className="st-table" aria-label={"Changes to " + label}>
         <thead><tr><th scope="col">When</th><th scope="col">By</th><th scope="col">Was</th><th scope="col">Became</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
         <tbody>
-          {(h?.history ?? []).map((r, i) => <tr key={i}><td>{new Date(r.at).toLocaleString()}</td><td>{r.by}</td><td>{show(r.was)}</td><td>{show(r.now)}</td>
+          {(h?.history ?? []).map((r, i) => <tr key={i}><td>{listTime(r.at)}</td><td>{r.by}</td><td>{show(r.was)}</td><td>{show(r.now)}</td>
             <td>{String(r.was) !== String(h!.value) && <Button kind="plain" onClick={() => put({ value: r.was as string | number | null }, "put back to " + show(r.was))}>Put back</Button>}</td></tr>)}
           {h && !h.history.length && <tr><td colSpan={5} className="st-muted">Never changed here; it has its default or the value set before the audit trail began.</td></tr>}
           {!h && !error && <tr><td colSpan={5} className="st-muted" role="status">Loading…</td></tr>}

@@ -30,7 +30,7 @@ The menu has four sections (since 16 Dec 2026: Setup left the console for the do
 | --- | --- |
 | Build | Agents (`repo.view`; Public, and Private, the builder's own workspace, for `repo.checkin`), Document Automation (`repo.view`), Workflows (designed in Studio), Apps, Prompt skills (`skills.view`), Knowledge bases (`repo.view`), Automation ideas |
 | Run | Agent activity (`runs.view`), Workflow runs (`runs.view`), Start agents: Schedules (`schedules.view`), Triggers (`triggers.view`), Agent APIs (`apitasks.manage`), Upcoming runs (`analytics.view`); Work queues (`queues.view`), Task inbox (everyone), Runner machines and Environment locks (`devices.view`), One Chat |
-| Manage | Users, Roles (`users.manage`), Teams (`teams.manage`, or anyone who leads a team), Credential vault (members), Policies (`settings.manage`), Audit trail (`audit.view`), Connections (`globals.view`), Model connections (`connections.manage`), Shared Global values (`globals.view`), Data store (`data.view`), Agent ToolKits (`toolkits.manage`), Settings (`settings.manage`), Licenses (`users.manage` or `settings.manage`; installing a licence needs `settings.manage`), Templates (`settings.manage`), Event subscriptions (`events.manage`) |
+| Manage | Users, Roles (`users.manage`), Teams (`teams.manage`, or anyone who leads a team), Credential vault (members), Policies (`settings.manage`), Audit trail (`audit.view`), Connections (`globals.view`), Model connections (`connections.manage`), Shared Global values (`globals.view`), Data store (`data.view`), Agent ToolKits (`toolkits.manage`), Settings (`settings.manage`), Licenses (`users.manage` or `settings.manage`; installing a license needs `settings.manage`), Templates (`settings.manage`), Event subscriptions (`events.manage`) |
 | Monitor | Status, Dashboards, Operations, Runner status, Business, Alerts, Alert rules (`analytics.view`), AI governance (`audit.view`) |
 
 The section of the current page is open; the menu can be narrowed to icons. Pages redraw themselves within about a
@@ -297,7 +297,7 @@ tenant only to public addresses). A rule is **Warning** or **Critical** and can 
 | A runner stops reporting | a runner | an enabled runner not in maintenance is silent for the time (default 5 minutes) | when it reports |
 | Work queue items are overdue | a queue | at least the number of items (default 1) wait longer than the queue's target time | when none is overdue |
 | An AI budget is nearly used | a model connection | tokens this month reach the share of the budget (default 80%) | next month |
-| A schedule did not run | a schedule (or all) | the scheduler skipped a run because its time was missed or the previous run was still going, or could not start it (owner disabled, no runner, a licence limit); read from the audit trail (`schedule.skip_missed`, `schedule.skip_overlap`, a failed `schedule.fire`); a holiday skip raises nothing | when acknowledged |
+| A schedule did not run | a schedule (or all) | the scheduler skipped a run because its time was missed or the previous run was still going, or could not start it (owner disabled, no runner, a license limit); read from the audit trail (`schedule.skip_missed`, `schedule.skip_overlap`, a failed `schedule.fire`); a holiday skip raises nothing | when acknowledged |
 | An agent raises an alert | an agent (or all) | an agent's Raise alert step runs (`ooa.jobs/raise_alert`: message, severity, subject); the subject once per run, at most 20 per run; with no rule it is listed under "Raised by an agent" and sent to nobody | when acknowledged |
 
 A new rule counts what happens after it is made. One check raises at most 20 alerts per rule and one more that says
@@ -478,7 +478,7 @@ list applies. Every series has a `node` label (and `tenant` in the SaaS service)
 | `ooa_queue_items{queue,status}` | gauge | Work items new, retry, deferred, in progress or in review, per queue |
 | `ooa_runners{state}` | gauge | Runners enabled, online (reported in the last minute), busy |
 | `ooa_alerts_open{severity}` | gauge | Open alerts |
-| `ooa_license_seats_used{type}`, `ooa_license_seats_total{type}` | gauge | Licence seats (-1: no limit) |
+| `ooa_license_seats_used{type}`, `ooa_license_seats_total{type}` | gauge | License seats (-1: no limit) |
 | `ooa_events_total{outcome}`, `ooa_events_pending` | counter, gauge | Events delivered, failed, dropped and waiting on this node |
 | `ooa_jvm_memory_used_bytes{area}`, `ooa_jvm_memory_max_bytes`, `ooa_jvm_threads`, `ooa_jvm_gc_seconds_total{gc}`, `ooa_process_uptime_seconds`, `ooa_process_cpu_count` | gauge, counter | This Java process |
 | `ooa_info{leader,schema}`, `ooa_up{part="database"}` | gauge | The node, whether it leads, and whether it could read the database |
@@ -539,7 +539,7 @@ periods at once (`settings.manage`). Every removal is audited (`runs.purge`, `ai
 
 Manage > Settings > E-mail: mail server, port (default 587), security (`starttls`, `ssl`, or `none` on a trusted
 network only), account, password as a vault reference, and sender address. **Send a test e-mail** checks it. The
-One CommandCenter uses it for workflow notifications to e-mail addresses and for licence reminders (to administrators with
+One CommandCenter uses it for workflow notifications to e-mail addresses and for license reminders (to administrators with
 an e-mail address and `license_mail_to`). Messages are plain text; the server's certificate must name the server.
 
 ## 10. Backups
@@ -552,7 +552,7 @@ an e-mail address and `license_mail_to`). Messages are plain text; the server's 
 
 ## 11. This One CommandCenter and several nodes
 
-Settings shows **This One CommandCenter**: the edition (from the licence or the evaluation), and counts of enabled users,
+Settings shows **This One CommandCenter**: the edition (from the license or the evaluation), and counts of enabled users,
 enabled runners, agents, toolkits and switched-off toolkits. With several nodes on one database, **Several nodes** lists
 the nodes and the leader, which runs schedules, triggers, queues, housekeeping and backups; another node takes over
 within about 30 seconds.

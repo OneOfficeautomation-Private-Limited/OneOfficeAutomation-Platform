@@ -295,7 +295,7 @@ final class RepoCommand {
             HttpResponse<String> r;
             try { r = http.send(b.build(), HttpResponse.BodyHandlers.ofString()); }
             catch (IOException e) {
-                throw new OoaException("CLI.UNREACHABLE", "Cannot reach One CommandCenter at " + base + (e.getMessage() == null ? "" : ": " + e.getMessage()),
+                throw new OoaException("CLI.UNREACHABLE", "Cannot reach One CommandCenter at " + base + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null),
                     "Check --url (or OOA_URL), the network and --proxy; for a company certificate give --ca.");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

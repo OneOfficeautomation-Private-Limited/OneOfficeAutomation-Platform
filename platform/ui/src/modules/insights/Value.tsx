@@ -6,6 +6,7 @@ import { Button, DateRange, Dialog, Field, HelpButton, TextInput, rangeFrom, ran
 import { RefreshButton, RowMenu, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { listDay } from "../../components/time";
 
 /**
  * Monitor > Value (reviewed
@@ -98,9 +99,9 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
   const label = rangeShort(range);
   const unvalued = v ? v.agents.filter((a) => !a.own_value).length : 0;
   // a long period shows weeks (Monday first) rather than days
-  const series = !v ? [] : v.by_day.length <= 45 ? v.by_day.map((d) => ({ label: d.day.slice(5), hours: d.hours })) : Object.entries(v.by_day.reduce<Record<string, number>>((acc, d) => {
+  const series = !v ? [] : v.by_day.length <= 45 ? v.by_day.map((d) => ({ label: listDay(d.day + "T00:00:00"), hours: d.hours })) : Object.entries(v.by_day.reduce<Record<string, number>>((acc, d) => {
     const t = new Date(d.day + "T00:00:00"); t.setDate(t.getDate() - ((t.getDay() + 6) % 7));
-    const k = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); acc[k] = (acc[k] ?? 0) + d.hours; return acc; }, {})).map(([k, h]) => ({ label: "Week of " + k.slice(5), hours: Math.round(h * 10) / 10 }));
+    const k = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); acc[k] = (acc[k] ?? 0) + d.hours; return acc; }, {})).map(([k, h]) => ({ label: "Week of " + listDay(k + "T00:00:00"), hours: Math.round(h * 10) / 10 }));
   const max = Math.max(0.1, ...series.map((x) => x.hours));
   const perRunHour = (r: ValueRow) => r.run_hours > 0 ? Math.round(10 * r.hours / r.run_hours) / 10 + "×" : "–";
   const agents = (v?.agents ?? []).filter((a) => !folder || a.bot_path.startsWith(folder + "/"));
@@ -109,9 +110,9 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
     { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = runsLink(a.bot_path); } },
     ...(can("repo.view") ? [{ key: "open", label: "Open in Agents", onSelect: () => { location.hash = "#/automation?q=" + encodeURIComponent(name(a.bot_path)); } }] : []),
   ];
-  const nums = (r: ValueRow) => <><td className="cc-num">{r.hours} h</td><td className="cc-num">{money(r.money)}</td><td className="cc-num">{r.run_hours} h</td><td className="cc-num">{perRunHour(r)}</td></>;
+  const nums = (r: ValueRow) => <><td className="cc-num">{r.hours} h</td><td className="cc-num">{money(r.money)}</td><td className="cc-num cc-wide-only">{r.run_hours} h</td><td className="cc-num cc-wide-only">{perRunHour(r)}</td></>;
   const numHeads = [["Hours saved", "Each successful run × the minutes saved it had when it ended"], ["Money saved", "Hours saved × the cost of an hour (Settings)"],
-    ["Run time", "Hours the agents ran"], ["Per hour run", "Hours saved for each hour the agents ran"]].map(([h, tip]) => <th key={h} scope="col" className="cc-num" title={tip}>{h}</th>);
+    ["Run time", "Hours the agents ran"], ["Per hour run", "Hours saved for each hour the agents ran"]].map(([h, tip]) => <th key={h} scope="col" className={"cc-num" + (h === "Run time" || h === "Per hour run" ? " cc-wide-only" : "")} title={tip}>{h}</th>);
 
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-val-title">
@@ -156,15 +157,15 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
           <div className="cc-list-scroll">
             {tab === "agents" ? <table className="cc-list-table" aria-label="Value by agent">
               <thead><tr><th scope="col">Agent</th><th scope="col">Folder</th><th scope="col" className="cc-num" title="Successful runs counted">Runs</th><th scope="col" className="cc-num" title="Minutes of manual work one successful run saves">Minutes a run</th>
-                <th scope="col" className="cc-num" title="What an hour of the manual work costs: its own, or the default">Cost of an hour</th>
-                <th scope="col" className="cc-num" title="Runs a month expected when the agent was approved, times its minutes saved">Estimated a month</th>
+                <th scope="col" className="cc-num cc-wide-only" title="What an hour of the manual work costs: its own, or the default">Cost of an hour</th>
+                <th scope="col" className="cc-num cc-wide-only" title="Runs a month expected when the agent was approved, times its minutes saved">Estimated a month</th>
                 <th scope="col" className="cc-num" title="The hours its runs saved, as a month">Actual a month</th>{numHeads}
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
               <tbody>{agents.map((a) => <tr key={a.bot_path} className={canChange ? undefined : "is-static"} title={canChange ? "Change its savings" : undefined} onClick={rowClick(() => { if (canChange) setEditing(a); })}>
-                <td><span className="cc-aico" aria-hidden="true">A</span>{name(a.bot_path)}</td><td>{folderOf(a.bot_path)}</td><td className="cc-num">{a.runs}</td>
+                <td><span className="cc-aico" aria-hidden="true">A</span>{name(a.bot_path)}</td><td className="cc-clip cc-cap" title={folderOf(a.bot_path) || undefined}>{folderOf(a.bot_path)}</td><td className="cc-num">{a.runs}</td>
                 <td className="cc-num" title={a.rate_changed ? "Changed on " + new Date(a.rate_changed).toLocaleString() + ": runs before then keep the minutes and cost they had" : undefined}>{a.minutes_each}{a.own_value ? "" : " (default)"}{a.rate_changed ? <span className="cc-none"> · changed</span> : ""}</td>
-                <td className="cc-num">{a.hourly_cost ? money(a.hourly_cost) + (a.own_cost ? "" : " (default)") : "not set"}</td>
-                <td className="cc-num">{a.estimated_hours_month != null ? a.estimated_hours_month + " h" : ""}</td>
+                <td className="cc-num cc-wide-only">{a.hourly_cost ? money(a.hourly_cost) + (a.own_cost ? "" : " (default)") : "not set"}</td>
+                <td className="cc-num cc-wide-only">{a.estimated_hours_month != null ? a.estimated_hours_month + " h" : ""}</td>
                 <td className={"cc-num" + (a.estimated_hours_month != null && (a.actual_hours_month ?? 0) < a.estimated_hours_month ? " cc-err" : "")}>{a.actual_hours_month != null ? a.actual_hours_month + " h" : ""}</td>{nums(a)}
                 <td className="cc-list-menu"><RowMenu label={"Actions for " + name(a.bot_path)} items={agentMenu(a)} /></td></tr>)}
                 {!agents.length && <tr className="is-static"><td colSpan={13} className="cc-none">No successful runs in the period.</td></tr>}</tbody>

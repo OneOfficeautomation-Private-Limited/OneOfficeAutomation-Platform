@@ -8,6 +8,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { HelpLinks } from "../../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 import { KnowledgeAsk, message, useConnections } from "./TryParts";
+import { takeFocus } from "../../components/takeFocus";
 
 /**
  * Build > Knowledge bases (gap G71; upgrade review 20 Dec 2026, B2, B15, B16, B22-B26): documents agents search and
@@ -150,7 +151,7 @@ function KbPage({ api, kb, manage, onClose, onNotice, onAsk }: { api: CrApi; kb:
   useEffect(() => { load(); }, [load]);
   const act = (p: Promise<KbSources>, t?: string) => { setBusy(true); return p.then((x) => { setS(x); setError(null); if (t) onNotice(t); }, (e) => setError(message(e))).finally(() => setBusy(false)); };
   const last = s?.last_refresh;
-  return <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Knowledge base " + kb.name}>
+  return <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Knowledge base " + kb.name}>
     <div className="cc-agent-head">
       <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Knowledge bases</button> ›</span>
       <h1>{kb.name}</h1><HelpButton topic={HELP_KB} /><HelpLinks k="page:knowledge" />

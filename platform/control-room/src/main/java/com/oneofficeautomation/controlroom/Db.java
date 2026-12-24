@@ -201,6 +201,16 @@ public final class Db implements AutoCloseable {
         return later != null && later.add(r);
     }
 
+    private static final java.util.regex.Pattern LONG_COLUMN = java.util.regex.Pattern.compile("(?i)column [\"'](\\w+)(?: [A-Z ]*\\((\\d+)\\))?");
+
+    /** The database names the column a text does not fit in: the person reads which one, in words, and how much fits (L4-07). */
+    static OoaException tooLong(String detail) {
+        java.util.regex.Matcher m = LONG_COLUMN.matcher(detail);
+        if (!m.find()) return new OoaException("CR.BAD_INPUT", "Some of the text is too long to save", "Shorten the name, description or other long text, then save again.");
+        String what = m.group(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        return new OoaException("CR.BAD_INPUT", "The " + what + " is too long to save" + (m.group(2) == null ? "" : ": at most " + m.group(2) + " characters fit"), "Shorten the " + what + ", then save again.");
+    }
+
     private static OoaException dbError(SQLException e) {
         String state = e.getSQLState() == null ? "" : e.getSQLState();
         int no = e.getErrorCode();   // SQL Server tells these apart by its error number only
@@ -213,9 +223,10 @@ public final class Db implements AutoCloseable {
         }
         if (state.equals("22001") || no == 2628 || no == 8152) {
             System.err.println("Database refused a change: " + detail);
-            return new OoaException("CR.BAD_INPUT", "Some of the text is too long to save", "Shorten the name, description or other long text, then save again.");
+            return tooLong(detail);
         }
-        return new OoaException("CR.DB_ERROR", "Database error: " + e.getMessage().split("\n")[0], "Check that the database is running and reachable; the server log has the full error.");
+        System.err.println("Database error: " + detail + " (" + state + " " + no + ")");
+        return new OoaException("CR.DB_ERROR", "The database could not do this", "Check that the database is running and reachable; the server log has the full error.");
     }
 
     private <T> T withConn(Work2<T> w) {
@@ -233,6 +244,10 @@ public final class Db implements AutoCloseable {
         for (int i = 0; i < params.length; i++) {
             Object p = params[i];
             if (p instanceof java.time.Instant t) ps.setTimestamp(i + 1, Timestamp.from(t));
+            // L4-08: a list or record where a text or number is kept is the caller's to correct (the database would answer in its own words)
+            else if (p instanceof Map || p instanceof java.util.Collection) throw new OoaException("CR.BAD_INPUT", "A list or record was sent where a text or a number belongs", "Check the values sent against the API reference, then try again.");
+            // the empty character (code 0) is no text anyone types, and not every database can keep it
+            else if (p instanceof String s && s.indexOf('\0') >= 0) ps.setObject(i + 1, s.replace("\0", ""));
             else ps.setObject(i + 1, p);
         }
     }
@@ -1293,9 +1308,14 @@ public final class Db implements AutoCloseable {
         "CREATE INDEX run_output_names_bot ON run_output_names (bot_path, name)",
     };
 
+    /** Full product test, layer 5: the work items a run holds, found at once when the run fails (many items, many runs). */
+    private static final String[] SCHEMA_V59 = {
+        "CREATE INDEX queue_items_run ON queue_items (run_id)",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 58;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58 };
+    public static final int LATEST = 59;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {

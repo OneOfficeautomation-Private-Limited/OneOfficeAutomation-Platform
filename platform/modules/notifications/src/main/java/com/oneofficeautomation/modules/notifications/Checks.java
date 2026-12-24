@@ -62,8 +62,8 @@ public final class Checks {
             if (d > within) continue;
             String subject = l.get("id") + "@" + exp;
             if (said("licence.expiring", subject)) continue;
-            notifications.keep("licence.expiring", d <= 7 ? "critical" : "warning", "Licence " + days(d) + (l.get("customer") == null ? "" : ": " + l.get("customer")),
-                    "Ends " + exp + ". Install the renewed licence in Manage > Licences.", "#/licenses", subject, null, "admins", null);
+            notifications.keep("licence.expiring", d <= 7 ? "critical" : "warning", "License " + days(d) + (l.get("customer") == null ? "" : ": " + l.get("customer")),
+                    "Ends " + exp + ". Install the renewed license in Manage > Licenses.", "#/licenses", subject, null, "admins", null);
             n++;
         }
         return n;

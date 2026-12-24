@@ -13,6 +13,7 @@ import { RefreshButton, RowMenu, rowClick, when, CloseView } from "../../console
 import { PageIntro } from "../../shell/PageIntro";
 import { HelpLinks } from "../../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { takeFocus } from "../../components/takeFocus";
 
 /**
  * Build > Prompt skills (reviewed 31 Oct 2026; upgrade review 20 Dec 2026, B1-B32): reviewed prompts that agents run with
@@ -255,7 +256,7 @@ function SkillPage({ api, name, draft, user, onClose, onSaved, onDeleted, onDupl
     (e) => setError(message(e)));
   }, [api, name, loads]);
   const close = <CloseView onClick={onClose} to="the skills" />;
-  if (name && !s) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label="Prompt skill"><div className="cc-agent-head"><h1>{name}</h1><span className="ov-fill" />{close}</div>
+  if (name && !s) return <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label="Prompt skill"><div className="cc-agent-head"><h1>{name}</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
   const can = (p: string) => user.permissions.includes(p);
   const editable = s ? !!s.may_change : can("skills.manage");
@@ -286,7 +287,7 @@ function SkillPage({ api, name, draft, user, onClose, onSaved, onDeleted, onDupl
   const tabs: [typeof tab, string][] = [["prompt", "Prompt"], ...(editable ? [["try", "Try"] as [typeof tab, string]] : []),
     ...(s ? [["tests", "Tests"], ["versions", "Versions (" + (s.versions?.length ?? 1) + ")"], ["use", "Use"]] as [typeof tab, string][] : [])];
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={s ? s.name + " (v" + s.version + ")" : "Create prompt skill"}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={s ? s.name + " (v" + s.version + ")" : "Create prompt skill"}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Prompt skills</button> ›</span>
         <h1>{s ? s.display_name || s.name : "Create skill"}</h1>

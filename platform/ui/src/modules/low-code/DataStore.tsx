@@ -1,3 +1,4 @@
+import { readTextFile } from "../../components/textFile";
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
@@ -218,7 +219,7 @@ function Records({ api, entity, can, list, onBack, onNotice }: { api: CrApi; ent
   const read = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const t = parseCsv(await file.text());
+      const t = parseCsv(await readTextFile(file));
       const rows = t.rows.filter((r) => r.some((c) => c.trim())).map((r) => Object.fromEntries(t.columns.map((c, i) => [c.trim(), r[i] ?? ""]).filter(([c]) => c && !["id", "created", "updated"].includes(c))));
       if (!rows.length) { setError("The file has no rows under its header row."); return; }
       setImporting({ file: file.name, rows });

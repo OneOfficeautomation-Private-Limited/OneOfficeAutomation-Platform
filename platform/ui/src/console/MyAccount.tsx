@@ -12,7 +12,7 @@ import { RunAsGrants } from "./RunAsGrants";
 
 /**
  * My account (13 Nov 2026 round 3, item 9, stage A), from the user menu: My profile (who you are here, your roles,
- * teams and licence seat, how you sign in, where you are signed in now) and My devices (your default runner and the
+ * teams and license seat, how you sign in, where you are signed in now) and My devices (your default runner and the
  * runners you work with, whether each is online). What the account menu held (API keys, password, two-step sign-in,
  * phone notifications) opens from here too.
  * Stage B (My settings): edit your first name, last name and contact e-mail; Choose your default runner;
@@ -85,7 +85,7 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
               {row("What you may do", <details className="cc-my-perms"><summary>{profile.permissions.length + " permission" + (profile.permissions.length === 1 ? "" : "s") + " from your roles"}</summary>
                 <ul>{[...profile.permissions].sort().map((p) => <li key={p}>{permissionWords(p)}</li>)}</ul></details>)}
               {row("Teams", profile.teams.length ? profile.teams.map((t) => t.name + (t.lead ? " (lead)" : "")).join(", ") : "None")}
-              {row(cloud ? "Seat" : "Licence seat", profile.license_seats.length ? profile.license_seats.map(roleWords).join(", ")
+              {row(cloud ? "Seat" : "License seat", profile.license_seats.length ? profile.license_seats.map(roleWords).join(", ")
                 : cloud ? "Comes with this workspace's subscription" : "None assigned")}
               {row("Signs in with", profile.sign_in)}
               {row("Two-step sign-in", profile.mfa_enabled ? "On" : "Off")}

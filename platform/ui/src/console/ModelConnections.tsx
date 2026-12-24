@@ -181,7 +181,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
         <table className="cc-list-table" aria-label="Model connections list">
           <thead><tr><th scope="col">Connection</th>
             {show("model") && <th scope="col">Model</th>}{show("runs") && <th scope="col">Runs</th>}
-            {show("price") && <th scope="col">Price per million tokens, in / out</th>}{show("retires") && <th scope="col">Retires</th>}
+            {show("price") && <th scope="col" title="Per million tokens, sent in / answered">Price per million</th>}{show("retires") && <th scope="col">Retires</th>}
             {show("tokens") && <th scope="col">Tokens this month</th>}{show("privacy") && <th scope="col">Privacy</th>}
             {show("roles") && <th scope="col">Roles</th>}{show("key") && <th scope="col">Key</th>}{show("updated") && <th scope="col">Last modified</th>}
             <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>

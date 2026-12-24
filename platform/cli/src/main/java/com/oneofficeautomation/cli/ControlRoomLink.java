@@ -91,7 +91,7 @@ final class ControlRoomLink {
         if (auth) b.header("Authorization", "Bearer " + token);
         HttpResponse<String> r;
         try { r = http.send(b.build(), HttpResponse.BodyHandlers.ofString()); }
-        catch (IOException e) { throw new OoaException("STUDIO.CR_UNREACHABLE", "Cannot reach One CommandCenter at " + url + (e.getMessage() == null ? "" : ": " + e.getMessage()), "Check the address and that One CommandCenter is running."); }
+        catch (IOException e) { throw new OoaException("STUDIO.CR_UNREACHABLE", "Cannot reach One CommandCenter at " + url + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the address and that One CommandCenter is running."); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("STUDIO.INTERRUPTED", "Interrupted", "Try again; if it keeps happening, look in the runner's or Studio's log for this code."); }
         Object parsed;
         try { parsed = r.body().isBlank() ? Map.of() : JsonLite.parse(r.body()); } catch (IllegalArgumentException e) { throw new OoaException("STUDIO.CR_BAD_RESPONSE", "Unexpected answer from " + url + " (HTTP " + r.statusCode() + ")", "Check One CommandCenter address."); }
@@ -486,6 +486,9 @@ final class ControlRoomLink {
     Map<String, Object> checkin(String local, String repoPathOverride, String comment, boolean production, Integer replaces, JsonCodec json) throws IOException {
         Path p = ws.resolve(local);
         if (!Files.isRegularFile(p)) throw new OoaException("STUDIO.NOT_FOUND", "Agent not found: " + local, "Reload the workspace (F5); it may have been renamed, moved or deleted.");
+        // scripts, prompt skills, document types and object repositories have no versions of their own there
+        if (java.util.stream.Stream.of(".flow.json", ".process.json", ".form.json").noneMatch(local::endsWith))
+            throw new OoaException("STUDIO.BAD_INPUT", p.getFileName() + " cannot be checked in by itself", "Check in an agent, a workflow or a form. Upload a file that agents use on the Agents page, under Files.");
         Map<String, Object> flow = (Map<String, Object>) json.parse(Files.readString(p));
         Map<String, Object> m = mapping();
         String repoPath = repoPathOverride != null && !repoPathOverride.isBlank() ? repoPathOverride : repoPathOf(local, m);

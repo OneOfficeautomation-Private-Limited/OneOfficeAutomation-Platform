@@ -5,6 +5,8 @@ import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, ch
 import { RefreshButton, RowMenu, rowClick, when, CloseView, bulkProblems } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
+import { enumWord } from "../studio/enumWords";
 
 /**
  * Run > Task inbox (reviewed 31 Oct 2026): tabs To do and Done; filters by kind, overdue and a search; administrators can see everyone's
@@ -189,11 +191,11 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
                 <tr key={t.id} className={open?.id === t.id ? "is-open" : undefined} onClick={rowClick(() => setOpen(t))}>
                   {tab === "open" && <td className="cc-check"><input type="checkbox" aria-label={"Select " + t.title} disabled={!t.can_act} checked={picked.has(t.id)}
                     onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(t.id); else n.delete(t.id); setPicked(n); }} /></td>}
-                  <td title={t.description ?? undefined}>{tile(t.kind)}<strong>{t.title}</strong><span className="st-sr"> ({KIND[t.kind] ?? t.kind})</span>
+                  <td className="cc-main-text" title={t.description ?? undefined}>{tile(t.kind)}<strong>{t.title}</strong><span className="st-sr"> ({KIND[t.kind] ?? t.kind})</span>
                     {t.priority ? <span className="cc-pill is-pending" title="Priority from its workflow step">P{t.priority}</span> : null}</td>
                   <td>{comesFrom(t) || <span className="cc-none">–</span>}</td>
                   {tab === "open" && <td>{t.claimed_by ? <span className="cc-pill is-active"><span className="cc-pill-dot" />Taken by {t.claimed_by === user.username ? "you" : t.claimed_by}</span> : <span className="cc-pill is-stopped">Waiting</span>}</td>}
-                  <td title={t.assignee ?? undefined}>{assigneeText(t.assignee)}{t.delegated_from ? <span className="cc-none"> · for {t.delegated_from} (delegated)</span> : null}</td>
+                  <td className="cc-clip cc-cap" title={t.assignee ? assigneeText(t.assignee) : undefined}>{assigneeText(t.assignee)}{t.delegated_from ? <span className="cc-none"> · for {t.delegated_from} (delegated)</span> : null}</td>
                   {tab === "open" ? <><td>{t.overdue && <span className="cc-pill is-failed"><span className="cc-pill-dot" />Overdue</span>}{t.at_risk && <span className="cc-pill is-pending" title="Less than a quarter of its time is left"><span className="cc-pill-dot" />Due soon</span>} {t.due ? when(t.due) : <span className="cc-none">–</span>}</td><td>{when(t.created)}</td></>
                     : <><td title={t.task_comment ?? undefined}>{OUTCOME[t.outcome ?? ""] ?? OUTCOME[t.status] ?? t.outcome ?? t.status}{t.task_comment ? <span className="cc-none"> · {t.task_comment.length > 60 ? t.task_comment.slice(0, 60) + "…" : t.task_comment}</span> : null}</td><td>{BY[t.completed_by ?? ""] ?? t.completed_by ?? ""}</td><td>{when(t.completed)}</td></>}
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.title} items={rowMenu(t)} /></td>
@@ -261,7 +263,7 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
   }, [onClose]);
   const [m, c] = TILE[t.kind] ?? ["?", "#475569"];
   return (
-    <aside className="cc-run-panel cc-task-panel" role="dialog" aria-modal="false" aria-label={t.title}>
+    <aside className="cc-run-panel cc-task-panel" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={t.title}>
       <div className="cc-run-head">
         <span className="cc-task-tile" style={{ background: c }} aria-hidden="true">{m}</span>
         <h2>{t.title}</h2>
@@ -281,7 +283,7 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
         {t.description && <p>{t.description}</p>}
         {data.length > 0 && <section aria-label={t.kind === "approval" ? "What to decide" : "Workflow data"}>
           <h3 className="cc-au-sec">{t.kind === "approval" ? "What to decide" : "Workflow data"}</h3>
-          <table className="cc-au-kv"><tbody>{data.map(([k, v]) => <tr key={k}><th scope="row" title={k}>{labelOf.get(k)?.label || k}</th><td>{shown(k, v)}</td></tr>)}</tbody></table>
+          <table className="cc-au-kv"><tbody>{data.map(([k, v]) => <tr key={k}><th scope="row" title={k}>{labelOf.get(k)?.label || enumWord(k)}</th><td>{shown(k, v)}</td></tr>)}</tbody></table>
         </section>}
         {fields.length > 0 && <div className="cc-taskform" role="group" aria-label="Form">
           {fields.map((x) => <FormField key={x.id || x.label} field={x} value={answers[x.id]} disabled={!act || readOnly} onChange={(v) => setAnswers({ ...answers, [x.id]: v })} />)}
@@ -314,7 +316,7 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
   );
 }
 
-/** One field of a task form: text, multi-line, number, date, e-mail, drop-down, choice, tick box, heading or paragraph. */
+/** One field of a task form: text, multi-line, password, number, date, e-mail, drop-down, choice, tick box, heading or paragraph. */
 export function FormField({ field: x, value, disabled, onChange }: { field: TaskFormField; value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
   if (x.type === "heading") return <h3 className="cc-log-title">{x.label}</h3>;
   if (x.type === "paragraph") return <p className="st-muted">{x.text}</p>;
@@ -322,9 +324,9 @@ export function FormField({ field: x, value, disabled, onChange }: { field: Task
   if (x.type === "checkbox") return <label className="st-check-line"><input type="checkbox" checked={value === true || value === "true"} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /> {label}</label>;
   if (x.type === "radio") return <fieldset className="cc-radio" disabled={disabled}><legend>{label}</legend>
     {(x.options ?? []).map((o) => <label key={o} className="st-check-line"><input type="radio" name={"tf-" + x.id} checked={value === o} onChange={() => onChange(o)} /> {o}</label>)}</fieldset>;
-  return <Field label={label}>{(id) => x.type === "multiline" ? <TextArea id={id} rows={3} value={String(value ?? "")} placeholder={x.placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+  return <Field label={label} hint={x.help}>{(id) => x.type === "multiline" ? <TextArea id={id} rows={3} value={String(value ?? "")} placeholder={x.placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
     : x.type === "dropdown" ? <Select id={id} value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: "(choose)" }, ...(x.options ?? []).map((o) => ({ value: o, label: o }))]} />
-      : <TextInput id={id} type={x.type === "number" ? "number" : x.type === "date" ? "date" : x.type === "email" ? "email" : "text"} min={x.min} max={x.max} placeholder={x.placeholder}
+      : <TextInput id={id} type={x.type === "number" ? "number" : x.type === "date" ? "date" : x.type === "email" ? "email" : x.type === "password" ? "password" : "text"} autoComplete={x.type === "password" ? "off" : undefined} min={x.min} max={x.max} placeholder={x.placeholder}
         value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(x.type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)} />}</Field>;
 }
 

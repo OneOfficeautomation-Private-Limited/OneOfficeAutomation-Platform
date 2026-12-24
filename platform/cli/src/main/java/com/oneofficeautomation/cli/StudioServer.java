@@ -934,7 +934,7 @@ public final class StudioServer {
             Map<String, Object> flow = (Map<String, Object>) json.parse(Files.readString(p));
             String name = p.getFileName().toString();
             name = name.substring(0, name.length() - Workspace.BOT_SUFFIX.length());
-            String id = name.trim().replaceAll("[^A-Za-z0-9_.-]+", "_");
+            String id = com.oneofficeautomation.controlroom.repository.RepoNames.idFrom(name);
             flow.put("id", id.equals(String.valueOf(flow.get("id"))) ? id + "_copy" : id);
             flow.put("name", name);
             Files.writeString(p, json.write(flow, true));
@@ -1385,7 +1385,7 @@ public final class StudioServer {
     Map<String, Object> addToRepository(Map<String, Object> b) throws IOException {
         String repoPath = String.valueOf(b.getOrDefault("repository", "")).strip();
         String app = String.valueOf(b.getOrDefault("application", "")).strip(), screen = String.valueOf(b.getOrDefault("screen", "")).strip(),
-                name = String.valueOf(b.getOrDefault("name", "")).strip();
+                name = b.get("name") instanceof String given ? given.strip() : "";
         for (String n : List.of(app, screen, name))
             if (n.isEmpty() || n.contains("/") || n.length() > 120) throw new OoaException("STUDIO.BAD_NAME", "Application, screen and element names are 1 to 120 characters, without /", "Use 1 to 120 characters without / in the name.");
         if (!(b.get("object") instanceof Map<?, ?> obj) || ObjectRepositories.isReference(obj))
@@ -1601,7 +1601,7 @@ public final class StudioServer {
             sendJson(ex, 200, Map.of("connections", out));
             return;
         }
-        if (name == null || !name.matches("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$"))
+        if (name == null || !name.matches("^[" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + "][" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + " _.-]{0,79}$"))
             throw new OoaException("STUDIO.BAD_INPUT", "Connection names use letters, digits, spaces, _ . and - (up to 80)", "Example: ServiceNow production.");
         if (method.equals("DELETE")) {
             if (all.remove(name) == null) throw new OoaException("STUDIO.NOT_FOUND", "No saved connection '" + name + "'", "Check the connection's name in the workspace's saved connections.");

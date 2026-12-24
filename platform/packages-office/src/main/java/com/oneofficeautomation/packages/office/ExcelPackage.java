@@ -366,7 +366,7 @@ public final class ExcelPackage {
             if (password == null) throw new ActionException("EXCEL.PASSWORD_REQUIRED", "The workbook " + p.getFileName() + " is password-protected", "Set the password input from the credential vault.");
             throw new ActionException("EXCEL.WRONG_PASSWORD", "The password for " + p.getFileName() + " is wrong", "Check the password stored in the credential vault.");
         } catch (IOException | RuntimeException e) {
-            throw new ActionException("EXCEL.OPEN_FAILED", "Cannot open " + p + ": " + e.getMessage(), "Close the file in Excel and check it is a valid workbook.", true);
+            throw new ActionException("EXCEL.OPEN_FAILED", OfficeFile.cannotOpen("", p, e, OfficeFile.WORKBOOK), "Close the file in Excel and check it is a valid workbook.", true);
         }
     }
 
@@ -1061,7 +1061,7 @@ public final class ExcelPackage {
         if (!Files.exists(p)) throw new ActionException("EXCEL.NOT_FOUND", "Workbook not found: " + p, "Fix the path.");
         try (InputStream in = Files.newInputStream(p)) { return WorkbookFactory.create(in); }
         catch (IOException | RuntimeException e) {
-            throw new ActionException("EXCEL.OPEN_FAILED", "Cannot open " + p + ": " + e.getMessage(), "Close the file in Excel and check it is a valid workbook.", true);
+            throw new ActionException("EXCEL.OPEN_FAILED", OfficeFile.cannotOpen("", p, e, OfficeFile.WORKBOOK), "Close the file in Excel and check it is a valid workbook.", true);
         }
     }
 

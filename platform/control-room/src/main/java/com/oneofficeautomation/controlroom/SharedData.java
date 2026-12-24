@@ -118,7 +118,7 @@ public final class SharedData {
     @SuppressWarnings("unchecked")
     public void saveConnection(User by, String name, Map<String, Object> body, String ip) {
         cr.require(by, "globals.manage", "manage saved connections");
-        if (name == null || !name.matches("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$"))
+        if (name == null || !name.matches("^[" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + "][" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + " _.-]{0,79}$"))
             throw new OoaException("CR.BAD_INPUT", "Connection names use letters, digits, spaces, _ . and - (up to 80)", "Example: ServiceNow production.");
         String pkg = body.get("package") instanceof String s ? s.strip() : "";
         if (!pkg.matches("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$")) throw new OoaException("CR.BAD_INPUT", "Choose the toolkit the connection is for", "Example: ooa.servicenow.");

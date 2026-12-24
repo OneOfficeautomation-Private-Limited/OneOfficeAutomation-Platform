@@ -1,3 +1,4 @@
+import { readTextFile } from "../components/textFile";
 import { useCallback, useEffect, useState } from "react";
 import { CrFailure, type CrApi, type CrTeam, type CrUser, type GlobalValue, type GlobalsImport } from "../api/cr";
 import { Button, Dialog, Field, HelpButton, Pager, Select, TextArea, TextInput, type HelpTopic, PageError, useListState, useRowsPerPage } from "../components";
@@ -155,7 +156,7 @@ function ImportGlobals({ api, onClose, onDone }: { api: CrApi; onClose: () => vo
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<GlobalsImport | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const read = (file?: File) => { if (file) file.text().then((t) => { setText(t); setPreview(null); }, (e) => setError(message(e))); };
+  const read = (file?: File) => { if (file) readTextFile(file).then((t) => { setText(t); setPreview(null); }, (e) => setError(message(e))); };
   const check = () => api.importGlobals(text, false).then((r) => { setPreview(r); setError(null); }, (e) => setError(message(e)));
   const apply = () => api.importGlobals(text, true).then((r) => r.errors ? (setPreview(r), setError(r.errors + " row(s) were not saved; " + r.saved + " saved.")) : onDone("Imported " + r.saved + " shared value(s)."), (e) => setError(message(e)));
   const good = preview ? preview.rows.filter((r) => !r.error).length : 0;

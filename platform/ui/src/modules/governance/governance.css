@@ -17,3 +17,6 @@
 .cc-gov-pre { white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; margin: 0; padding: 8px 10px; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius); font-size: 12px; }
 .cc-gov-over { color: var(--ui-error-text); font-weight: 600; }
 body .cc-app .cc-sums .cc-sum strong.cc-sum-long { line-height: 17px; white-space: normal; overflow-wrap: anywhere; }   /* a cost in several currencies wraps in its own cell */
+/* the steps have ten columns: the panel is wider for them (L3-05) */
+.cc-run-panel:has(.cc-aiagent-steps) { width: min(1080px, 80vw); }
+@media (max-width: 760px) { .cc-run-panel:has(.cc-aiagent-steps) { width: 100vw; } }

@@ -1,7 +1,7 @@
 # Administrator's guide
 
 **Audience:** administrators of One CommandCenter: the people who set it up, give people access, keep secrets safe,
-manage licences and answer to auditors.
+manage licenses and answer to auditors.
 
 **You need:** the **Administrator** role, or a custom role with the permissions named in each section. The
 administrator-only permissions are `repo.production`, `repo.approve`, `repo.permissions`, `lifecycle.export`,
@@ -24,7 +24,7 @@ the yearly goal in **Business > Value**).
 10. [The agent repository: folders, approvals, Git and policies](#10-the-agent-repository-folders-approvals-git-and-policies)
 11. [Templates](#11-templates)
 12. [Settings](#12-settings)
-13. [Licences and seats](#licences-and-seats)
+13. [Licenses and seats](#licenses-and-seats)
 14. [Audit trail](#14-audit-trail)
 15. [AI: model connections, Prompt skills and AI governance](#15-ai-model-connections-prompt-skills-and-ai-governance)
 16. [Languages](#16-languages)
@@ -34,7 +34,7 @@ the yearly goal in **Business > Value**).
 ## 1. Before you go live
 
 The [Install and set up checklist](17-install-and-set-up-checklist.md) walks through the same ground in four phases:
-**Server** (install, database, HTTPS and the public address, licence), **People and runners**, **Developers and AI**
+**Server** (install, database, HTTPS and the public address, license), **People and runners**, **Developers and AI**
 (OneAgentStudio and the browser extension, an AI model, and the optional DocFlow and OneChat steps), and **First run**.
 Each step says what to do and how to tell it is done. (Until 16 Dec 2026 it was a page in the console, Setup > Install
 and set up; the console now has only Build, Run, Manage and Monitor.)
@@ -51,7 +51,7 @@ A checklist for a production One CommandCenter:
    `ooa service install --mode control-room --data D:\OOA\cr --port 8720` (`--mode server` adds Studio; a service has no
    desktop, so no built-in runner). Manage it with `ooa service start|stop|status|uninstall` or in Windows Services; it
    restarts by itself after a failure. Its log is `<data>\logs\service-<mode>.log`.
-2. **Move to SQL Server** (needed before a licence can be installed):
+2. **Move to SQL Server** (needed before a license can be installed):
    `ooa db configure`, `ooa db set-password`, `ooa db set-password --setup`, `ooa db init`, and, to keep evaluation
    data, `ooa db copy --from "<old data folder>"`. Details in [Databases](../infrastructure/05-databases.md). Setup can do it in one go
    with `-DbServer SQL01 -DbPasswordEnv OOA_APP_PW -DbSetupPasswordEnv OOA_SETUP_PW`.
@@ -66,7 +66,7 @@ A checklist for a production One CommandCenter:
 6. Set the **Public address of One CommandCenter** in Settings (needed for single sign-on redirects).
 7. Set up backups, e-mail, password rules and two-step sign-in in **Settings** (section 12). Give the install an
    **Environment name** (for example *Production*, in red) so nobody mistakes it for a test install.
-8. Install the licence and give out seats (section 13).
+8. Install the license and give out seats (section 13).
 
 ### HTTPS and network access
 
@@ -536,7 +536,7 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
   folder with permissions shuts out everyone it does not name; folder access never grants what the role does not
   allow. If someone else saved the list while you were changing it, yours is not stored: press **Load the list again**
   and make your change on the current list.
-- **Import** needs a Developer or Citizen Developer seat for the person importing while a licence is in force, as
+- **Import** needs a Developer or Citizen Developer seat for the person importing while a license is in force, as
   check-in does. With **Promote**, that person is the owner of the API key on the other One CommandCenter.
 - **Approval before production** (Settings > Agents and repository): a version then goes live only after a second person with
   `repo.approve` approves it. Requests appear under **Production approvals (n waiting)**, with **Approve**, **Reject**
@@ -721,7 +721,7 @@ from another environment: it lists the changes first, and never imports this ins
 | --- | --- | --- |
 | **General** | For everyone | **Announcement** (a banner for everyone); **Public address** of One CommandCenter (for sign-in redirects and links in e-mails) |
 | | This environment | **Environment name** (for example *Development*, *Test* or *Production*) and **Environment colour** (blue, green, amber, red or grey), shown in the top bar and on the sign-in page so nobody changes production by mistake; **Time zone for new schedules** (such as `Asia/Kolkata`; empty: each person's own; existing schedules keep theirs) |
-| | Limits | **Largest upload** (25 MB by default; limits files sent inside requests, such as Excel work items or licences); **Work queue check interval** |
+| | Limits | **Largest upload** (25 MB by default; limits files sent inside requests, such as Excel work items or licenses); **Work queue check interval** |
 | | Value of automation | **Minutes saved per successful run** (for agents without their own), **Cost of an hour of the manual work** and **Currency**, used by **Monitor > Overview > Status** and **Business > Value** |
 | | Store and templates | **Store address** (empty: the ONEOFFICEAUTOMATION store; `off`: none; section 9) and **Template catalogue** (empty: the store's; `off`: none; section 11) |
 | | Help links | **Documentation address** and **Video address**: where every Docs and Video link in the product points. Point them at the company's own copy when this server has no internet. Empty: the product's own sites. **How links are made**: **Link service** (the default) sends each link to the documentation site, which opens the right page or video, or a Coming soon page for anything not there yet, so links are corrected there without updating this product; **Direct addresses** adds each page's path (and, for documentation, the version) to the addresses, for a copy without the link service. **Video opens in**: a new tab (the default), or a panel beside the page (direct addresses only). Links for single pages can also be changed without a restart in `<data>/config/help-links.json` (see `docs/architecture/help-links.md`). **Release notes address**, **Support address** and **Feedback address**: where **Help > Release notes**, **Get support** and **Send feedback** go. Empty: the product's release page for this version, its support site and the support site's request form. Type a company's own web address, or `off` to hide the item (for example on a server with no internet) |
@@ -741,7 +741,7 @@ from another environment: it lists the changes first, and never imports this ins
 | **AI assistants** | Studio assistant | **Model**, **Models people may choose**, **Creativity**, **Longest answer**, **Answer language**, **Company instructions**, **Prompt skills it may use**, **People may add their own instructions**. Used while Studio is signed in to One CommandCenter. See [AI in agents](13-ai-in-agents.md#9-the-studio-assistant) |
 | | One Chat | **Engine** (**Built in**, or the separate **OneChat service** with its address and service token, and a line showing whether it works with this release), the same, plus **How chat understands requests**, **A different mode for some roles**, **Tools and permissions** (Always, Ask first or Never for reading runs, running agents, and administration look-ups, changes and high-impact changes; administration is Never at first), **Runner or runner pool id** and **Who approves high-impact (R3) requests**. See [One Chat](16-one-chat.md#6-for-administrators-set-one-chat-up). People adjust their model, language and own instructions in **My account › AI assistants** |
 | | Outside assistants (MCP) | **Company sign-in token audience** and **Scope the token must carry**; **Agents offered as tools** (paths, or `*`), **Document Automation tools**; **Runner or runner pool id**, **Wait for a result**, **Runs per person** (an hour; 0 = no limit). Assistants connect to `/api/mcp` with a person's API key or a company sign-in token |
-| **E-mail, proxy and SIEM** | E-mail | **Outgoing mail server**, **Port**, **Security** (STARTTLS, SSL/TLS, None on a trusted network only), **Mail account**, **Mail account password** (a vault reference), **Sender address**, **Also send licence reminders to**; **Send a test e-mail** |
+| **E-mail, proxy and SIEM** | E-mail | **Outgoing mail server**, **Port**, **Security** (STARTTLS, SSL/TLS, None on a trusted network only), **Mail account**, **Mail account password** (a vault reference), **Sender address**, **Also send license reminders to**; **Send a test e-mail** |
 | | Notifications | **E-mail people when a run they started fails** (the person who started it, or who made its schedule, gets the agent, the reason and a link); **E-mail people when a workflow gives them a task** (forms and approvals; a task for a role goes to each person in it, tasks for everyone stay in the inbox only). People need an e-mail address on their account |
 | | Approvals outside the Task inbox | **Approve and reject from e-mail, Teams and phone** (off at first; needs the **Public address**): each person a task is given to gets their own Approve and Reject links, signed by One CommandCenter. A link opens a page that asks to confirm, so a mail scanner that opens links decides nothing, and the task is decided as that person with the inbox's own checks (`task.link_used` in Audit trail). **Links work for** (1 to 720 hours, 72 at first). **Teams channel webhook**: a vault reference to the address of a Teams Workflows webhook ("Post to a channel when a webhook request is received"), which must be https://; each new form or approval posts an Adaptive Card there, with Approve and Reject when the task is for one person. **Push server for phones**: an ntfy server (ntfy.sh, or one on your own network) and its token, when it needs one; people turn phone notifications on themselves under their account menu. **Send a test Teams card** checks the channel |
 | | Proxy | **Proxy for outgoing connections** and **Reach these directly**, for One CommandCenter's own connections (single sign-on, Git, AI, external vaults). Runners have their own proxy (`ooa agent network`) |
@@ -756,23 +756,23 @@ screenshots on, nothing refused or switched off), so an upgrade changes nothing 
 Backups from the command line: `ooa backup now`, `ooa backup list`, and with the server stopped
 `ooa backup restore FILE` (`--replace` to overwrite). Restore refuses a backup made with another vault key.
 
-## Licences and seats
+## Licenses and seats
 
-**Manage > Licenses** (shown with `users.manage` or `settings.manage`; installing a licence needs
+**Manage > Licenses** (shown with `users.manage` or `settings.manage`; installing a license needs
 `settings.manage`, ticking seats needs `users.manage`).
 
-### Install a licence
+### Install a license
 
 1. Make sure One CommandCenter runs on SQL Server (or PostgreSQL). On the built-in database the page shows the
    **Move to Microsoft SQL Server before licensing** steps instead of the install form.
-2. Copy the **Install id of this One CommandCenter** (`OOA-XXXX-XXXX-XXXX-XXXX`). A licence issued for it works only
+2. Copy the **Install id of this One CommandCenter** (`OOA-XXXX-XXXX-XXXX-XXXX`). A license issued for it works only
    here.
-3. Ask for the licence in the licenses portal (https://licenses.oneofficeautomation.com): **Licences > Create a
-   licence** walks you through the customer, what you need, the edition, the seats and the dates; paste the install
-   id on the dates step. For a renewal or more seats, open the licence there and choose **Renew or change**. Your
-   partner or the licence team can also ask for it for you.
+3. Ask for the license in the licenses portal (https://licenses.oneofficeautomation.com): **Licenses > Create a
+   license** walks you through the customer, what you need, the edition, the seats and the dates; paste the install
+   id on the dates step. For a renewal or more seats, open the license there and choose **Renew or change**. Your
+   partner or the license team can also ask for it for you.
 4. The request's progress page shows Sent, Approved, Signed and Downloaded, and you get an e-mail when it is
-   approved. Once it is signed, download the `.lic` file from that page or from the licence's page; its SHA-256 is
+   approved. Once it is signed, download the `.lic` file from that page or from the license's page; its SHA-256 is
    shown there. Check it if you like with `bin\ooa.bat license show yourfile.lic`.
 5. Under **Install a license**, choose the **License file** (or paste its text) and press **Install license**.
    Installing ends the evaluation. A renewal or a file with more seats replaces the old one; seats already given stay.
@@ -795,7 +795,7 @@ The **Seats** card shows each type's use; the **Usage** card shows seats in use 
 with **Since**, **Last active** and **Runs (30 days)**. A seat unused for 30 days is marked **idle**: a candidate to
 take back. **Export CSV** downloads the list.
 
-### Licence states
+### License states
 
 | State on the page | Effect |
 | --- | --- |
@@ -941,9 +941,9 @@ running an agent in production. Other export formats are not converted yet.
 | --- | --- |
 | Nobody can sign in as administrator | Stop the server, run `ooa reset-admin` (or `--user NAME`), start it and sign in with the printed one-time password |
 | Start-up stops with `CR.DB_UPGRADE_NEEDED` | Stop it, run `ooa db migrate`, start again |
-| Licence refused with `LICENSE.INVALID` | The file was changed; ask for a new one |
-| Licence refused with `LICENSE.OTHER_INSTALL` | It was issued for another install id |
-| Licence refused with `LICENSE.DB_REQUIRED` | Move to SQL Server first |
+| License refused with `LICENSE.INVALID` | The file was changed; ask for a new one |
+| License refused with `LICENSE.OTHER_INSTALL` | It was issued for another install id |
+| License refused with `LICENSE.DB_REQUIRED` | Move to SQL Server first |
 | Single sign-on fails | Check the **Public address**, the redirect address registered with the provider, and the client secret's vault reference |
 | A directory user cannot sign in: `LDAP.NO_ROLE` | They are in no group listed in **Groups to roles**. Add the group, or add them to a listed group. **Test the directory** shows their groups |
 | Directory sign-in fails with `LDAP.UNREACHABLE` | No domain controller answered over `ldaps://`. Check **Directory addresses**, the network, and that Java trusts the controllers' certificate |

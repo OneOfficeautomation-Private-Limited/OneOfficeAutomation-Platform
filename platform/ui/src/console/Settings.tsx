@@ -8,6 +8,7 @@ import { HelpLinks } from "../shell/HelpLinks";
 import { modulePart } from "../modules/pages";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { GuardDialog, HistoryDialog, ImportDialog, exportSettings, exposuresOf, type Guarded } from "./SettingsTools";
+import { listTime } from "../components/time";
 
 /** Document Automation's "Folders processes may use" (its module part), under that section when the module is installed. */
 const AllowedFolders = modulePart<{ onNotice: (t: string) => void; onError: (e: string) => void }>("allowed-folders");
@@ -71,7 +72,7 @@ const SECTIONS: Section[] = [
       { key: "notification_mail_account", label: "Send through", hint: "A mail account from Manage › Connections › Mail accounts.", kind: "pick", source: "mailSenders", empty: "None: no notification e-mails" },
       { key: "notification_summary_default", label: "Summary e-mail", hint: "For people who have not chosen; each person can change theirs from the bell's cog.", kind: "select", options: [["daily", "Every day"], ["hourly", "Every hour"], ["off", "Off"]] },
       { key: "notification_summary_hour", label: "Daily summary at", hint: "0 to 23, in the time zone for new schedules (else the server's).", unit: ":00", kind: "number", min: 0, max: 23 },
-      { key: "notification_licence_days", label: "Licence expiring: say it", hint: "0 = off.", unit: "days before", kind: "number", min: 0, max: 365 },
+      { key: "notification_licence_days", label: "License expiring: say it", hint: "0 = off.", unit: "days before", kind: "number", min: 0, max: 365 },
       { key: "notification_credential_days", label: "Saved credential expiring: say it", hint: "0 = off.", unit: "days before", kind: "number", min: 0, max: 365 },
       { key: "notification_waiting_run_minutes", label: "Run waiting for a runner: say it after", hint: "0 = off.", unit: "minutes", kind: "number", min: 0, max: 10080 },
       { key: "notification_schedule_late_minutes", label: "Schedule did not start: say it after", hint: "0 = off.", unit: "minutes", kind: "number", min: 0, max: 10080 },
@@ -295,7 +296,7 @@ const SECTIONS: Section[] = [
       { key: "mail_smtp_user", label: "Mail account", hint: "Empty: no sign-in.", kind: "text" },
       { key: "mail_smtp_password_ref", label: "Mail account password", hint: VAULT_REF, kind: "text", placeholder: "mail/smtp/password" },
       { key: "mail_from", label: "Sender address", kind: "text" },
-      { key: "license_mail_to", label: "Also send licence reminders to", hint: "Addresses, separated by commas.", kind: "text" }] },
+      { key: "license_mail_to", label: "Also send license reminders to", hint: "Addresses, separated by commas.", kind: "text" }] },
     { title: "Sign in with Microsoft", settings: [
       { key: "microsoft_app_id", label: "Microsoft app ID", hint: "For Sign in with Microsoft (email inboxes, Outlook triggers). Empty: One CommandCenter's own app.", kind: "text", placeholder: "11111111-2222-3333-4444-555555555555" }] },
     { title: "Notifications", settings: [
@@ -612,8 +613,8 @@ function Extras({ api, section, form, saved, onNotice, onError }: { api: CrApi; 
   useEffect(() => {
     setInfo(null);
     if (section === "agents") api.gitStatus().then((g) => setInfo(<p className="st-muted">{!g.configured ? "Git: not set up." : g.state === "never" ? "Git: not synced yet."
-      : g.state === "ok" ? "Git: last sync " + new Date(g.at!).toLocaleString() + ", " + g.agents + " agent(s)" + (g.changed ? ", commit " + String(g.commit).slice(0, 8) : ", nothing changed") + "."
-        : "Git: last sync failed " + new Date(g.at!).toLocaleString() + ": " + g.error}</p>), (e) => reportMinor("the Git status", e));
+      : g.state === "ok" ? "Git: last sync " + listTime(g.at) + ", " + g.agents + " agent(s)" + (g.changed ? ", commit " + String(g.commit).slice(0, 8) : ", nothing changed") + "."
+        : "Git: last sync failed " + listTime(g.at) + ": " + g.error}</p>), (e) => reportMinor("the Git status", e));
     if (section === "data") api.backups().then((b) => setInfo(<p className="st-muted">{b.backups.length ? b.backups.length + " backup(s) in " + b.folder + ", newest " + new Date(b.backups[0].created).toLocaleString() + " (" + b.backups[0].size_mb + " MB)."
       : "No backups in " + b.folder + " yet."}{b.state === "failed" ? " Last attempt failed: " + b.error : ""} {b.key_note}</p>), (e) => reportMinor("the backups", e));
     // Phase 3.10: the product version, and the installation id the server sends administrators, each with Copy
@@ -690,7 +691,7 @@ function ScimTokens({ api, publicUrl, onNotice, fail }: { api: CrApi; publicUrl:
   const load = useCallback(() => api.scimTokens().then(setList, fail), [api]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
   const address = (publicUrl.trim().replace(/\/+$/, "") || location.origin) + "/scim/v2";
-  const when = (t?: string | null) => t ? new Date(t).toLocaleString() : "never";
+  const when = (t?: string | null) => listTime(t) || "never";
   return <section className="cc-scim" aria-label="SCIM provisioning">
     <h3>SCIM provisioning</h3>
     <p className="st-muted">Entra ID, Okta and other identity providers create, change and switch off people here, and push groups (the groups-to-roles list gives the role).

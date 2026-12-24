@@ -222,7 +222,7 @@ public final class OAuthSignIn {
             Thread.currentThread().interrupt();
             throw new OoaException("RUN.CANCELLED", "Interrupted while signing in", "The run was stopped before this step finished. Run the agent again when it should go on.");
         } catch (Exception e) {
-            throw new OoaException("CONNECTION.SIGN_IN_FAILED", "Connection '" + connection + "' could not reach its sign-in server: " + e.getMessage(),
+            throw new OoaException("CONNECTION.SIGN_IN_FAILED", "Connection '" + connection + "' could not reach its sign-in server: " + com.oneofficeautomation.sdk.NetErrors.reason(e, null),
                     "Check the token address and that the runner can reach it.", true, Map.of());
         }
         Object parsed;
@@ -247,7 +247,7 @@ public final class OAuthSignIn {
             Thread.currentThread().interrupt();
             throw new OoaException("RUN.CANCELLED", "Interrupted while signing in", "The run was stopped before this step finished. Run the agent again when it should go on.");
         } catch (Exception e) {
-            throw new OoaException("CONNECTION.SIGN_IN_FAILED", "Connection '" + connection + "' could not reach its sign-in server: " + e.getMessage(),
+            throw new OoaException("CONNECTION.SIGN_IN_FAILED", "Connection '" + connection + "' could not reach its sign-in server: " + com.oneofficeautomation.sdk.NetErrors.reason(e, null),
                     "Check the token address and that the runner can reach it.", true, Map.of());
         }
         Object parsed;

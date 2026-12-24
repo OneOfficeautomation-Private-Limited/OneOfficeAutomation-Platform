@@ -126,7 +126,7 @@ public final class TraceExport {
             Thread.currentThread().interrupt();
             return new Outcome(false, 0, false, "Stopped");
         } catch (Exception x) {
-            return new Outcome(false, 0, true, "No answer: " + (x.getMessage() == null ? x.getClass().getSimpleName() : x.getMessage()));
+            return new Outcome(false, 0, true, "No answer: " + com.oneofficeautomation.sdk.NetErrors.reason(x, null));
         }
     }
 

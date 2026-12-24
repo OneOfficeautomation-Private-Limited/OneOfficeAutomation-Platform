@@ -6,6 +6,7 @@
 .cc-signin { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--ui-soft); }
 .cc-signin-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; padding: 24px; border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius); background: var(--ui-bg); color: var(--ui-text); }
+.cc-signin-card > .ui-btn { justify-content: center; }   /* a full-width button reads from its middle (L4-13) */
 .cc-signin-brand { font-size: 15px; margin-bottom: 4px; }
 .cc-signin-env { margin-bottom: 6px; }
 /* which One CommandCenter this is (Settings > General): white text on a solid colour, each at least 4.5:1 (tools/check-contrast.mjs) */
@@ -218,7 +219,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .cc-card-head h2 { margin: 0; }
 .cc-pad-x { margin: 0 20px; }
-.cc-ops-lists { margin: 10px 20px 16px; }
+.cc-ops-lists { margin: 10px 0 16px; }
 .cc-cap-runners { margin: 10px 20px 0; }
 .cc-val-only { align-self: center; margin-left: 12px; font-size: 12.5px; }
 .cc-qi-foot { margin: 0; padding: 6px 12px; border-top: 1px solid var(--ui-line, var(--ui-divider)); }
@@ -241,6 +242,8 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-advice { margin-top: 10px; margin-bottom: 0; padding: 8px 12px; border: 1px solid var(--ui-border); border-left: 4px solid var(--ui-accent); border-radius: var(--ui-radius); background: var(--ui-bg); color: var(--ui-text); }
 /* Operational Insights > Work queue insights */
 .cc-advice-list { list-style: none; display: grid; gap: 4px; }
+.cc-app .cc-advice-list > li { display: block; padding: 0; border: 0; }   /* sentences, not the rows of a .cc-list page */
+.cc-app .cc-advice-list.cc-pad-x { margin-left: 0; margin-right: 0; }
 .cc-hbars-two li { grid-template-columns: 50px 1fr auto; }
 .cc-hbar-pair { display: grid; gap: 2px; }
 .cc-hbar-fill.is-done { background: var(--ui-success); }
@@ -380,7 +383,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 }
 .ov-ph { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
 .ov-ph h2 { margin: 0; font-size: 13px; font-weight: 600; }
-.ov-tabs { display: flex; align-items: stretch; height: 40px; padding: 0 4px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); overflow-x: auto; }
+.ov-tabs { display: flex; align-items: stretch; height: 40px; min-height: 32px; padding: 0 4px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); overflow-x: auto; }
 .ov-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ui-text); font: inherit; cursor: pointer; white-space: nowrap; }
 .ov-tab[aria-selected="true"] { border-bottom-color: var(--ui-accent); font-weight: 600; }
 .ov-cnt { min-width: 18px; height: 18px; line-height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--ui-selected); color: var(--ui-pill-text); font-size: 12px; font-weight: 700; text-align: center; }
@@ -470,9 +473,9 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-mx tbody tr { border-bottom: 1px solid var(--ui-divider); }
 .cc-mx-ic { display: inline-flex; width: 20px; height: 20px; border-radius: 5px; color: #ffffff; font-size: 10px; font-weight: 700; align-items: center; justify-content: center; margin-right: 8px; vertical-align: -5px; }
 .cc-mx-ct { display: block; margin: 1px 0 0 28px; font-weight: 400; font-size: 12.5px; color: var(--ui-text-3); }
-.cc-mx-ln { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-height: 22px; white-space: nowrap; cursor: pointer; }
-.cc-mx-ln input { accent-color: var(--ui-accent); margin: 0; }
-.cc-mx .cc-risk { margin-left: 0; height: 16px; line-height: 16px; border: 0; border-radius: 3px; background: var(--ui-error-bg); font-weight: 600; }
+.cc-mx-ln { display: flex; align-items: flex-start; gap: 7px; padding: 2px 0; line-height: 18px; white-space: normal; cursor: pointer; }   /* the name breaks beside its tick box (L3-04) */
+.cc-mx-ln input { flex: none; accent-color: var(--ui-accent); margin: 2px 0 0; }
+.cc-mx .cc-risk { flex: none; margin-left: 0; white-space: nowrap; height: 16px; line-height: 16px; border: 0; border-radius: 3px; background: var(--ui-error-bg); font-weight: 600; }
 .cc-mx-seg { display: inline-flex; }
 .cc-mx-seg button { height: 22px; padding: 0 8px; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text); font: 12px var(--ui-font); cursor: pointer; }
 .cc-mx-seg button:first-child { border-radius: 4px 0 0 4px; }
@@ -739,9 +742,10 @@ a.cc-btn-link { text-decoration: none; display: inline-flex; align-items: center
 span.cc-tree-chev { cursor: default; }
 .cc-tree-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px 0 0; border: 0; background: transparent; color: var(--ui-text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; }
 .cc-tree-row.is-on .cc-tree-name { color: var(--ui-pill-text); font-weight: 600; }
-.cc-tree-n { margin-left: auto; min-width: 18px; padding: 0 7px; border-radius: 9px; background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; line-height: 18px; text-align: center; font-weight: 400; }
+.cc-tree-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* a long name shortens (whole on hover); its count stays in view */
+.cc-tree-n { flex: none; margin-left: auto; min-width: 18px; padding: 0 7px; border-radius: 9px; background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; line-height: 18px; text-align: center; font-weight: 400; }
 .cc-fico { flex: none; margin-right: 6px; vertical-align: -3px; }
-.cc-aico { display: inline-flex; width: 16px; height: 16px; border-radius: 4px; margin-right: 6px; vertical-align: -3px; align-items: center; justify-content: center; color: #ffffff; font-size: 9.5px; font-weight: 700; background: var(--ui-accent); }
+.cc-aico { display: inline-flex; width: 16px; height: 16px; border-radius: 4px; margin-right: 6px; vertical-align: middle; align-items: center; justify-content: center; color: #ffffff; font-size: 9.5px; font-weight: 700; background: var(--ui-accent); }
 .cc-aico.is-workflow { background: #7c3aed; }
 .cc-aico.is-form { background: #0f766e; }
 .cc-ico-sub { margin-left: 22px; }
@@ -1282,3 +1286,59 @@ html[data-density="roomy"] .cc-app, html[data-density="roomy"] .ui-dialog { --ui
 /* run review R12: the error line moved to in a run's log, and the Started by picker in the filters */
 .cc-log li.is-at { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .cc-au-who { min-width: 200px; }
+
+/* ==== Full product test, 23 Dec 2026: what the screens showed at real sizes (docs/backlog/full-test-defects-2026-12-23.md) ==== */
+/* L1-01: a list without its folder pane fills the page (it landed in the pane's 270 px); L1-13: one line under the title */
+.cc-explorer-body:has(> .cc-files-pane:first-child) { grid-template-columns: minmax(0, 1fr); }
+.cc-list > .cc-explorer-body { border-top: 0; }
+/* L1-03: a menu entry's pages all show: on a narrow screen the tabs take a second row instead of hiding there */
+.cc-app .cc-group-tabs.ov-tabs { height: auto; overflow: visible; }
+/* L1-04: the row menu stays in view while a wide list scrolls sideways under it */
+.cc-app .cc-list-scroll > table > :is(thead, tbody) > tr > :is(th, td).cc-list-menu { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--ui-col-line); }
+.cc-app .cc-list-scroll > table > tbody > tr:nth-child(odd):not(:hover):not(.is-selected):not(.is-open) > td.cc-list-menu { background: var(--ui-bg); }
+/* L1-04: on a laptop, tighter cells and shorter long texts (whole on hover), so the usual columns fit */
+@media (max-width: 1500px) {
+.cc-app .cc-main .cc-list-scroll > table > :is(thead, tbody) > tr > :is(th, td):not(.cc-check):not(.cc-list-menu) { padding-left: 8px; padding-right: 8px; }
+.cc-app .cc-main .cc-list-scroll > table > tbody > tr > td:not(.cc-fill):not(.cc-cap):not(.cc-break):not(.is-wrap):not(.cc-none):not([colspan]) { max-width: 230px; }
+.cc-app .cc-main .cc-list-scroll > table > tbody > tr > td.cc-main-text { max-width: 300px; }
+.cc-app .cc-list-search .ui-input { width: 210px; }   /* L1-10 */
+}
+/* L3-04: where it is tight, "high risk" stands under the permission's name */
+@media (max-width: 1500px) {
+.cc-mx-ln { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 7px; overflow-wrap: anywhere; }
+.cc-mx .cc-mx-ln .cc-risk { grid-column: 2; justify-self: start; }
+}
+/* minor columns of a wide list: on wide screens only */
+@media (max-width: 1440px) {
+.cc-list-table .cc-wide-only { display: none; }
+}
+/* L1-07: a list never makes its page wider than the window: its table scrolls in its own box */
+.cc-app .cc-list-panel { min-width: 0; max-width: 100%; }
+/* L1-06: a panel's wide table scrolls in its panel, not with the page */
+.ov-panel { min-width: 0; }
+.ov-panel:has(> .ov-t) { overflow-x: auto; }
+/* L1-07: on a phone a list's tools wrap, and nothing makes the page scroll sideways */
+@media (max-width: 760px) {
+.cc-app .cc-list-right, .cc-app .cc-main .cc-inline { flex-wrap: wrap; row-gap: 6px; }
+.cc-app .cc-main .st-alert { overflow-wrap: anywhere; }
+}
+/* L1-08: a figure's words wrap instead of being cut; three to a row on a small tablet, two on a phone */
+.cc-app .cc-strip-cell span { white-space: normal; overflow: visible; }
+@media (max-width: 640px) {
+.cc-app .cc-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.cc-app .cc-strip > li:nth-child(n) { border-left: 0; border-top: 1px solid #e3e7ed; }
+.cc-app .cc-strip > li:nth-child(-n+2) { border-top: 0; }
+.cc-app .cc-strip > li:nth-child(even) { border-left: 1px solid #e3e7ed; }
+}
+/* L1-15: seven or eight figures make two even rows of four instead of a half-empty second row */
+@media (max-width: 1700px) and (min-width: 761px) {
+body .cc-app .cc-sums:has(> :nth-child(7)):not(:has(> :nth-child(9))) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* L1-14: a page without Help starts its links without a dot */
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro):not(:has(> .ui-help)) .st-help-link:first-child::before { content: none; }
+
+@media (max-width: 640px) {
+.cc-app .cc-main .cc-card .cc-list li { flex-wrap: wrap; }
+.cc-app .cc-install { grid-template-columns: minmax(0, 1fr); }
+.cc-app .cc-install :is(input, textarea) { max-width: 100%; min-width: 0; box-sizing: border-box; }
+}

@@ -5,6 +5,7 @@ import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { csvCell } from "../components/csv";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Teams: groups with team-based access (reviewed 31 Oct 2026): a team is named team:NAME in agent
@@ -184,7 +185,7 @@ function TeamPage({ api, team, admin, me, people, onClose, onDelete, onSaved }:
   const leadCount = members.filter((m) => m.role === "lead").length;
   const close = <CloseView onClick={onClose} to="the teams" />;
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={team ? "Team " + team.name : "Create team"}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={team ? "Team " + team.name : "Create team"}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Teams</button> ›</span>
         <h1>{team ? team.name : "Create team"}</h1>

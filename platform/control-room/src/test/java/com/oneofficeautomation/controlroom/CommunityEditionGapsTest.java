@@ -82,6 +82,13 @@ class CommunityEditionGapsTest {
         Map<String, Object> files = (Map<String, Object>) job.get("files");
         assertEquals("PK v2", new String(Base64.getDecoder().decode((String) files.get("Finance/Templates/invoice.xlsx")), StandardCharsets.UTF_8));
         finishAll();
+        // the same when Studio listed it ("files"), and when only an agent it calls needs it
+        cr.checkin(jane, "Finance/Fill invoice from Studio.flow.json", agent("fill_invoice_studio", "\"files\":[\"Finance/Templates/invoice.xlsx\"],"), "v1", true, null);
+        cr.startRun("jane", "bot_creator", "Finance/Fill invoice from Studio.flow.json", device, Map.of(), "manual", null);
+        assertEquals(java.util.Set.of("Finance/Templates/invoice.xlsx"), ((Map<String, Object>) claim().get("files")).keySet());
+        finishAll();
+        Map<String, Object> called = Map.of("files", List.of("Finance/Templates/invoice.xlsx"), "steps", List.of());
+        assertEquals(java.util.Set.of("Finance/Templates/invoice.xlsx"), cr.repoFiles.forJob(Map.of("steps", List.of()), Map.of("called", called), "jane", "bot_creator").keySet());
 
         // folder rename takes files along; a folder with files cannot be deleted
         cr.folders.rename(admin, "Finance/Templates", "Finance/Forms", null);
@@ -357,5 +364,22 @@ class CommunityEditionGapsTest {
         assertEquals(List.of("bob", "jane"), cr.deviceDetail(admin, device).get("default_users"));
         assertEquals("multi_user", cr.deviceDetail(admin, device).get("device_type"));
         assertEquals("CR.CONFLICT", code(() -> cr.updateDevices(admin, List.of(device), Map.of("device_type", "single_user"), null)));
+    }
+
+    /** Full product test: a workflow in a long folder was refused ("The bot id is too long"), and one made where another was moved away too. */
+    @Test @Order(90) void workflowsInLongFoldersAndWhereAnotherWas() {
+        String flow = "{\"name\":\"W\",\"stages\":[{\"id\":\"a\",\"type\":\"end\",\"name\":\"Done\"}]}";
+        String deep = "Quarter end and year end close/Accounts payable and expenses/Approvals above the limit of a department/";
+        assertTrue(deep.length() > 100);
+        for (String name : List.of("Approval A", "Approval B")) cr.checkin(admin, deep + name + ".process.json", json(flow), "v1", true, null);
+        cr.checkout(admin, deep + "Approval A.process.json", null);
+        assertEquals(2, cr.checkin(admin, deep + "Approval A.process.json", json(flow), "v2", true, null).get("version"));
+        assertEquals(2, db.query("SELECT DISTINCT bot_id FROM bots WHERE path LIKE 'Quarter end%'").size());
+
+        cr.checkin(admin, "Moves/W.process.json", json(flow), "v1", true, null);
+        cr.moveBot(admin, "Moves/W.process.json", "Moved", null);
+        cr.checkin(admin, "Moves/W.process.json", json(flow), "another", true, null);
+        cr.checkout(admin, "Moves/W.process.json", null);
+        assertEquals(2, cr.checkin(admin, "Moves/W.process.json", json(flow), "and again", true, null).get("version"));
     }
 }

@@ -1,6 +1,6 @@
 /**
- * RU-080: the agent repository's name rule, told before check-in. One CommandCenter keeps agents at paths of letters,
- * digits, spaces and . _ ( ) -, at most 8 folders deep (the same rule as its check-in, RepoNames.java); Studio's
+ * RU-080: the agent repository's name rule, told before check-in. One CommandCenter keeps agents at paths of letters and
+ * digits of any language, spaces and . _ ( ) -, at most 8 folders deep (the same rule as its check-in, RepoNames.java); Studio's
  * workspace takes more (an apostrophe), so the check-in dialog names what the repository will refuse.
  */
 const NAMES: Record<string, string> = {
@@ -8,7 +8,7 @@ const NAMES: Record<string, string> = {
   "&": "ampersand", ",": "comma", ":": "colon", ";": "semicolon", "\\": "backslash", "#": "hash", "%": "percent sign", "+": "plus sign",
   "–": "long dash", "—": "long dash",
 };
-const ALLOWED = /^[A-Za-z0-9 _.()-]$/;
+const ALLOWED = /^[\p{L}\p{M}\p{N} _.()-]$/u;   // letters and digits of any language
 
 /** A character as a person reads it: itself and, for the easily missed ones, its name. */
 export const describeCharacter = (c: string) => NAMES[c] ? c + " (" + NAMES[c] + ")" : "'" + c + "'";

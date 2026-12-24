@@ -5,6 +5,7 @@ import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { FolderIcon } from "./Repository";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Platform > Templates (review round, 26 Nov 2026; until then Build > Agent Templates; reviewed
@@ -126,8 +127,8 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
     return <li key={f}>
       <div className={"cc-tree-row" + (cat === f ? " is-on" : "")} style={{ paddingLeft: 6 + 16 * depth }}>
         {children.length ? <button type="button" className="cc-tree-chev" aria-expanded={openNow} aria-label={(openNow ? "Close " : "Open ") + name} onClick={() => setOpened(opened.includes(f) ? opened.filter((x) => x !== f) : [...opened, f])}>{openNow ? "▾" : "▸"}</button> : <span className="cc-tree-chev" />}
-        <button type="button" className="cc-tree-name" aria-current={cat === f ? "page" : undefined} onClick={() => setCat(f)}>
-          <FolderIcon open={openNow && children.length > 0} /><span className={n ? undefined : "cc-none"}>{name}</span><span className="cc-tree-n">{n}</span></button>
+        <button type="button" className="cc-tree-name" title={name} aria-current={cat === f ? "page" : undefined} onClick={() => setCat(f)}>
+          <FolderIcon open={openNow && children.length > 0} /><span className={"cc-tree-text" + (n ? "" : " cc-none")}>{name}</span><span className="cc-tree-n">{n}</span></button>
       </div>
       {openNow && children.length > 0 && <ul>{children.map((c) => node(c, depth + 1))}</ul>}
     </li>;
@@ -156,7 +157,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
     const where = installedIn(open);
     return (
       <section className="st-page cc-home cc-explorer" aria-label={"Templates: " + open.name}>
-        <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"About " + open.name}>
+        <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"About " + open.name}>
           <div className="cc-agent-head">
             <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={() => { setOpen(null); setCat(""); }}>Templates</button> ›{" "}
               {folderOfT(open).split("/").filter(Boolean).map((c, i, a) => <span key={i}><button type="button" className="cc-link" onClick={() => { setOpen(null); setCat(a.slice(0, i + 1).join("/")); }}>{c}</button> › </span>)}</span>

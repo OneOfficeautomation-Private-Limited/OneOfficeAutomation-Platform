@@ -67,7 +67,7 @@ In this order; the first failing check refuses the run and nothing is queued:
 | No switched-off toolkit is used | `CR.TOOLKIT_DISABLED` |
 | A headless run is not of an agent that requires the desktop | `CR.BAD_INPUT` |
 | The runner exists and is enabled | `CR.DEVICE_DISABLED` |
-| The licence allows the run on that runner ([document 13](13-licensing-and-editions.md)) | `CR.LICENSE_REQUIRED`, `CR.LICENSE_EXPIRED` |
+| The license allows the run on that runner ([document 13](13-licensing-and-editions.md)) | `CR.LICENSE_REQUIRED`, `CR.LICENSE_EXPIRED` |
 | Every input is a declared input; Credential inputs are vault references | `CR.BAD_INPUT` |
 
 The start is recorded in the Audit trail (`run.start`) and the runner is woken at once.
@@ -87,10 +87,10 @@ The start is recorded in the Audit trail (`run.start`) and the runner is woken a
 
 Transitions:
 
-- `queued` → `running` when the runner claims it. At that moment the licence is checked again; required files, Prompt
+- `queued` → `running` when the runner claims it. At that moment the license is checked again; required files, Prompt
   Skills and custom toolkits are gathered; the runner's toolkits are compared with what the agent and its children use.
 - `queued` → `stopped` when someone stops it before it starts (error `RUN.CANCELLED`, "Stopped by NAME before it started").
-- `queued` → `failed` when a check at claim time fails (licence, files, skills, toolkits, screen).
+- `queued` → `failed` when a check at claim time fails (license, files, skills, toolkits, screen).
 - `running` → `success` / `failed` / `stopped` when the runner reports the result. A result for a run that is no longer
   running is ignored, so a result sent twice is harmless.
 - `running` → `failed` with `AGENT.LOST` when the runner has not reported for 2 minutes.
@@ -176,7 +176,7 @@ on both tabs, hidden at first (Columns shows it); the CSV export includes it.
 
 | Code | Cause |
 | --- | --- |
-| `CR.LICENSE_REQUIRED`, `CR.LICENSE_EXPIRED` | No seat for the runner, or the licence ended, when the run was claimed |
+| `CR.LICENSE_REQUIRED`, `CR.LICENSE_EXPIRED` | No seat for the runner, or the license ended, when the run was claimed |
 | `RUN.TOOLKIT_MISSING` | The runner lacks a toolkit the agent or a child uses (listed) |
 | `RUN.RUNTIME_MISMATCH` | The runner's version does not meet the agent's `requires.runtime` (the message names both). **Run** in the console warns before the start when the chosen runner is too old |
 | `RUN.TOOLKIT_LOAD` | A custom toolkit's checksum or signature did not verify on the runner |
@@ -255,7 +255,7 @@ An API task (Run > Start agents > Agent APIs, `apitasks.manage`) puts an agent b
 | Files | Every path stays inside the run's own temporary workspace (`FILE.OUTSIDE_WORKSPACE`), removed afterwards |
 | Concurrency | At most 4 serverless runs at once per One CommandCenter node; more wait queued |
 | Duration | At most 5 minutes at first; **Longest serverless Agent API run** in Settings (1 to 60 minutes) |
-| Licence | The virtual runner needs an Unattended Runner seat while a licence is installed |
+| License | The virtual runner needs an Unattended Runner seat while a license is installed |
 | Node stops | A run cut off by a stopped node is failed once it is past the longest time a run may take |
 
 Serverless runs leave the desktop and the file system alone, but through REST, SOAP and the cloud apps they can still
@@ -317,14 +317,14 @@ Runs already queued on an offline runner wait for it. A running run whose runner
 - A runner is **single-user** (the default runner of at most one person) or **multi-user** (of several; the default for
   runners nobody set). Making a runner single-user while several people use it as default is refused, and so is giving
   a single-user runner to a second person (`CR.CONFLICT`).
-- A licence holder with an Attended Runner, Developer or Citizen Developer seat may run agents by hand on their own
+- A license holder with an Attended Runner, Developer or Citizen Developer seat may run agents by hand on their own
   default runner without an Unattended Runner seat on it ([document 13](13-licensing-and-editions.md)).
 
 ## 14. Temporary runners
 
 Runners registered with a temporary key (pooled virtual desktops, short-lived machines) are removed by the Command
 Center once they have been offline for `temporary_runner_hours` (Manage > Settings, 1-720, default 8). Removal
-takes them off pools and default runners and frees their licence seat; it is recorded as `device.expired`. A temporary
+takes them off pools and default runners and frees their license seat; it is recorded as `device.expired`. A temporary
 runner with queued or running work, or used by a schedule or trigger, stays and is checked again later.
 
 ## 15. The screen state and after-run actions
@@ -380,7 +380,7 @@ until Settings `runner_screen_pictures` allows them. The latest of each is kept;
 ## 17. Removing a runner
 
 A runner can be removed when nothing is queued or running on it (`CR.CONFLICT` otherwise) and no schedule or trigger
-uses it (`CR.IN_USE`, listing them). Removal takes it off pools and default runners and frees its licence seat.
+uses it (`CR.IN_USE`, listing them). Removal takes it off pools and default runners and frees its license seat.
 
 ## 18. Permissions
 

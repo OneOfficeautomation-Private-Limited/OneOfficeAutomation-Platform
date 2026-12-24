@@ -212,6 +212,7 @@ public final class ControlRoomServer {
                 // the AI gateway (4.0): AI switched off, a request too large, and the model provider failing
                 case "AI.DISABLED", "AI.MODEL_NOT_ALLOWED" -> 403;
                 case "AI.TOO_LARGE", "CR.TOO_LARGE" -> 413;
+                case "CR.DB_ERROR" -> 500;
                 case "AI.TIMEOUT", "AI.UNREACHABLE", "AI.SERVER_ERROR", "AI.AUTH_FAILED", "AI.FORBIDDEN", "AI.NOT_FOUND", "AI.NO_KEY" -> 502;
                 default -> 400;
             };
@@ -222,6 +223,8 @@ public final class ControlRoomServer {
                 ex.getResponseHeaders().set("WWW-Authenticate", "Bearer resource_metadata=\"" + base + "/.well-known/oauth-protected-resource\"");
             }
             Map<String, Object> error = e.toMap();
+            // a refusal repeats what was typed; a page of it helps nobody (L4-08)
+            if (e.getMessage() != null && e.getMessage().length() > 600) error.put("message", e.getMessage().substring(0, 240) + "…");
             if (e.suggestedFix() == null || e.suggestedFix().isBlank()) error.put("suggestedFix", ServerFixes.forCode(e.code()));   // every error says what to do (E4)
             sendJson(ex, status, Map.of("error", error));
         } catch (IOException e) {
@@ -860,7 +863,9 @@ public final class ControlRoomServer {
             }
             case "apikeys" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("keys", cr.platform.apiKeys(u)));
-                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.createApiKey(u, (String) b.get("name"), b.get("days") instanceof Number n ? n.intValue() : 90, b.get("scope") == null ? null : String.valueOf(b.get("scope")), ip)); }
+                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex));
+                    if (b.get("days") != null && !(b.get("days") instanceof Number)) throw new OoaException("CR.BAD_INPUT", "The days a key works for are a number");
+                    sendJson(ex, 200, cr.platform.createApiKey(u, (String) b.get("name"), b.get("days") instanceof Number n ? n.intValue() : 90, b.get("scope") == null ? null : String.valueOf(b.get("scope")), ip)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deleteApiKey(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
@@ -1495,7 +1500,7 @@ public final class ControlRoomServer {
         securityHeaders(ex);
         byte[] b = body.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().set("Content-Type", type);
-        ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+        ex.getResponseHeaders().set("Content-Disposition", com.oneofficeautomation.controlroom.repository.RepoNames.attachment(filename));
         writeBody(ex, status, b);
     }
 
@@ -1521,7 +1526,7 @@ public final class ControlRoomServer {
     static void sendBytes(HttpExchange ex, byte[] b, String type, String filename) throws IOException {
         securityHeaders(ex);
         ex.getResponseHeaders().set("Content-Type", type);
-        ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + filename.replace("\"", "") + "\"");
+        ex.getResponseHeaders().set("Content-Disposition", com.oneofficeautomation.controlroom.repository.RepoNames.attachment(filename));
         ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         writeBody(ex, 200, b);
     }

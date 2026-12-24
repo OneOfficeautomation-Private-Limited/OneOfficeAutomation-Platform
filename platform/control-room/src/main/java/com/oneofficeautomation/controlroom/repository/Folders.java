@@ -23,7 +23,7 @@ import com.oneofficeautomation.controlroom.ControlRoom.User;
  */
 public final class Folders {
     static final List<String> LEVELS = List.of("none", "view", "run", "edit", "manage");
-    static final Pattern FOLDER = Pattern.compile("^[A-Za-z0-9 _.()-]+(/[A-Za-z0-9 _.()-]+){0,8}$");
+    static final Pattern FOLDER = Pattern.compile("^[" + RepoNames.NAME_CHARS + "]+(/[" + RepoNames.NAME_CHARS + "]+){0,8}$");
 
     private final ControlRoom cr;
     private final Db db;
@@ -92,6 +92,7 @@ public final class Folders {
             if (same.stream().anyMatch(r -> path.equals(r.get("path")))) return;   // it is there under this very name
             if (!same.isEmpty()) throw otherCase((String) same.get(0).get("path"), path);
         }
+        RepoNames.requireNewName(path.substring(path.lastIndexOf('/') + 1), RepoNames.FILE_MAX);
         requireNewFolderName(folderOf(path));
     }
 
@@ -105,7 +106,8 @@ public final class Folders {
                 "SELECT path FROM repo_folders WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'"))
             for (Map<String, Object> r : db.query(sql, Db.likeBelow(folder)))
                 spelled.add(((String) r.get("path")).substring(0, folder.length()));
-        if (!spelled.isEmpty() && !spelled.contains(folder)) throw otherCase(spelled.iterator().next(), folder);
+        if (spelled.isEmpty()) RepoNames.requireNewName(folder.substring(folder.lastIndexOf('/') + 1), RepoNames.FOLDER_MAX);
+        else if (!spelled.contains(folder)) throw otherCase(spelled.iterator().next(), folder);
     }
 
     private static OoaException otherCase(String there, String given) {
@@ -359,8 +361,8 @@ public final class Folders {
     }
 
     public static String normalize(String path) {
-        String p = path == null ? "" : path.trim().replace('\\', '/').replaceAll("/+$", "").replaceAll("^/+", "");
-        if (!FOLDER.matcher(p).matches() || p.contains("..")) throw new OoaException("CR.BAD_PATH", "Invalid folder '" + path + "'", "Use names with letters, digits, spaces and . _ ( ) -, separated by /.");
+        String p = path == null ? "" : RepoNames.composed(path).trim().replace('\\', '/').replaceAll("/+$", "").replaceAll("^/+", "");
+        if (!FOLDER.matcher(p).matches() || p.contains("..")) throw new OoaException("CR.BAD_PATH", p.isEmpty() ? "Type the folder's name" : "Invalid folder '" + path + "'", "Use names with letters, digits, spaces and . _ ( ) -, separated by /.");
         return p;
     }
 }

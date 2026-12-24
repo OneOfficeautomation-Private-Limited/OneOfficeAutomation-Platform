@@ -157,8 +157,8 @@ public final class SalesforcePackage {
         if (v instanceof Boolean b) return b.toString();
         if (v instanceof Number n) return new BigDecimal(n.toString()).toPlainString();
         if (v instanceof java.time.LocalDate d) return d.toString();
-        if (v instanceof java.time.LocalDateTime t) return t.withNano(0) + "Z";
-        if (v instanceof java.time.OffsetDateTime t) return t.withNano(0).toString();
+        if (v instanceof java.time.LocalDateTime t) return java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(t.withNano(0)) + "Z";   // always with seconds: Salesforce refuses 10:00Z
+        if (v instanceof java.time.OffsetDateTime t) return java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(t.withNano(0));
         if (v instanceof Collection<?> c) {
             if (c.isEmpty()) throw new ActionException(P + ".BAD_PARAMETER", "An empty list cannot go into SOQL", "Give at least one value, or leave the condition out.");
             StringJoiner j = new StringJoiner(", ", "(", ")");

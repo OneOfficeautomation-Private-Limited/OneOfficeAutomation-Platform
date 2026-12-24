@@ -1,4 +1,5 @@
 import type { EngineCall, ValueEvent, ValueHistory } from "../api";
+import { listTime } from "../../../components/time";
 
 /**
  * A document's value history on the review screen (board "DDI · Value history A", DocFlow 4.1): under each field its
@@ -9,9 +10,7 @@ import type { EngineCall, ValueEvent, ValueHistory } from "../api";
 /** When, as people read it: "1 Dec, 10:40"; unknown for a history worked out from an older reading. */
 export function when(iso: string | null): string {
   if (!iso) return "Before the history was kept";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return listTime(iso);
 }
 
 const pctOf = (c: number | null | undefined) => (c === null || c === undefined ? "" : `${Math.round(c * 100)}%`);

@@ -185,7 +185,7 @@ the administrator's Credential Manager. `--watch` checks every minute and opens 
 (disconnected sessions count as gone). `--check` only shows which accounts are signed in. `--width` and `--height` set
 the screen size of each session. The command passes each password to Windows' `cmdkey` once, as a program argument,
 which other administrators on the server could see in the process list at that moment: run it on a server only
-administrators use, and clear the variables afterwards. Each session needs a Remote Desktop licence; a Windows client
+administrators use, and clear the variables afterwards. Each session needs a Remote Desktop license; a Windows client
 edition allows only one session. In One CommandCenter, put the runners in one pool so work spreads across them.
 
 Manage a service with `ooa service start|stop|status|uninstall --mode agent` or in Windows Services. Its log is
@@ -307,7 +307,7 @@ http only to this computer (a scaling script beside One CommandCenter); otherwis
 
 For pooled virtual desktops or short-lived machines, tick **Temporary runner** when making the registration key. The
 runner shows a **Temporary** pill. It is removed by itself once it has been offline for the hours set in **Settings >
-Remove temporary runners after this many hours without contact** (8 by default), and its licence seat is freed.
+Remove temporary runners after this many hours without contact** (8 by default), and its license seat is freed.
 
 ## 11. Updates, toolkits and secrets
 

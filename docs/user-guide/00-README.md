@@ -24,7 +24,7 @@ ONEOFFICEAUTOMATION has three parts:
 | Part | What it is | Who uses it |
 | --- | --- | --- |
 | **OneAgentStudio** | The designer. You build agents (automations), forms, workflows, Prompt skills and document intelligence items in your own private workspace, and test them on your computer. | Builders |
-| **One CommandCenter** | The web console and server. It keeps the shared agent repository, runs agents on runners, holds schedules, triggers, work queues, the vault, users, licences and the audit trail. | Operators, administrators, business users, builders |
+| **One CommandCenter** | The web console and server. It keeps the shared agent repository, runs agents on runners, holds schedules, triggers, work queues, the vault, users, licenses and the audit trail. | Operators, administrators, business users, builders |
 | **OneRunner** | The program on each computer that runs agents. It registers with One CommandCenter, takes work and reports back every step. | Runner owners (and, indirectly, everyone) |
 
 A typical life of an agent: a builder creates it in Studio, tests it, and presses **Agent check-in**, ticking **Make
@@ -43,7 +43,7 @@ recorded in the **Audit trail**.
 | 03 | [Building agents in Studio](03-studio-building-agents.md) | Builders | Steps, conditions, loops, error handling, inputs and outputs, good practice |
 | 04 | [Running and debugging in Studio](04-studio-running-and-debugging.md) | Builders | Run, Debug, breakpoints, the run console, problems |
 | 05 | [Operator's guide](05-operators-guide.md) | Operators | Agent activity, running and deploying agents, schedules, triggers, work queues, workflows, Operational Insights (Overview, Alerts, Operations, Business: agents' dashboards, value, dashboards e-mailed on a schedule), handling failures |
-| 06 | [Administrator's guide](06-administrators-guide.md) | Administrators | Users, roles, teams, sign-in and security (password rules, lockout, Active Directory or LDAP, SCIM), API keys, the vault, shared values and connections, toolkits, policies (code analysis, AI guardrails), templates, settings, licences, audit, AI governance |
+| 06 | [Administrator's guide](06-administrators-guide.md) | Administrators | Users, roles, teams, sign-in and security (password rules, lockout, Active Directory or LDAP, SCIM), API keys, the vault, shared values and connections, toolkits, policies (code analysis, AI guardrails), templates, settings, licenses, audit, AI governance |
 | 07 | [Runner guide](07-runner-guide.md) | Runner owners, administrators | Installing and registering runners, attended and unattended work, screens, pools, updates, diagnosing problems |
 | 08 | [Browser connector guide](08-browser-connector-guide.md) | Builders, runner owners | Installing the connector for Edge, Chrome and Firefox, checking it, what works where, troubleshooting |
 | 09 | [Child agents](09-child-agents.md) | Builders | Agents that call other agents, passing values, reuse |
@@ -112,7 +112,7 @@ recorded in the **Audit trail**.
 | Run-as user | The person a run acts as: their vault values and default runner are used. |
 | Vault folder | A folder in Credential vault holding encrypted credentials. Agents refer to values as `folder/credential/attribute`. |
 | Toolkit | A package of actions (Excel, Browser, Email, ...). Administrators can switch toolkits on and off. |
-| Seat | A licence right given to a person (Developer, Citizen Developer, Attended Runner) or to a runner (Unattended Runner). |
+| Seat | A license right given to a person (Developer, Citizen Developer, Attended Runner) or to a runner (Unattended Runner). |
 
 ## Conventions
 

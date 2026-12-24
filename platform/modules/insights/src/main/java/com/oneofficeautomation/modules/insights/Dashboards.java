@@ -138,7 +138,7 @@ public final class Dashboards {
     @SuppressWarnings("unchecked")
     public Map<String, Object> save(User by, String id, Map<String, Object> b, String ip) {
         ctx.require(by, "insights.design", "make and share dashboards");
-        String name = String.valueOf(b.getOrDefault("name", "")).trim();
+        String name = b.get("name") instanceof String given ? given.trim() : "";
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Dashboard names have 1 to 120 characters");
         if (!(b.get("widgets") instanceof List<?> given) || given.isEmpty() || given.size() > 40) throw new OoaException("CR.BAD_INPUT", "A dashboard has 1 to 40 widgets");
         Map<String, Object> before = id == null || id.isBlank() ? null : db.one("SELECT * FROM dashboards WHERE id = ? AND deleted IS NULL", id);

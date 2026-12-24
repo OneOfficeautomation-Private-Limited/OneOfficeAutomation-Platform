@@ -78,7 +78,7 @@ The leading One CommandCenter node checks schedules on its clock. For every enab
 4. Otherwise a run is started **as requested by the owner**, with the owner's role and permissions, on the schedule's
    runner or pool or the run-as user's default runner. Credentials are checked against the run-as user when there is
    one, otherwise against the owner.
-5. If the start is refused (no runner of the pool online, licence, no live version, …), the occurrence is lost and the
+5. If the start is refused (no runner of the pool online, license, no live version, …), the occurrence is lost and the
    reason is recorded as a failed `schedule.fire`.
 
 Next run times:
@@ -293,7 +293,7 @@ The agent receives only the values it declares as inputs:
 | paused | Switched off |
 
 The list also shows where each kind is evaluated, whether it is Windows only, the fire count and the time it last
-fired. A successful start increases the count and clears the error; a refused start (no live version, licence,
+fired. A successful start increases the count and clears the error; a refused start (no live version, license,
 disabled runner …) keeps the error ("Could not start the agent: …").
 
 **Failing triggers are switched off.** With the setting `trigger_max_failures` (0 = never, the default), a trigger

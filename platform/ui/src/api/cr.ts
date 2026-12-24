@@ -195,7 +195,7 @@ export type VaultStatus = { key_source: string; key_source_detail?: string; key_
 /** One audit record: who did what to which object, with what result, from where; hash-chained. */
 export type AuditRecord = { seq: number; ts: string; actor: string; action: string; object_type?: string | null; object_id?: string | null;
   details?: string | null; result: string; ip?: string | null };
-/** The licence of this One CommandCenter (unlicensed, evaluation, active, expiring, grace, expired …) and its seats. */
+/** The license of this One CommandCenter (unlicensed, evaluation, active, expiring, grace, expired …) and its seats. */
 export type LicenseInfo = { state: string; customer?: string; edition?: string; features?: string[]; id?: string; issued?: string; expires?: string; days_left?: number; evaluation_ends?: string;
   grace_days?: number; grace_until?: string; bound_to?: string; problem?: string; install_id?: string; requires_server_database?: boolean; database_steps?: string;
   seats?: Record<string, { total: number; used: number }> };
@@ -715,7 +715,7 @@ export class CrApi {
   }
   /** Manage review AU4: the people (and System, runners) in the audit trail whose name holds q, for the Who filter. */
   async auditActors(q = "", limit = 200) { return (await this.call<{ actors: string[] }>("GET", "audit/actors?" + new URLSearchParams({ q, limit: String(limit) }).toString())).actors; }
-  // ---- Licenses: the signed licence, seats given to people and runners, usage over time ----
+  // ---- Licenses: the signed license, seats given to people and runners, usage over time ----
   async license() { return (await this.call<{ license?: LicenseInfo }>("GET", "license")).license ?? { state: "unlicensed" }; }
   async licenseAssignments() { return (await this.call<{ assignments?: { principal_type: "user" | "device"; principal: string; license_type: string }[] }>("GET", "license/assignments")).assignments ?? []; }
   licenseUsage(days = 90) { return this.call<LicenseUsage>("GET", "license/usage?days=" + days); }
@@ -885,7 +885,7 @@ export class CrApi {
   /** Run review Q9. */
   async itemHistory(id: string, itemId: string) { return (await this.call<{ events?: WorkItemEvent[] }>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId) + "/history")).events ?? []; }
   queueItem(id: string, itemId: string) { return this.call<WorkItem>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId)); }
-  async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
+  async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number; updated?: string | null }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
   /** retry, defer (until a time, or until someone presses Retry) or delete several items. */
   /** Run review Q1: how many items changed, and how many were left as they were (in progress, or done). */
   itemsAction(id: string, action: "retry" | "defer" | "delete", ids: string[], until?: string, reason?: string) {

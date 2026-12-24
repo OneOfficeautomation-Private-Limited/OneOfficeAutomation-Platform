@@ -31,3 +31,7 @@
 @media (max-width: 900px) { .mail-split, .mail-rules-grid { grid-template-columns: 1fr; } .mail-cond { grid-template-columns: 1fr 1fr; } }
 .mail-trigger { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
 .mail-after { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; }
+
+/* full test 23 Dec, L1-02: the list takes the whole width until an account is chosen; on a small screen its details go under it */
+.mail-split:not(:has(> .mail-detail)) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1250px) { .mail-split { grid-template-columns: minmax(0, 1fr); } }

@@ -147,7 +147,7 @@ export function AgentApis({ api, user, onNotice }: { api: CrApi; user: CrUser; o
             <li><div className={"cc-tree-row" + (folder === "" ? " is-on" : "")} style={{ paddingLeft: 6 }}><span className="cc-tree-chev" />
               <button type="button" className="cc-tree-name" aria-current={folder === "" ? "page" : undefined} onClick={() => filters.set({ folder: "" })}><FolderIcon open />All Agent APIs<span className="cc-tree-n">{count("")}</span></button></div>
               <ul>{folders.map((x) => <li key={x}><div className={"cc-tree-row" + (folder === x ? " is-on" : "")} style={{ paddingLeft: 6 + 16 * x.split("/").length }}><span className="cc-tree-chev" />
-                <button type="button" className="cc-tree-name" aria-current={folder === x ? "page" : undefined} onClick={() => filters.set({ folder: x })}><FolderIcon />{x.split("/").pop()}<span className="cc-tree-n">{count(x)}</span></button></div></li>)}</ul></li>
+                <button type="button" className="cc-tree-name" title={x} aria-current={folder === x ? "page" : undefined} onClick={() => filters.set({ folder: x })}><FolderIcon /><span className="cc-tree-text">{x.split("/").pop()}</span><span className="cc-tree-n">{count(x)}</span></button></div></li>)}</ul></li>
           </ul>
           <p className="cc-pane-foot">The folders of the agents behind them that you may see, as in Agents.</p>
         </SidePanel>
@@ -175,7 +175,7 @@ export function AgentApis({ api, user, onNotice }: { api: CrApi; user: CrUser; o
               <thead><tr>{manage && <th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={rows.length > 0 && rows.every((t) => selected.includes(t.id))}
                 onChange={(e) => setSelected(e.target.checked ? rows.map((t) => t.id) : [])} /></th>}
                 <th scope="col">Status</th><th scope="col">Agent API</th><th scope="col">Agent</th><th scope="col">Folder</th><th scope="col">Address</th><th scope="col">Runner</th>
-                <th scope="col">Owner</th><th scope="col" className="cc-num">Waits up to</th><th scope="col" className="cc-num">Calls</th><th scope="col">Last call</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
+                <th scope="col">Owner</th><th scope="col" className="cc-num cc-wide-only">Waits up to</th><th scope="col" className="cc-num">Calls</th><th scope="col">Last call</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
               <tbody>
                 {rows.map((t) => {
                   const [cls, word] = statusOf(t);
@@ -188,7 +188,7 @@ export function AgentApis({ api, user, onNotice }: { api: CrApi; user: CrUser; o
                       <td>{agentName(t.bot_path)}</td><td>{folderOf(t.bot_path) || <span className="cc-none">(top)</span>}</td>
                       <td className="cc-api-addr"><span className="ui-mono" title={"POST " + address(t)}>POST {t.url}</span>
                         <button type="button" className="ui-btn ui-btn-plain cc-api-copy" aria-label={"Copy the address of " + t.name} onClick={() => copy(t)}>Copy</button></td>
-                      <td>{where(t)}</td><td>{t.owner ?? ""}</td><td className="cc-num">{t.timeout_seconds} s</td>
+                      <td>{where(t)}</td><td>{t.owner ?? ""}</td><td className="cc-num cc-wide-only">{t.timeout_seconds} s</td>
                       <td className="cc-num" title={(t.refused ?? 0) + " refused"}>{t.calls}{t.refused ? <span className="cc-none"> · {t.refused} refused</span> : null}</td>
                       <td>{t.last_used ? when(t.last_used) : <span className="cc-none">Never</span>}</td>
                       <td className="cc-list-menu"><RowMenu label={"Actions for " + t.name} items={rowMenu(t)} /></td>

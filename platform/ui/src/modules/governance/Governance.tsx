@@ -7,6 +7,8 @@ import { Button, ChoiceFilter, DateRange, Dialog, FilterSummary, HelpButton, Pag
 import { RefreshButton, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { listTime } from "../../components/time";
+import { enumWord } from "../../studio/enumWords";
 
 /**
  * Monitor > AI governance (prompt logs and audit, reviewed 31 Oct 2026; review round 2, 1 Nov 2026). Monitor review
@@ -49,6 +51,10 @@ const KEYS = ["range", "from", "to", "q", "outcome", "model", "agent", "connecti
 const FILTERS = ["q", "outcome", "model", "agent", "connection", "user", "purpose", "folder"];
 const SORTABLE: [string, string | null][] = [["Event time", "ts"], ["Agent", "agent"], ["User", "user"], ["Purpose", "purpose"], ["Model", "model"], ["Outcome", "outcome"],
   ["Tokens", "tokens"], ["Cost", "cost"], ["Masked", null], ["Tools used", null], ["Fingerprint", null]];
+/** Shown on wide screens only (above 1440 px); Export CSV always has them. */
+const WIDE = ["Tools used", "Fingerprint"];
+/** What a call was for, in words: studio_assistant reads Studio assistant; a skill keeps its own name after its kind. */
+export const purposeText = (p?: string | null) => { const [kind, ...rest] = (p ?? "").split(":"); return kind ? enumWord(kind) + (rest.length ? ": " + rest.join(":") : "") : ""; };
 
 const HELP: HelpTopic = { title: "AI governance", about: "Every AI model call made by agents and services, in the folders you may see: which model, how many tokens, "
   + "how it ended, what was masked and which tools the AI used. Prompts are kept only as a fingerprint unless full logging is on.",
@@ -122,7 +128,7 @@ export function Governance({ api, onNotice, permissions }: { api: CrApi; onNotic
     { key: "agent", label: "Agent", text: (v) => agentName(v) },
     { key: "connection", label: "Connection", text: (v) => v },
     { key: "user", label: "User", text: (v) => v },
-    { key: "purpose", label: "Purpose", text: (v) => v },
+    { key: "purpose", label: "Purpose", text: purposeText },
     { key: "folder", label: "Folder", text: (v) => v },
   ]);
   const figures: [string, string, (() => void) | null][] = [
@@ -138,7 +144,7 @@ export function Governance({ api, onNotice, permissions }: { api: CrApi; onNotic
     ["models", "By model", (g.by_model ?? []).length], ["guardrails", "Guardrails", null], ...(g.budget ? [["budget", "Budget", g.budget.connections.length] as [Tab, string, number]] : [])] : [];
   const facet = (k: "models" | "connections" | "users" | "purposes" | "agents", cur: string) => [...new Set([...(g?.facets?.[k] ?? []), ...(cur ? [cur] : [])])];
   const sortHead = (label: string, k: string | null) => {
-    if (!k) return <th key={label} scope="col" className={label === "Tokens" || label === "Cost" ? "cc-num" : undefined}>{label}</th>;
+    if (!k) return <th key={label} scope="col" className={WIDE.includes(label) ? "cc-wide-only" : undefined}>{label}</th>;
     const on = (f.sort ?? "").replace(/^-/, "") === k, desc = on && (f.sort ?? "").startsWith("-");
     return <th key={label} scope="col" className={k === "tokens" || k === "cost" ? "cc-num" : undefined} aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
       <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + label.toLowerCase()}
@@ -172,7 +178,7 @@ export function Governance({ api, onNotice, permissions }: { api: CrApi; onNotic
         <div className="cc-list-filters" role="group" aria-label="Filters">
           <DateRange label="Period" value={range} onChange={(v) => list.set({ range: v.key, from: v.from ?? "", to: v.to ?? "" })}
             choices={["today", "yesterday", "7d", "30d", "90d", "365d", "month", "last-month", "custom"]} />
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search calls" placeholder="Search agent, user, purpose, model, error" value={f.q ?? ""} onChange={(e) => list.set({ q: e.target.value })} /></span>
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search calls" placeholder="Search calls" title="Search by agent, user, purpose, model or error" value={f.q ?? ""} onChange={(e) => list.set({ q: e.target.value })} /></span>
           <ChoiceFilter label="Outcome" value={choicesOf(f.outcome)} onChange={(v) => list.set({ outcome: choiceText(v) })} options={OUTCOMES.map(([value, label]) => ({ value, label }))} />
           <Select aria-label="Model" value={f.model ?? ""} onChange={(e) => list.set({ model: e.target.value })}
             options={[{ value: "", label: "Any model" }, ...facet("models", f.model).map((m) => ({ value: m, label: m }))]} />
@@ -191,7 +197,7 @@ export function Governance({ api, onNotice, permissions }: { api: CrApi; onNotic
         <Select aria-label="User" value={f.user ?? ""} onChange={(e) => list.set({ user: e.target.value })}
           options={[{ value: "", label: "Anyone" }, ...facet("users", f.user).map((u) => ({ value: u, label: u }))]} />
         <Select aria-label="Purpose" value={f.purpose ?? ""} onChange={(e) => list.set({ purpose: e.target.value })}
-          options={[{ value: "", label: "Any purpose" }, ...facet("purposes", f.purpose).map((p) => ({ value: p, label: p }))]} />
+          options={[{ value: "", label: "Any purpose" }, ...facet("purposes", f.purpose).map((p) => ({ value: p, label: purposeText(p) }))]} />
         <TextInput aria-label="Folder" placeholder="Folder, e.g. Finance/AP" value={f.folder ?? ""} onChange={(e) => list.set({ folder: e.target.value })} />
       </div>}
       <FilterSummary table="Recent AI calls" shown={calls?.total ?? null} noun={["call", "calls"]} chips={chips} onClear={() => list.reset(["tab"])} />
@@ -212,16 +218,16 @@ export function Governance({ api, onNotice, permissions }: { api: CrApi; onNotic
               <tbody>
                 {rows.map((c) => <tr key={c.id} className={c.run_id ? undefined : "is-static"} title={c.run_id ? "Open the run that made this call" : undefined}
                   onClick={rowClick(() => { if (c.run_id) location.hash = "#/activity?run=" + encodeURIComponent(c.run_id); })}>
-                  <td>{new Date(c.ts).toLocaleString()}</td><td><span className="cc-aico" aria-hidden="true">A</span>{agentName(c.bot_path)}</td><td>{c.requested_by ?? ""}</td>
-                  <td className="cc-clip" title={c.purpose ?? undefined}>{c.purpose ?? ""}</td>
-                  <td className="cc-clip" title={c.connection ? "Connection " + c.connection : undefined}>{(c.provider ?? "") + "/" + (c.model ?? "")}</td>
+                  <td title={new Date(c.ts).toLocaleString()}>{listTime(c.ts)}</td><td><span className="cc-aico" aria-hidden="true">A</span>{agentName(c.bot_path)}</td><td>{c.requested_by ?? ""}</td>
+                  <td className="cc-clip" title={purposeText(c.purpose) || undefined}>{purposeText(c.purpose)}</td>
+                  <td className="cc-clip" title={[c.model, c.provider ? enumWord(c.provider) : "", c.connection ? "connection " + c.connection : ""].filter(Boolean).join(" · ") || undefined}>{c.model || (c.provider ? enumWord(c.provider) : "")}</td>
                   <td><span className={"cc-pill is-" + OUTCOME_PILL[c.outcome ?? "success"]} title={[c.error_code, c.attempt && c.attempt > 1 ? "attempt " + c.attempt : ""].filter(Boolean).join(", ") || undefined}>
                     <span className="cc-pill-dot" />{(OUTCOMES.find(([k]) => k === (c.outcome ?? "success")) ?? OUTCOMES[0])[1]}</span>{c.error_code ? <span className="cc-none"> {c.error_code}</span> : null}</td>
                   <td className="cc-num">{n((c.input_tokens ?? 0) + (c.output_tokens ?? 0))}</td>
                   <td className="cc-num">{c.cost != null ? govCost({ [c.currency ?? ""]: c.cost }) : "—"}</td>
                   <td className="cc-clip" title={maskedText(c.masked) || undefined}>{maskedText(c.masked) || "—"}</td>
-                  <td className="ui-mono cc-clip" title={toolsText(c.tool_calls) || undefined}>{toolsText(c.tool_calls) || "—"}</td>
-                  <td className="ui-mono" title={c.prompt_sha256}>{(c.prompt_sha256 ?? "").slice(0, 12)}</td>
+                  <td className="ui-mono cc-clip cc-wide-only" title={toolsText(c.tool_calls) || undefined}>{toolsText(c.tool_calls) || "—"}</td>
+                  <td className="ui-mono cc-wide-only" title={c.prompt_sha256}>{(c.prompt_sha256 ?? "").slice(0, 12)}</td>
                   {mayContent && <td>{c.has_content ? <button type="button" className="cc-link" onClick={() => openContent(c)}>Prompt</button> : null}</td>}</tr>)}
                 {calls && !rows.length && <tr className="is-static"><td colSpan={mayContent ? 12 : 11} className="cc-none">No AI calls match in this period.</td></tr>}
               </tbody>
@@ -232,7 +238,7 @@ export function Governance({ api, onNotice, permissions }: { api: CrApi; onNotic
               <thead><tr><th scope="col">Provider</th><th scope="col">Model</th><th scope="col" className="cc-num">Calls</th><th scope="col" className="cc-num">Error rate</th><th scope="col" className="cc-num">Blocked</th>
                 <th scope="col" className="cc-num">Tokens in</th><th scope="col" className="cc-num">Tokens out</th><th scope="col" className="cc-num">Answer time</th><th scope="col" className="cc-num">Cost</th></tr></thead>
               <tbody>{(g.by_model ?? []).map((x) => <tr key={x.provider + "/" + x.model} title="Show this model's calls" onClick={rowClick(() => { if (x.model) show({ model: x.model }); })}>
-                <td>{x.provider}</td><td>{x.model ?? ""}</td><td className="cc-num">{n(x.calls)}</td><td className="cc-num">{pct(x.error_rate)}</td><td className="cc-num">{n(x.blocked)}</td>
+                <td>{enumWord(x.provider)}</td><td>{x.model ?? ""}</td><td className="cc-num">{n(x.calls)}</td><td className="cc-num">{pct(x.error_rate)}</td><td className="cc-num">{n(x.blocked)}</td>
                 <td className="cc-num">{n(x.input_tokens)}</td><td className="cc-num">{n(x.output_tokens)}</td>
                 <td className="cc-num">{x.avg_latency_ms ? (x.avg_latency_ms / 1000).toFixed(1) + " s" : "—"}</td><td className="cc-num">{govCost(x.cost)}</td></tr>)}
                 {!(g.by_model ?? []).length && <tr className="is-static"><td colSpan={9} className="cc-none">No calls.</td></tr>}</tbody>

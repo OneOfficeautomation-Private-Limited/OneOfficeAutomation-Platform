@@ -79,8 +79,8 @@ const GROUP_BY: GroupChoice<Trigger>[] = [
   { key: "health", label: "Health", value: (t) => HEALTH[health(t)] },
 ];
 /** Run review X5b: the columns, with the server's sort key where the list can be sorted by it. */
-const TCOLS: [string, string, string][] = [["Status", "health", ""], ["Trigger", "name", ""], ["Event", "kind", ""], ["Listens on", "", ""], ["Agent", "agent", ""],
-  ["Details", "", "cc-fill"], ["Times fired", "count", "cc-num"], ["Last fired", "fired", ""], ["Last problem", "", ""]];
+const TCOLS: [string, string, string][] = [["Status", "health", ""], ["Trigger", "name", ""], ["Event", "kind", ""], ["Listens on", "", "cc-wide-only"], ["Agent", "agent", ""],
+  ["Details", "", "cc-fill"], ["Times fired", "count", "cc-num cc-wide-only"], ["Last fired", "fired", ""], ["Last problem", "", ""]];
 const WHERE = [{ value: "runner", label: "A runner" }, { value: "server", label: "One CommandCenter" }];
 /** Run review S23: a setting's name as its form calls it (the stored key when the form has none). */
 const fieldLabel = (kind: string, key: string) => KINDS[kind]?.fields.find((fd) => fd[0] === key)?.[1].replace(/ \(optional\)$/, "") ?? key.replace(/_/g, " ");
@@ -240,10 +240,10 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
                   <td title={t.last_error ?? undefined}><span className={"cc-pill is-" + (health(t) === "listening" ? "active" : health(t) === "error" ? "failed" : "disabled")}><span className="cc-pill-dot" />{HEALTH[health(t)]}</span></td>
                   <td><strong>{t.name}</strong>{t.run_as && <span className="cc-none"> · runs as {t.run_as}</span>}</td>
                   <td>{kindName(t.kind)}</td>
-                  <td>{t.evaluated_on === "server" ? "One CommandCenter" : runnerName(t.device_id) + (t.windows_only ? " (Windows)" : "")}</td>
+                  <td className="cc-wide-only">{t.evaluated_on === "server" ? "One CommandCenter" : runnerName(t.device_id) + (t.windows_only ? " (Windows)" : "")}</td>
                   <td><span className="cc-aico" aria-hidden="true">A</span>{agentName(t.bot_path)}</td>
                   <td className="cc-clip cc-fill ui-mono" title={details(t)}>{details(t)}</td>
-                  <td className="cc-num"><button type="button" className="st-link" aria-label={"History of " + t.name + ": fired " + (t.fire_count ?? 0) + " times"}
+                  <td className="cc-num cc-wide-only"><button type="button" className="st-link" aria-label={"History of " + t.name + ": fired " + (t.fire_count ?? 0) + " times"}
                     onClick={() => setDialog({ kind: "edit", t, tab: "history" })}>{t.fire_count ?? 0}</button></td>
                   <td>{t.last_fired ? when(t.last_fired) : <span className="cc-none">Never</span>}</td>
                   <td>{t.last_error ? <button type="button" className="st-link cc-err cc-clip cc-trig-problem" title={t.last_error}

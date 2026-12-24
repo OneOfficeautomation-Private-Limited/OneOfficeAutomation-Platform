@@ -49,7 +49,7 @@ example "a Catch block that does nothing" or "the agent has no description".
 - Not signed in, it uses the built-in rules and says "Default rules: not signed in".
 
 Each problem is marked **ERROR**, **WARNING** or **NOTE**. Problems found by a rule show the rule's name (for example
-`empty_catch`); click it to read what the rule checks. Above the list are the counts per severity, a **severity** list,
+**Empty catch**); click it to read what the rule checks. Above the list are the counts per severity, a **severity** list,
 a **rule** list and a search box to narrow the list. The status bar counts errors and warnings apart, for example
 "1 error, 2 warnings".
 

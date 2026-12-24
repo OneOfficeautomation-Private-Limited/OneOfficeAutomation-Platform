@@ -308,14 +308,18 @@ public final class DataTablePackage {
                     example = "{\"Total\": \"sum:Amount\", \"Invoices\": \"count\"}") Map<String, Object> summaries,
             @Input(name = "sort_groups", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = "Order the groups by their group values; in order of first appearance when off.") boolean sortGroups) {
         List<String> keys = new ArrayList<>();
-        if (groupBy != null) for (Object g : groupBy) keys.add(String.valueOf(g));
+        if (groupBy != null) for (Object g : groupBy) {
+            if (g == null || String.valueOf(g).isBlank()) throw new ActionException("TABLE.NO_COLUMN", "An empty column name in Group by", "Remove the empty entry or give the column's name.");
+            keys.add(String.valueOf(g));
+        }
         int[] keyCols = keys.stream().mapToInt(k -> col(table, k)).toArray();
         record Sum(String name, String fn, int col) {}
         List<Sum> sums = new ArrayList<>();
         if (summaries == null || summaries.isEmpty())
             throw new ActionException("TABLE.BAD_SUMMARY", "No summaries given", "Give at least one, e.g. {\"Total\": \"sum:Amount\"}.");
         for (Map.Entry<String, Object> e : summaries.entrySet()) {
-            String spec = String.valueOf(e.getValue()).strip();
+            String spec = e.getValue() == null ? "" : String.valueOf(e.getValue()).strip();
+            if (spec.isEmpty()) throw new ActionException("TABLE.BAD_SUMMARY", "The new column '" + e.getKey() + "' has no summary", "Write what it holds, e.g. sum:Amount or count.");
             String fn = (spec.contains(":") ? spec.substring(0, spec.indexOf(':')) : spec).strip().toLowerCase(Locale.ROOT);
             String column = spec.contains(":") ? spec.substring(spec.indexOf(':') + 1).strip() : null;
             if (!Set.of("count", "sum", "avg", "min", "max", "first", "last", "count_distinct").contains(fn))

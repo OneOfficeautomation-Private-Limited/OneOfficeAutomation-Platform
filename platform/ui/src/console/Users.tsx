@@ -1,3 +1,4 @@
+import { readTextFile } from "../components/textFile";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrImportResult, CrPerson, CrUser, Runner } from "../api/cr";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, usePersistent, type HelpTopic, PageError,
@@ -9,6 +10,7 @@ import { HelpLinks } from "../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { csvCell } from "../components/csv";
 import { RunAsGrants } from "./RunAsGrants";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Users (reviewed 31 Oct 2026): search in a chosen field, status and role filters, a column chooser;
@@ -406,7 +408,7 @@ function ImportUsers({ api, onClose, onNotice }: { api: CrApi; onClose: () => vo
           and Teams. Separate several roles or teams with ; . Lines without a role get Viewer.</p>
         <label className="cc-inline st-muted">CSV file: <input type="file" accept=".csv,text/csv,text/plain" aria-label="CSV file" onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) file.text().then((t) => { setCsv(t); setResult(null); });
+          if (file) readTextFile(file).then((t) => { setCsv(t); setResult(null); });
         }} /></label>
         <Field label="Or paste the lines">{(id) => <TextArea id={id} rows={4} value={csv} onChange={(e) => { setCsv(e.target.value); setResult(null); }} />}</Field>
         <label className="st-check-line"><input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} /> E-mail each new person with an address their temporary password
@@ -500,7 +502,7 @@ function UserPage({ api, id, self, selfAdmin, roles, runners, perms, onClose, on
   useEffect(() => { read(); }, [read]);
   const run = async (fn: () => Promise<unknown>, done: string) => { try { await fn(); setError(null); onChanged(done); await read(); } catch (e) { setError(message(e)); } };
   const close = <CloseView onClick={onClose} to="the users" />;
-  if (!u) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label="User"><div className="cc-agent-head"><h1>User</h1><span className="ov-fill" />{close}</div>
+  if (!u) return <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label="User"><div className="cc-agent-head"><h1>User</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
 
   const changes: Record<string, unknown> = {};
@@ -531,7 +533,7 @@ function UserPage({ api, id, self, selfAdmin, roles, runners, perms, onClose, on
     ...(!isSelf && mayAct && perms.includes("users.delete") ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setConfirmDelete(true) }] : [])];
 
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"User " + u.username}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"User " + u.username}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Users</button> ›</span>
         <h1>{u.username}</h1>

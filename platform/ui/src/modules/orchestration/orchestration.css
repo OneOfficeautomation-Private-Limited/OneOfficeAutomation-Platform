@@ -106,6 +106,7 @@
 .wfe-branch { border-bottom: 1px dashed var(--ui-border); padding-bottom: 6px; }
 .wfe-assignee { display: flex; flex-direction: column; gap: 6px; }
 .wfe-page { padding: 14px 16px; max-width: 760px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.wfe-page.is-wide { max-width: none; }   /* a table uses the page's width, as everywhere (L4-11) */
 .wfe-radio { border: 0; padding: 0; margin: 0; }
 .wfe-radio legend { font-weight: 600; margin-bottom: 4px; }
 .wfe-problems { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }

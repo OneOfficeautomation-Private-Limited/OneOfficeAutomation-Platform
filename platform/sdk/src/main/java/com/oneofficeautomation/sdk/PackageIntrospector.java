@@ -21,7 +21,14 @@ public final class PackageIntrospector {
     public record PackageInfo(OoaPackage meta, Map<String, ActionSpec> actions, Map<String, ActionSpec> conditions,
                               Map<String, ActionSpec> iterators) {}
 
-    public static PackageInfo inspect(Class<?> cls) {
+    /** A loaded class never changes, so it is read once per program: a runner's worker asks for each toolkit several times. */
+    private static final ClassValue<PackageInfo> INSPECTED = new ClassValue<>() {
+        @Override protected PackageInfo computeValue(Class<?> cls) { return read(cls); }
+    };
+
+    public static PackageInfo inspect(Class<?> cls) { return INSPECTED.get(cls); }
+
+    private static PackageInfo read(Class<?> cls) {
         OoaPackage meta = cls.getAnnotation(OoaPackage.class);
         if (meta == null) throw new OoaException("PKG.ERROR", cls.getName() + " is not annotated with @OoaPackage", "Fix the toolkit's code as the message says (this is for toolkit developers), then build it again.");
         if (!PKG_ID.matcher(meta.id()).matches()) throw new OoaException("PKG.ERROR", "Invalid package id '" + meta.id() + "'", "Fix the toolkit's code as the message says (this is for toolkit developers), then build it again.");
@@ -39,7 +46,7 @@ public final class PackageIntrospector {
             if (c != null) put(conditions, spec("condition", c.id(), c.name(), c.description(), "Conditions", 60, true, List.of(c.capabilities()), m, ""), meta);
             if (it != null) put(iterators, spec("iterator", it.id(), it.name(), it.description(), "Iterators", 60, true, List.of(it.capabilities()), m, ""), meta);
         }
-        return new PackageInfo(meta, actions, conditions, iterators);
+        return new PackageInfo(meta, Collections.unmodifiableMap(actions), Collections.unmodifiableMap(conditions), Collections.unmodifiableMap(iterators));
     }
 
     private static void put(Map<String, ActionSpec> map, ActionSpec s, OoaPackage meta) {

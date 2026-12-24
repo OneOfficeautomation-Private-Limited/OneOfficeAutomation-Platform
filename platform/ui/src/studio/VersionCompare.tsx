@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type Flow, type PackageManifest, type RepoAgent, type RepoVersion, type StudioApi } from "../api/client";
 import { Button, Dialog, StepDiff, type DiffFlow } from "../components";
 import { describeAction } from "./toolkits";
+import { listTime } from "../components/time";
 
 /**
  * What the Public tab's Versions dialog needs from the editor (Phase 2.9): the toolkits, for the steps' names; the open,
@@ -68,7 +69,7 @@ export function VersionsDialog({ api, agent, list, local, host, onClose }: {
             <td><input type="checkbox" aria-label={"Tick v" + v.version} checked={picks.includes(v.version)}
               onChange={(e) => setPicks(e.target.checked ? [...picks, v.version].slice(-2) : picks.filter((x) => x !== v.version))} /></td>
             <td>v{v.version}{v.version === agent.production_version && <strong> · live</strong>}</td><td>{v.author}</td>
-            <td>{v.created ? new Date(v.created).toLocaleString() : ""}</td><td>{v.comment}</td></tr>))}</tbody>
+            <td>{listTime(v.created)}</td><td>{v.comment}</td></tr>))}</tbody>
       </table>
     </Dialog>
     {diff && <Dialog open onClose={() => setDiff(null)} title={diff.labels[0] + " to " + diff.labels[1] + " of " + shortName(agent.path)} width={860}
