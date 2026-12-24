@@ -46,7 +46,7 @@ Customers' runners stay in their own networks and connect out to their tenant ad
 
 | Restriction | Error |
 | --- | --- |
-| The server connects only to public addresses on a tenant's behalf (mail, syslog, mailboxes, trigger sources, external vaults, identity provider, callbacks, promotion targets, Git remote). Loopback, private, link-local (cloud metadata), carrier-grade NAT, unique-local and multicast addresses and `*.internal`/`localhost` names are refused. | `SAAS.ADDRESS_BLOCKED` |
+| The server connects only to public addresses on a tenant's behalf (mail, syslog, mailboxes, trigger sources, external vaults, identity provider, callbacks, promotion targets, Git remote). The same holds for model connections and their personal-data analyzer (saved, tried, and used by the AI gateway, One Chat and the Studio assistant); the operator may allow named internal model hosts with `OOA_AI_ALLOWED_INTERNAL_HOSTS` (comma-separated host names), which a workspace cannot change. Loopback, private, link-local (cloud metadata), carrier-grade NAT, unique-local and multicast addresses and `*.internal`/`localhost` names are refused. | `SAAS.ADDRESS_BLOCKED` |
 | Git remotes must be `https://` or SSH | - |
 | No custom toolkit uploads (no tenant code in the server) | `SAAS.NOT_AVAILABLE` |
 | Serverless Agent APIs off unless the region sets `serverless=true` | - |
@@ -251,7 +251,7 @@ in 1 MB chunks), so a changed or shortened file is refused. Inside:
 | Tables | Everything of the customer: users with their passwords and roles, teams, agents and their versions, folders and permissions, vault folders and values, runners and pools, schedules, triggers, queues and work items, settings, dashboards, apps, Document Automation processes, and so on |
 | Files | Repository file contents (from `DATA\repo-files` or the shared `repo_files_folder`), templates and buckets |
 | Secrets | Every stored secret, decrypted with the on-premises vault key: in the file only the passphrase protects them |
-| Audit Trail | The whole trail as it is, kept as an archive |
+| Audit trail | The whole trail as it is, kept as an archive |
 
 Left out, with the reason printed: sign-in sessions, cluster leases and nodes, registration keys, licences and
 licence use, runner installers, open chat conversations, run locks, custom toolkits (they do not load into a shared
@@ -292,7 +292,7 @@ broken file changes nothing. Every secret is encrypted with the tenant's own key
 Model connections and package connections hold only references to vault values. API keys, SCIM tokens and trigger
 secrets are kept as hashes. These move as they are and keep working.
 
-The command prints a check report: rows per table (exported and imported), secrets moved, files, the Audit Trail
+The command prints a check report: rows per table (exported and imported), secrets moved, files, the Audit trail
 archive, what was left out and why, the runners, and what to check:
 
 - vault folders linked to an external vault (CyberArk, Delinea and others): the region must reach it;
@@ -304,7 +304,7 @@ archive, what was left out and why, the runners, and what to check:
 - People sign in at `https://acme.in.example.com/` with their old passwords and two-step sign-in.
 - Runners keep their registration. On each runner computer run `ooa agent move --url https://acme.in.example.com`,
   then restart the runner.
-- The old Audit Trail is in the tenant's folder as `imported/audit-<time>.jsonl` (read-only, with its checkpoints).
+- The old Audit trail is in the tenant's folder as `imported/audit-<time>.jsonl` (read-only, with its checkpoints).
   The tenant's own trail starts with a `tenant.import` event that names the archive and its SHA-256.
 - Delete the move file and retire the on-premises install.
 

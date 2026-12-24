@@ -1,0 +1,41 @@
+/* ai-services's styles: only classes its own pages use. */
+/* RU-079: the Try box of a skill and the Ask box of a knowledge base */
+.cc-try .cc-inline { align-items: flex-end; gap: 8px; }
+.cc-try-answer { margin: 0; padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 4px; background: var(--ui-bg); color: var(--ui-text);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-size: 13px; }
+.cc-try-passages { max-height: 280px; }
+.cc-try-text { white-space: normal; overflow-wrap: anywhere; min-width: 320px; }
+/* Upgrade review 20 Dec 2026: the skill page's tables, sections and notes */
+/* .cc-grid3 (three fields in a row) is shared: console.css */
+.cc-ai-edit td { padding: 2px 4px; vertical-align: top; }
+.cc-ai-edit .ui-input, .cc-ai-edit select, .cc-ai-edit textarea { width: 100%; min-width: 80px; }
+.cc-ai-rows { margin-bottom: 8px; }
+.cc-ai-rows > .cc-inline, .cc-ai-rows > .ui-btn { margin-top: 4px; }
+.cc-ai-bar { align-items: flex-end; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.cc-ai-section { margin: 12px 0; border: 1px solid var(--ui-border); border-radius: 4px; padding: 4px 10px 8px; }
+.cc-ai-section > summary { cursor: pointer; font-weight: 600; padding: 4px 0; color: var(--ui-heading); }
+.cc-ai-checks { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin-top: 6px; }
+.cc-ai-label { font-weight: 600; color: var(--ui-text); }
+.cc-ai-note { margin: 6px 0; padding: 6px 10px; border-radius: 4px; background: var(--ui-ok-bg); color: var(--ui-ok-text); }
+.cc-ai-name { font-weight: 600; }
+.cc-ai-code { margin-left: 6px; font-family: var(--ui-mono); font-size: 12px; }
+.cc-ai-rowbtns { white-space: nowrap; }
+.cc-ai-rowbtns .ui-btn { margin-right: 4px; }
+.cc-ai-compare { margin-top: 12px; }
+.cc-ai-def { margin: 0; }
+.cc-ai-def > div { padding: 4px 6px; border-left: 3px solid transparent; }
+.cc-ai-def > div.is-changed { border-left-color: var(--ui-accent); background: var(--ui-tint); }
+.cc-ai-def dt { font-weight: 600; color: var(--ui-text); }
+.cc-ai-def dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-text); }
+.cc-ai-found tr.is-weak td { color: var(--ui-text-2); }
+.cc-ai-info { margin: 6px 0; padding: 6px 10px; border-radius: 4px; background: var(--ui-ai-bg); color: var(--ui-ai-text); }
+/* B23: numbered sources in an answer; B15: a document's passages */
+.cc-ai-answer .cc-try-answer { white-space: pre-wrap; }
+.cc-ai-cite { border: 0; background: none; padding: 0 1px; color: var(--ui-accent-text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.cc-ai-found tr.is-cited td { background: var(--ui-tint); }
+.cc-ai-passages { margin: 0; padding-left: 24px; max-height: 60vh; overflow: auto; }
+.cc-ai-passages li { margin-bottom: 8px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-text); }
+/* B17: the overview strip over the skills list */
+.cc-ai-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 6px 12px; margin: 0 0 8px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-tint); color: var(--ui-text); font-size: 13px; }
+.cc-ai-strip b { font-weight: 600; }
+.cc-ai-warn { color: var(--ui-error-text); font-weight: 600; }

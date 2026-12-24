@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 /**
  * Round 4 item A4: an on-premises One CommandCenter moves into a SaaS tenant. Every kind of stored secret survives
  * (each decrypts with the tenant's key, bound as its column expects), the runner keeps its identity, the repository
- * file comes along, the Audit Trail becomes a read-only archive; and a wrong passphrase, a tenant with data, another
+ * file comes along, the Audit trail becomes a read-only archive; and a wrong passphrase, a tenant with data, another
  * schema version and a damaged file are refused with nothing changed.
  */
 class TenantMoveTest {
@@ -135,7 +135,7 @@ class TenantMoveTest {
                 t.startRun("admin", "admin", "Fin/Pay.flow.json", p.deviceId(), Map.of(), "manual", null);
                 assertTrue(String.valueOf(t.nextJob(d, 0).get("job")).contains("pay"));
 
-                // the Audit Trail: an archive in the tenant's folder, and one import event in the tenant's own chain
+                // the Audit trail: an archive in the tenant's folder, and one import event in the tenant's own chain
                 Path imported = t.dataDir.resolve("imported");
                 try (var s = Files.list(imported)) {
                     Path a = s.filter(x -> x.getFileName().toString().matches("audit-\\d{8}-\\d{6}\\.jsonl")).findFirst().orElseThrow();
@@ -246,7 +246,11 @@ class TenantMoveTest {
             // the region's catalog and configuration files: not tenant data
             "Tenants.java", "DbConfig.java", "TlsConfig.java", "docauto/DocFlowConfig.java",
             // One Chat's person-token signing key: made again when it cannot be read, so it needs no move or rotation
-            "chat/PersonTokens.java");
+            "chat/PersonTokens.java",
+            // run review S20: trigger events waiting to start (TenantMove.SECRETS, VaultAdmin.reencryptAll)
+            "runs/TriggerPollers.java",
+            // monitor review AL2: alert rules' webhooks (TenantMove.SECRETS, a VaultRotationHooks registration)
+            "insights/AlertSecrets.java");
         List<String> unknown = new ArrayList<>();
         for (String dir : List.of("control-room/src/main/java", "modules")) {
             try (var w = Files.walk(root.resolve(dir))) {
@@ -261,7 +265,8 @@ class TenantMoveTest {
         assertEquals(List.of(), unknown, "a new encrypted value: add it to TenantMove.SECRETS and VaultAdmin.reencryptAll, then to this list");
         Set<String> tables = new HashSet<>();
         for (TenantMove.Secret s : TenantMove.SECRETS) tables.add(s.table());
-        assertEquals(Set.of("credentials", "credential_user_values", "lockers", "queue_items", "settings", "users", "event_subscriptions", "ms_signins"), tables);
+        assertEquals(Set.of("credentials", "credential_user_values", "lockers", "queue_items", "settings", "users", "event_subscriptions", "ms_signins", "trigger_pending",
+            "credential_trash_values", "alert_rules"), tables);   // manage review V6: deleted credentials kept restorable
     }
 
     /** Phase 3.9: a trigger's history is run history, so it moves only with --with-history. */

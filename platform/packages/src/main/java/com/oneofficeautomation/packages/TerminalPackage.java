@@ -872,7 +872,7 @@ public final class TerminalPackage {
         return Map.of("row", java.math.BigDecimal.valueOf(c[0]), "column", java.math.BigDecimal.valueOf(c[1]));
     }
 
-    @Action(id = "clear_screen", name = "Clear screen", category = "Terminal", timeoutSeconds = 120, description = "Erase all input fields locally, or send the Clear key to the host.",
+    @Action(id = "clear_screen", name = "Clear screen", category = "Terminal", timeoutSeconds = 120, description = "Erase all input fields locally, or send the Clear key to the host. For 3270 and 5250 sessions only; a VT session has no input fields.",
             panel = "session | send_to_host")
     public Map<String, Object> clearScreen(ActionContext ctx,
             @Input(name = "send_to_host", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Send the Clear key to the host (blanks the whole screen) instead of only erasing input fields.") boolean host,

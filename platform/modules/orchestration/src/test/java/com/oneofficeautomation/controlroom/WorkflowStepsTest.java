@@ -207,6 +207,6 @@ class WorkflowStepsTest {
         assertEquals("Next", r.get("stage_name"));
         assertTrue(((List<Map<String, Object>>) r.get("history")).stream().anyMatch(e -> "skipped".equals(e.get("event"))));
         assertTrue(db.query("SELECT 1 AS x FROM human_tasks WHERE stage = 'slow' AND status = 'open'").isEmpty());
-        wf.cancel(admin, id, null);
+        wf.cancel(admin, id, "Test over", null);
     }
 }

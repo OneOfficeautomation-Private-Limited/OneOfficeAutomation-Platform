@@ -176,7 +176,7 @@ loosen a property (contains, wildcard) or recapture; several matches mean you sh
 or the anchor) instead of the way the object asks for, the step goes on and the run says so:
 
 - the run's log has a warning line and a **Healed** line naming what found the element;
-- in **Run > Agent Activity**, the run's **Steps** tab marks the step "healed: found by its ...", the run's details
+- in **Run > Agent activity**, the run's **Steps** tab marks the step "healed: found by its ...", the run's details
   show **Healed**, and the **Completed** list has a **Healed** column ("2 steps") and a **Healed steps only** filter;
 - a desktop object step also returns `healed_by`.
 
@@ -243,6 +243,11 @@ selector: **Click element**, **Set text**, **Select item**, **Get text**, **Get 
 **Extract table** (a whole HTML table into a Table variable), **Extract list** (repeated items, following "next" links
 across pages), **Download file** (by clicking), **Take screenshot**, **Run JavaScript**, **Call JavaScript function**,
 **Get page source**, **Download file from address** and **Find broken links**.
+
+When a page adds rows as you scroll, switch on **Lazy load** in **Extract table**. It scrolls to the end until no more rows
+come. Before it takes the table as complete it waits three times (**Retry wait**, 1 second each) and scrolls once more, so
+a slow page still gives every row. Raise **Retry wait** for a page that needs longer than that, and **Retries** when the
+run log says that rows were still coming.
 
 Conditions for **If** and **Wait for condition**: **Element exists**, **Element is visible**, **Element text is** and
 **Page contains text**.
@@ -425,7 +430,7 @@ them.
 | "The Browser module is not installed" / "The Desktop objects toolkit is not installed" | The optional module is missing. Ask your administrator. |
 | Capture desktop does nothing | Hover the control and press **Ctrl+Shift+C** within a minute; Studio must run on Windows. |
 | Recorded typing goes into the wrong field | Check the window and object of the step; recapture if the page layout changed. |
-| **Healed** steps on a run in Agent Activity | The element was found by a fallback, not the way its captured object asks for. Open the run's **Steps** tab to see which step, then recapture or edit that object and **Test** it. |
+| **Healed** steps on a run in Agent activity | The element was found by a fallback, not the way its captured object asks for. Open the run's **Steps** tab to see which step, then recapture or edit that object and **Test** it. |
 | `RUN.NEEDS_PERSON` in One CommandCenter | A message box or prompt has no timeout in an unattended run. Give it a timeout or run attended. |
 
 ## Related guides

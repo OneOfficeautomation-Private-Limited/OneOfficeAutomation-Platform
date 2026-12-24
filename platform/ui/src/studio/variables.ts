@@ -24,6 +24,9 @@ export const TYPE_STYLE: Record<string, { color: string; short: string; hint: st
   Image: { color: "#4338ca", short: "Image", hint: "A picture held in memory" }, Binary: { color: "#334155", short: "Bytes", hint: "Bytes held in memory, e.g. a file's contents" },
 };
 
+/** A type as its badge says it: Text for String, Yes/No for Boolean, Secret for Credential. */
+export const typeWord = (type: string) => TYPE_STYLE[type]?.short ?? type;
+
 /** "14:30" or "2:30 PM" as 14:30:00; undefined when the text is not a time of day. */
 export function parseTime(text: string): string | undefined {
   const t = text.trim();

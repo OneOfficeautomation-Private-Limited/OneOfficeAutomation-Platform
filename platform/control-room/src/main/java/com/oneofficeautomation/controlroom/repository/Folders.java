@@ -1,7 +1,9 @@
 package com.oneofficeautomation.controlroom.repository;
 
+import com.oneofficeautomation.controlroom.AgentRefs;
 import com.oneofficeautomation.controlroom.ControlRoom;
 import com.oneofficeautomation.controlroom.Db;
+import com.oneofficeautomation.controlroom.Security;
 import com.oneofficeautomation.sdk.OoaException;
 
 import java.util.*;
@@ -21,10 +23,12 @@ import com.oneofficeautomation.controlroom.ControlRoom.User;
  */
 public final class Folders {
     static final List<String> LEVELS = List.of("none", "view", "run", "edit", "manage");
-    static final Pattern FOLDER = Pattern.compile("^[A-Za-z0-9 _.()-]+(/[A-Za-z0-9 _.()-]+){0,8}$");
+    static final Pattern FOLDER = Pattern.compile("^[" + RepoNames.NAME_CHARS + "]+(/[" + RepoNames.NAME_CHARS + "]+){0,8}$");
 
     private final ControlRoom cr;
     private final Db db;
+    /** Told inside every folder rename or move (modules keep what names folders in step; Manage review PO1). */
+    public final FolderRenameHooks renameHooks = new FolderRenameHooks();
 
     public Folders(ControlRoom cr) { this.cr = cr; this.db = cr.db; }
 
@@ -37,7 +41,8 @@ public final class Folders {
 
     /** Permission entries by folder: folder -> principal -> access. */
     public Map<String, Map<String, String>> entries() {
-        Map<String, Map<String, String>> m = new HashMap<>();
+        // looked up as the database compares names, or "finance" would have no permissions while it finds the agents of "Finance"
+        Map<String, Map<String, String>> m = db.ignoresCase() ? new TreeMap<>(String.CASE_INSENSITIVE_ORDER) : new HashMap<>();
         for (Map<String, Object> r : db.query("SELECT folder, principal, access FROM folder_permissions"))
             m.computeIfAbsent((String) r.get("folder"), k -> new HashMap<>()).put((String) r.get("principal"), (String) r.get("access"));
         return m;
@@ -66,8 +71,48 @@ public final class Folders {
         }
     }
 
-    /** What a user may do with an agent (by its path). */
-    public String access(String username, String role, String path) { return accessToFolder(username, role, folderOf(path), entries()); }
+    /** What a user may do with an agent or file (by its path): the folder it is stored in decides, not the one typed. */
+    public String access(String username, String role, String path) { return accessToFolder(username, role, folderOf(stored(path)), entries()); }
+
+    /**
+     * The path as the repository has it: a database that ignores capitals finds "Finance/X" for "finance/x" too. The
+     * path itself when nothing is stored there, and always when the database tells capitals apart.
+     */
+    public String stored(String path) {
+        if (path == null || !db.ignoresCase()) return path;
+        Map<String, Object> r = db.one("SELECT path FROM bots WHERE path = ?", path);
+        if (r == null) r = db.one("SELECT path FROM repo_files WHERE path = ?", path);
+        return r == null ? path : (String) r.get("path");
+    }
+
+    /** Refuses a new agent or file whose path, or a folder of it, differs from one that is there only in capitals. */
+    public void requireNewName(String path) {
+        for (String sql : List.of("SELECT path FROM bots WHERE LOWER(path) = LOWER(?)", "SELECT path FROM repo_files WHERE LOWER(path) = LOWER(?)")) {
+            List<Map<String, Object>> same = db.query(sql, path);
+            if (same.stream().anyMatch(r -> path.equals(r.get("path")))) return;   // it is there under this very name
+            if (!same.isEmpty()) throw otherCase((String) same.get(0).get("path"), path);
+        }
+        RepoNames.requireNewName(path.substring(path.lastIndexOf('/') + 1), RepoNames.FILE_MAX);
+        requireNewFolderName(folderOf(path));
+    }
+
+    /** As above for a folder and the folders above it. */
+    void requireNewFolderName(String folder) {
+        if (folder.isEmpty()) return;
+        requireNewFolderName(parentOf(folder));
+        Set<String> spelled = new TreeSet<>();
+        for (Map<String, Object> r : db.query("SELECT path FROM repo_folders WHERE LOWER(path) = LOWER(?)", folder)) spelled.add((String) r.get("path"));
+        for (String sql : List.of("SELECT path FROM bots WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'", "SELECT path FROM repo_files WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'",
+                "SELECT path FROM repo_folders WHERE LOWER(path) LIKE LOWER(?) ESCAPE '!'"))
+            for (Map<String, Object> r : db.query(sql, Db.likeBelow(folder)))
+                spelled.add(((String) r.get("path")).substring(0, folder.length()));
+        if (spelled.isEmpty()) RepoNames.requireNewName(folder.substring(folder.lastIndexOf('/') + 1), RepoNames.FOLDER_MAX);
+        else if (!spelled.contains(folder)) throw otherCase(spelled.iterator().next(), folder);
+    }
+
+    private static OoaException otherCase(String there, String given) {
+        return new OoaException("CR.CONFLICT", "'" + given + "' differs from '" + there + "' only in capital letters", "Use the name that is there, or choose another name.");
+    }
 
     /** Refuses with CR.FORBIDDEN unless the user has at least this level of access to the agent's folder. */
     public void require(String username, String role, String path, String level, String what) {
@@ -82,6 +127,42 @@ public final class Folders {
 
     /** Whether the person may at least see the agent at this path. */
     public boolean mayView(User u, String path) { return atLeast(access(u.username(), u.role(), path), "view"); }
+
+    /**
+     * Run review X1: an SQL condition that keeps only rows whose agent path (the column) the person may reach at this
+     * level, for lists of runs, schedules and triggers; null when nothing is hidden from them (no folder has its own
+     * permissions, or they may set folder permissions). The nearest folder with permissions decides, as in
+     * accessToFolder: a path is hidden when it is under a folder the person may not reach, unless a deeper folder with
+     * its own permissions is in between. Parameters are added to params.
+     */
+    public String scopeClause(User u, String level, String column, List<Object> params) {
+        Map<String, Map<String, String>> all = entries();
+        all.values().removeIf(Map::isEmpty);
+        if (all.isEmpty()) return null;
+        List<String> principals = cr.teams.principalsOf(u.username(), u.role());
+        List<String> denied = new ArrayList<>();
+        for (String f : all.keySet()) if (!atLeast(accessToFolder(principals, u.role(), f, all), level)) denied.add(f);
+        if (denied.isEmpty()) return null;
+        List<String> any = new ArrayList<>();
+        for (String f : denied) {
+            List<String> parts = new ArrayList<>();
+            if (!f.isEmpty()) { parts.add(column + " LIKE ? ESCAPE '!'"); params.add(Db.likeBelow(f)); }
+            List<String> deeper = new ArrayList<>();
+            for (String g : all.keySet())
+                if (!g.equals(f) && (f.isEmpty() || g.regionMatches(db.ignoresCase(), 0, f + "/", 0, f.length() + 1))) { deeper.add(column + " LIKE ? ESCAPE '!'"); params.add(Db.likeBelow(g)); }
+            if (!deeper.isEmpty()) parts.add("NOT (" + String.join(" OR ", deeper) + ")");
+            any.add(parts.isEmpty() ? "1 = 1" : "(" + String.join(" AND ", parts) + ")");
+        }
+        return "NOT (" + String.join(" OR ", any) + ")";
+    }
+
+    /** Whether the repository has the folder: made with New folder, or holding agents or files (itself or below). */
+    public static boolean exists(Db db, String folder) {
+        String under = Db.likeBelow(folder);
+        return db.one("SELECT path FROM repo_folders WHERE path = ? OR path LIKE ? ESCAPE '!' LIMIT 1", folder, under) != null
+                || db.one("SELECT path FROM bots WHERE path LIKE ? ESCAPE '!' AND deleted_at IS NULL LIMIT 1", under) != null
+                || db.one("SELECT path FROM repo_files WHERE path LIKE ? ESCAPE '!' LIMIT 1", under) != null;
+    }
 
     /** Every folder (made explicitly or holding agents), with the caller's access, agent count and whether it has its own permissions. */
     public List<Map<String, Object>> list(User by) {
@@ -117,11 +198,24 @@ public final class Folders {
         return list;
     }
 
+    /**
+     * The folders above the ones list() gives that the person may not open themselves: names only, so a list can show the
+     * way to a folder further down. Their names are already part of that folder's path.
+     */
+    public static List<String> above(List<Map<String, Object>> listed) {
+        Set<String> open = new HashSet<>();
+        for (Map<String, Object> f : listed) open.add((String) f.get("path"));
+        Set<String> above = new TreeSet<>();
+        for (String f : open) for (String x = parentOf(f); !x.isEmpty(); x = parentOf(x)) if (!open.contains(x)) above.add(x);
+        return List.copyOf(above);
+    }
+
     public Map<String, Object> create(User by, String path, String description, String ip) {
         cr.require(by, "repo.checkin", "create folders");
         String p = normalize(path);
         require(by, p, "edit", "create folders");   // edit access to the parent folder (p's folder is its parent)
         if (db.one("SELECT path FROM repo_folders WHERE path = ?", p) != null) throw new OoaException("CR.CONFLICT", "The folder '" + p + "' already exists", "Choose another name, or use the folder that is there.");
+        requireNewFolderName(p);
         db.update("INSERT INTO repo_folders (path, description, created, created_by) VALUES (?,?,?,?)", p, description, now(), by.username());
         cr.audit.record(by.username(), "repo.folder_create", "folder", p, null, "ok", ip);
         return Map.of("path", p);
@@ -130,7 +224,7 @@ public final class Folders {
     /**
      * A check-in into a folder the repository does not have yet makes it, and every missing folder above it; the
      * permission needed is edit access, as for New folder, which check-in has
-     * already required. Each made folder is recorded in the Audit Trail as made by that check-in.
+     * already required. Each made folder is recorded in the Audit trail as made by that check-in.
      */
     public void makeForCheckIn(User by, String agentPath, String ip) {
         for (String f = folderOf(agentPath); !f.isEmpty(); f = parentOf(f)) {
@@ -149,12 +243,12 @@ public final class Folders {
         cr.require(by, "repo.delete", "delete folders");
         String p = normalize(path);
         require(by, p + "/x", "manage", "delete folders");
-        String like = p.replace("%", "\\%").replace("_", "\\_") + "/%";
-        if (cr.count("SELECT COUNT(*) AS n FROM bots WHERE path LIKE ?", like) + cr.count("SELECT COUNT(*) AS n FROM repo_files WHERE path LIKE ?", like) > 0)
+        String like = Db.likeBelow(p);
+        if (cr.count("SELECT COUNT(*) AS n FROM bots WHERE path LIKE ? ESCAPE '!'", like) + cr.count("SELECT COUNT(*) AS n FROM repo_files WHERE path LIKE ? ESCAPE '!'", like) > 0)
             throw new OoaException("CR.CONFLICT", "The folder '" + p + "' is not empty", "Move or delete its agents and files first (deleted agents stay recoverable and also keep the folder).");
         db.tx(() -> {
-            db.update("DELETE FROM repo_folders WHERE path = ? OR path LIKE ?", p, like);
-            db.update("DELETE FROM folder_permissions WHERE folder = ? OR folder LIKE ?", p, like);
+            db.update("DELETE FROM repo_folders WHERE path = ? OR path LIKE ? ESCAPE '!'", p, like);
+            db.update("DELETE FROM folder_permissions WHERE folder = ? OR folder LIKE ? ESCAPE '!'", p, like);
             return null;
         });
         cr.audit.record(by.username(), "repo.folder_delete", "folder", p, null, "ok", ip);
@@ -169,58 +263,80 @@ public final class Folders {
     public Map<String, Object> rename(User by, String from, String to, String ip) {
         cr.require(by, "repo.checkin", "move folders");
         String f = normalize(from), t = normalize(to);
-        if (f.equals(t)) return Map.of("path", t, "agents", 0);
+        if (f.equals(t)) return Map.of("path", t, "agents", 0, "moved", Map.of());
         if (t.startsWith(f + "/")) throw new OoaException("CR.BAD_INPUT", "A folder cannot move inside itself");
         require(by, f + "/x", "manage", "move this folder");
         require(by, t, "edit", "move folders here");
-        String likeF = like(f), likeT = like(t);
-        if (cr.count("SELECT COUNT(*) AS n FROM bots WHERE path LIKE ?", likeF) + cr.count("SELECT COUNT(*) AS n FROM repo_files WHERE path LIKE ?", likeF) == 0
+        String likeF = Db.likeBelow(f), likeT = Db.likeBelow(t);
+        if (cr.count("SELECT COUNT(*) AS n FROM bots WHERE path LIKE ? ESCAPE '!'", likeF) + cr.count("SELECT COUNT(*) AS n FROM repo_files WHERE path LIKE ? ESCAPE '!'", likeF) == 0
                 && db.one("SELECT path FROM repo_folders WHERE path = ?", f) == null) throw notFound("Folder " + f);
-        if (cr.count("SELECT COUNT(*) AS n FROM bots WHERE path LIKE ?", likeT) + cr.count("SELECT COUNT(*) AS n FROM repo_files WHERE path LIKE ?", likeT) > 0
+        if (cr.count("SELECT COUNT(*) AS n FROM bots WHERE path LIKE ? ESCAPE '!'", likeT) + cr.count("SELECT COUNT(*) AS n FROM repo_files WHERE path LIKE ? ESCAPE '!'", likeT) > 0
                 || db.one("SELECT path FROM repo_folders WHERE path = ?", t) != null)
             throw new OoaException("CR.CONFLICT", "There is already a folder " + t, "Choose another name.");
-        for (Map<String, Object> b : db.query("SELECT path, locked_by FROM bots WHERE path LIKE ? AND locked_by IS NOT NULL", likeF))
-            if (!by.username().equals(b.get("locked_by"))) throw new OoaException("CR.LOCKED", b.get("path") + " is checked out by " + b.get("locked_by"), "Ask them to check it in first.");
+        requireNewFolderName(t.equalsIgnoreCase(f) ? parentOf(t) : t);   // changing only the capitals of its own name is fine
+        for (Map<String, Object> b : db.query("SELECT path, locked_by FROM bots WHERE path LIKE ? ESCAPE '!' AND locked_by IS NOT NULL", likeF))
+            if (!by.username().equals(b.get("locked_by"))) throw new OoaException("CR.LOCKED", (mayView(by, (String) b.get("path")) ? b.get("path") : "An agent in a folder you cannot see") + " is checked out by " + b.get("locked_by"), "Ask them to check it in first.");
         List<String> refs = new ArrayList<>();
-        for (Map<String, Object> w : db.query("SELECT b.path, v.content FROM bots b JOIN bot_versions v ON v.path = b.path AND v.version = b.latest_version WHERE b.path LIKE ? AND b.deleted_at IS NULL", "%.process.json"))
+        for (Map<String, Object> w : db.query("SELECT b.path, v.content FROM bots b JOIN bot_versions v ON v.path = b.path AND v.version = b.latest_version WHERE b.path LIKE ? ESCAPE '!' AND b.deleted_at IS NULL", "%.process.json"))
             if (!String.valueOf(w.get("path")).startsWith(f + "/") && String.valueOf(w.get("content")).contains("\"" + f + "/")) refs.add((String) w.get("path"));
-        if (!refs.isEmpty()) throw new OoaException("CR.IN_USE", "Workflows name agents or forms of this folder by path: " + String.join(", ", refs),
-                "Point those workflows at the new folder after moving, or move them along.", false, Map.of("used_by", refs));
+        if (!refs.isEmpty()) {
+            List<String> seen = AgentRefs.lines(AgentRefs.seen(cr, by, refs), "", "workflow", "workflows");
+            throw new OoaException("CR.IN_USE", "Workflows name agents or forms of this folder by path: " + String.join(", ", seen),
+                    "Point those workflows at the new folder after moving, or move them along.", false, Map.of("used_by", seen));
+        }
         int start = f.length() + 1;
+        Map<String, Object> along = new LinkedHashMap<>();
         int moved = db.tx(() -> {
-            int n = db.update("UPDATE bots SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
-            db.update("UPDATE bot_versions SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
-            db.update("UPDATE bot_labels SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
-            db.update("UPDATE code_analysis SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
-            db.update("UPDATE schedules SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ?", t, start, likeF);
-            db.update("UPDATE triggers SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ?", t, start, likeF);
-            db.update("UPDATE queues SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ?", t, start, likeF);
-            db.update("UPDATE api_tasks SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ?", t, start, likeF);
-            db.update("UPDATE runs SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ?", t, start, likeF);
-            db.update("UPDATE workflow_runs SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
-            db.update("UPDATE repo_folders SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
+            int n = db.update("UPDATE bots SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE bot_versions SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE bot_labels SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE code_analysis SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE schedules SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE triggers SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE queues SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE api_tasks SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE runs SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ? ESCAPE '!'", t, start, likeF);
+            db.update("UPDATE workflow_runs SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
+            cr.figures.rollup.folderMoved(f, t);   // monitor review: figures, output names, rate history, KPIs, AI calls, alerts
+            db.update("UPDATE repo_folders SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
             db.update("UPDATE repo_folders SET path = ? WHERE path = ?", t, f);
-            db.update("UPDATE folder_permissions SET folder = CONCAT(?, SUBSTRING(folder, ?)) WHERE folder LIKE ?", t, start, likeF);
+            db.update("UPDATE folder_permissions SET folder = CONCAT(?, SUBSTRING(folder, ?)) WHERE folder LIKE ? ESCAPE '!'", t, start, likeF);
             db.update("UPDATE folder_permissions SET folder = ? WHERE folder = ?", t, f);
-            db.update("UPDATE repo_files SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
+            db.update("UPDATE repo_files SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
+            // what modules keep by folder (folder policies, data, outside tools) moves in the same step; a listener that fails undoes the move
+            along.clear();
+            along.putAll(renameHooks.fire(f, t));
             return n;
         });
-        cr.audit.record(by.username(), "repo.folder_rename", "folder", f, Map.of("to", t, "agents", moved), "ok", ip);
-        return Map.of("path", t, "agents", moved);
+        cr.audit.record(by.username(), "repo.folder_rename", "folder", f, Map.of("to", t, "agents", moved, "moved", along), "ok", ip);
+        return Map.of("path", t, "agents", moved, "moved", along);
     }
 
-    /** LIKE pattern for everything below a folder, with % and _ in the name taken literally. */
-    static String like(String folder) { return folder.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"; }
-
+    /** Who may do what in a folder: for those who set folder permissions, and those named with Manage on this folder. */
     public List<Map<String, Object>> permissions(User by, String folder) {
         cr.require(by, "repo.view", "view the agent repository");
         String f = folder == null ? "" : folder.isEmpty() ? "" : normalize(folder);
+        require(by, f.isEmpty() ? "x" : f + "/x", "manage", "see who has access");
         return db.query("SELECT principal, access, updated, updated_by FROM folder_permissions WHERE folder = ? ORDER BY principal", f);
     }
 
-    /** Replaces a folder's permissions; an empty list removes them, so the folder follows its parent again. */
+    /** A permission list's version, from who has what: it tells a list changed since it was read. */
+    public static String permissionsVersion(List<Map<String, Object>> list) {
+        List<String> each = new ArrayList<>();
+        for (Map<String, Object> p : list) each.add(p.get("principal") + "=" + p.get("access"));
+        Collections.sort(each);
+        return Security.sha256(String.join("\n", each));
+    }
+
+    public void setPermissions(User by, String folder, List<Object> list, String ip) { setPermissions(by, folder, list, null, ip); }
+
+    /**
+     * Replaces a folder's permissions; an empty list removes them, so the folder follows its parent again. With version
+     * (permissionsVersion when the list was read), a list someone else changed since is refused, so neither change is
+     * lost. The audit trail keeps the list as it was and as it is now.
+     */
     @SuppressWarnings("unchecked")
-    public void setPermissions(User by, String folder, List<Object> list, String ip) {
+    public void setPermissions(User by, String folder, List<Object> list, String version, String ip) {
         cr.require(by, "repo.permissions", "set folder permissions");
         String f = folder == null || folder.isEmpty() ? "" : normalize(folder);
         List<Map<String, Object>> clean = new ArrayList<>();
@@ -231,18 +347,22 @@ public final class Folders {
             cr.teams.checkPrincipal(principal);
             clean.add(Map.of("principal", principal, "access", access));
         }
-        db.tx(() -> {
+        List<Map<String, Object>> was = db.tx(() -> {
+            List<Map<String, Object>> before = db.query("SELECT principal, access FROM folder_permissions WHERE folder = ? ORDER BY principal", f);
+            if (version != null && !version.isBlank() && !version.equals(permissionsVersion(before)))
+                throw new OoaException("CR.CONFLICT", "Someone else changed the permissions of " + (f.isEmpty() ? "the top folder" : f) + " while you were changing them",
+                        "Load the list again, then make your change.");
             db.update("DELETE FROM folder_permissions WHERE folder = ?", f);
             for (Map<String, Object> e : clean)
                 db.update("INSERT INTO folder_permissions (folder, principal, access, updated, updated_by) VALUES (?,?,?,?,?)", f, e.get("principal"), e.get("access"), now(), by.username());
-            return null;
+            return before;
         });
-        cr.audit.record(by.username(), "repo.folder_permissions", "folder", f.isEmpty() ? "(root)" : f, Map.of("permissions", clean), "ok", ip);
+        cr.audit.record(by.username(), "repo.folder_permissions", "folder", f.isEmpty() ? "(root)" : f, Map.of("was", was, "permissions", clean), "ok", ip);
     }
 
     public static String normalize(String path) {
-        String p = path == null ? "" : path.trim().replace('\\', '/').replaceAll("/+$", "").replaceAll("^/+", "");
-        if (!FOLDER.matcher(p).matches() || p.contains("..")) throw new OoaException("CR.BAD_PATH", "Invalid folder '" + path + "'", "Use names with letters, digits, spaces and . _ ( ) -, separated by /.");
+        String p = path == null ? "" : RepoNames.composed(path).trim().replace('\\', '/').replaceAll("/+$", "").replaceAll("^/+", "");
+        if (!FOLDER.matcher(p).matches() || p.contains("..")) throw new OoaException("CR.BAD_PATH", p.isEmpty() ? "Type the folder's name" : "Invalid folder '" + path + "'", "Use names with letters, digits, spaces and . _ ( ) -, separated by /.");
         return p;
     }
 }

@@ -36,7 +36,7 @@ import java.util.zip.ZipOutputStream;
  * <pre>
  *   manifest.json          format, product and schema version, module versions, rows per table
  *   files/...              repository file contents (repo-files/SHA256), templates, buckets (and ai-content with history)
- *   audit/audit.jsonl      the Audit Trail, kept as a read-only archive (it does not join the tenant's own chain)
+ *   audit/audit.jsonl      the Audit trail, kept as a read-only archive (it does not join the tenant's own chain)
  *   db/TABLE.jsonl         the tables, one JSON row per line; stored secrets as {"$secret": plain text}
  *   end.json               how many secrets went in; the last entry, so the import knows the file is whole
  * </pre>
@@ -55,13 +55,15 @@ public final class TenantMove {
     public static final Map<String, String> LEFT_OUT = new LinkedHashMap<>();
     /** Run history: moved only with --with-history. */
     public static final Set<String> HISTORY = new LinkedHashSet<>(List.of("runs", "run_events", "run_waits", "workflow_runs", "human_tasks", "ai_calls",
-        "chat_runs", "app_runs", "alerts", "kpi_values", "runner_samples", "trigger_firings", "ai_feedback"));
+        "chat_runs", "app_runs", "alerts", "kpi_values", "runner_samples", "trigger_firings", "ai_feedback", "trigger_pending", "queue_item_events", "lock_waiters",
+        "event_outbox", "event_delivery_attempts", "alert_events", "alert_sends", "run_rollup", "savings_rates", "run_output_names"));
     /** Settings of the install, not of the customer: the tenant keeps its own. */
     public static final Set<String> OWN_SETTINGS = Set.of("evaluation_started", "install_id", "audit_chain_key", "public_url", "repo_files_folder", "backup_folder");
     /** Folders of the data folder that hold customer content (repo-files is handled by itself, as it may be a shared folder). */
     static final List<String> FOLDERS = List.of("templates", "buckets");
     static {
-        LEFT_OUT.put("audit", "kept as a read-only archive in the tenant's folder; the tenant's Audit Trail starts with the import");
+        LEFT_OUT.put("audit", "kept as a read-only archive in the tenant's folder; the tenant's Audit trail starts with the import");
+        LEFT_OUT.put("audit_lock", "the tenant's Audit trail numbers its own records");
         LEFT_OUT.put("sessions", "people sign in again at the new address");
         LEFT_OUT.put("auth_pending", "unfinished sign-ins end");
         LEFT_OUT.put("cluster_lease", "the region runs its own nodes");
@@ -75,6 +77,8 @@ public final class TenantMove {
         LEFT_OUT.put("chat_sessions", "open chat conversations end");
         LEFT_OUT.put("environment_locks", "held by runs that ended with the old server");
         LEFT_OUT.put("custom_toolkits", "custom toolkits do not load into a shared SaaS server; ask the operator for an approved toolkit");
+        LEFT_OUT.put("toolkit_usage", "worked out again from the agents when the toolkit lists are read");
+        LEFT_OUT.put("license_lock", "the tenant has its own (one row seat changes lock)");
     }
 
     // ------------------------------------------------------------ the stored secrets
@@ -92,7 +96,10 @@ public final class TenantMove {
         new Secret("settings", "json_value", "phone notification topics (push_topic:NAME), bound to their setting name"),
         new Secret("users", "mfa_secret", "two-step sign-in secrets, bound to mfa:USER-ID"),
         new Secret("event_subscriptions", "secret", "event subscription signing secrets, bound to event-subscription:ID"),
-        new Secret("ms_signins", "secret", "Sign in with Microsoft for Microsoft 365 mailboxes (device code, then the lasting sign-in), bound to ms-signin:ID"));
+        new Secret("ms_signins", "secret", "Sign in with Microsoft for Microsoft 365 mailboxes (device code, then the lasting sign-in), bound to ms-signin:ID"),
+        new Secret("trigger_pending", "event", "trigger events waiting to start a run (an email, a record), bound to trigger_pending:ID"),
+        new Secret("credential_trash_values", "ciphertext", "deleted credentials kept restorable (manage review V6), bound as they were: locker/name/attribute, or #user:NAME for a person's own"),
+        new Secret("alert_rules", "webhook_vault", "alert rules' webhook address and signing secret (monitor review AL2/AL10), bound to alert-rule:ID"));
 
     static String secretColumn(String table) {
         for (Secret s : SECRETS) if (s.table().equals(table)) return s.column();
@@ -110,6 +117,10 @@ public final class TenantMove {
             case "users" -> "mfa:" + r.get("id");
             case "event_subscriptions" -> "event-subscription:" + r.get("id");
             case "ms_signins" -> "ms-signin:" + r.get("id");
+            case "trigger_pending" -> "trigger_pending:" + r.get("id");
+            case "alert_rules" -> "alert-rule:" + r.get("id");
+            case "credential_trash_values" -> r.get("username") == null ? r.get("locker") + "/" + r.get("name") + "/" + r.get("attribute")
+                    : VaultAdmin.userBound(r.get("locker") + "/" + r.get("name") + "/" + r.get("attribute"), String.valueOf(r.get("username")));
             default -> throw new IllegalArgumentException(table);
         };
     }
@@ -208,7 +219,7 @@ public final class TenantMove {
                     }
                 }
             }
-            // the Audit Trail as it is, with its checkpoints, to keep as an archive
+            // the Audit trail as it is, with its checkpoints, to keep as an archive
             zip.putNextEntry(new ZipEntry("audit/audit.jsonl"));
             writeRows(db, "audit", zip, null, null);
             zip.closeEntry();

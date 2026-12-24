@@ -427,7 +427,7 @@ paths:
   /api/onechat-callback/v1/model:
     post:
       tags: [callbacks]
-      summary: One model call through One Model Connections (areas chat and studio)
+      summary: One model call through One Model connections (areas chat and studio)
       description: |
         Masking, the budget, the person's limit (429 past it), the wait time and the record of the call apply. The
         connection must be one the person may use; leave it out for the area's model.
@@ -470,7 +470,7 @@ paths:
   /api/onechat-callback/v1/audit:
     post:
       tags: [callbacks]
-      summary: An Audit Trail entry as the person; the action starts with chat. or studio. (the token's area)
+      summary: An Audit trail entry as the person; the action starts with chat. or studio. (the token's area)
       parameters: [ { $ref: "#/components/parameters/Tenant" }, { $ref: "#/components/parameters/Person" } ]
       requestBody:
         required: true

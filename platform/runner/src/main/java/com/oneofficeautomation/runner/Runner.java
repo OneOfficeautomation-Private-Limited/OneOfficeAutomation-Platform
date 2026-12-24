@@ -317,7 +317,16 @@ public final class Runner {
             if (b != null) return b.get();
             if (!types.containsKey(name)) throw new OoaException("VAR.UNDECLARED", "Variable '$" + name + "' is not declared",
                     "Declare '" + name + "' in the agent's variables.");
-            return values.get(name);
+            Object v = values.get(name);
+            // RU-065: a Credential variable's vault default is fetched the first time a step reads it, so an unused
+            // credential that is missing from the vault does not stop the run, and a missing one in use fails at that step
+            if (v instanceof Deferred d) { v = d.fetch.get(); values.put(name, v); }
+            return v;
+        }
+
+        /** A value read from the vault the first time it is used. Never shown: logs and the debugger mask it. */
+        record Deferred(java.util.function.Supplier<Object> fetch) {
+            @Override public String toString() { return SecureString.MASK; }
         }
 
         synchronized Object set(String name, Object value) {
@@ -517,6 +526,20 @@ public final class Runner {
             // K8: a connection saved under an input's former name still fills the renamed input
             if (conn.get("values") instanceof Map<?, ?> vals)
                 for (var e : spec.currentArgs((Map<String, Object>) vals).entrySet()) if (spec.input(e.getKey()).isPresent() && empty.test(e.getKey())) out.put(e.getKey(), e.getValue());
+            // manage review CN5: a header whose value comes from the vault ("headers.Name"), added unless the step sends that header itself
+            if (conn.get("credentials") instanceof Map<?, ?> creds && spec.input("headers").isPresent())
+                for (var e : ((Map<String, Object>) creds).entrySet()) {
+                    if (!e.getKey().startsWith("headers.")) continue;
+                    String header = e.getKey().substring(8);
+                    Map<String, Object> hs = out.get("headers") instanceof Map<?, ?> h ? new LinkedHashMap<>((Map<String, Object>) h) : new LinkedHashMap<>();
+                    if (hs.keySet().stream().anyMatch(k -> k.equalsIgnoreCase(header))) continue;
+                    CredentialVault vault = (CredentialVault) services.get("vault");
+                    if (vault == null) throw new OoaException("VAULT.UNAVAILABLE", "No vault configured for the headers of connection '" + name + "'", "Run the agent from One CommandCenter (which holds the vault), or set up the Private workspace's vault in Settings.");
+                    SecureString s = vault.getSecret(String.valueOf(e.getValue()), principal);
+                    secrets.add(s.reveal()); secureValues.add(s);
+                    hs.put(header, s);
+                    out.put("headers", hs);
+                }
             if (conn.get("credentials") instanceof Map<?, ?> creds)
                 for (var e : spec.currentArgs((Map<String, Object>) creds).entrySet()) {
                     if (spec.input(e.getKey()).isEmpty() || !empty.test(e.getKey())) continue;
@@ -573,15 +596,15 @@ public final class Runner {
 
         /** Whether a variable's value is never shown: a credential, a private variable, or a value that is one of the run's secrets. */
         boolean hidden(String name, Object v) {
-            return v instanceof SecureString || (name != null && scope.privates.contains(name)) || (v instanceof String str && secrets.contains(str));
+            return v instanceof SecureString || v instanceof Scope.Deferred || (name != null && scope.privates.contains(name)) || (v instanceof String str && secrets.contains(str));
         }
 
         /** A value with the run's secrets masked inside it: text has each secret replaced; other values that hold one are masked whole. */
         Object masked(Object v) {
-            if (v instanceof String str) { for (String sec : secrets) if (!sec.isEmpty()) str = str.replace(sec, SecureString.MASK); return str; }
+            if (v instanceof String str) return com.oneofficeautomation.sdk.SecretMask.apply(str, secrets);   // RU-019
             if (v instanceof Map || v instanceof List) {
                 String t = JsonLite.write(Values.toDisplay(v));
-                for (String sec : secrets) if (!sec.isEmpty() && t.contains(sec)) return SecureString.MASK;
+                if (!com.oneofficeautomation.sdk.SecretMask.apply(t, secrets).equals(t)) return SecureString.MASK;
             }
             return v;
         }
@@ -610,7 +633,7 @@ public final class Runner {
         String repr(String name, Object v) { return hidden(name, v) ? SecureString.MASK : Values.safeRepr(v, secrets); }
 
         void log(String level, String message, String stepId) {
-            for (String s : secrets) if (!s.isEmpty()) message = message.replace(s, SecureString.MASK);
+            message = com.oneofficeautomation.sdk.SecretMask.apply(message, secrets);   // RU-019: whole values, not inside words
             emit("log", stepId, logData(level, message));
         }
 
@@ -693,7 +716,7 @@ public final class Runner {
             Map<String, Object> outputs = new LinkedHashMap<>();
             for (Object o : (List<Object>) flow.getOrDefault("variables", List.of())) {
                 Map<String, Object> v = (Map<String, Object>) o;
-                if (java.util.Arrays.asList("output", "in_out").contains(v.get("direction"))) outputs.put((String) v.get("name"), scope.values.get(v.get("name")));
+                if (java.util.Arrays.asList("output", "in_out").contains(v.get("direction"))) outputs.put((String) v.get("name"), scope.values.get(v.get("name")) instanceof Scope.Deferred ? null : scope.values.get(v.get("name")));
             }
             // a private output is masked in the event; the result still carries it, for a parent agent
             Map<String, Object> shownOutputs = new LinkedHashMap<>(outputs);
@@ -727,6 +750,7 @@ public final class Runner {
                 if (isInput && inputs.containsKey(name) && !givenEmpty(inputs.get(name), (String) v.get("type"))) {
                     Object val = inputs.get(name);
                     if (val instanceof Map<?, ?> m && m.size() == 1 && m.containsKey("$credential")) {
+                        checkVaultRef(name, val);
                         CredentialVault vault = (CredentialVault) services.get("vault");
                         if (vault == null) throw new OoaException("VAULT.UNAVAILABLE", "No vault configured for credential inputs", "Run the agent from One CommandCenter (which holds the vault), or set up the Private workspace's vault in Settings.");
                         val = vault.getSecret(String.valueOf(m.get("$credential")), principal);
@@ -739,8 +763,14 @@ public final class Runner {
                     Object d = Values.deepCopy(v.get("default"));
                     // a Credential variable's default is a vault reference (real-world tests finding 7): fetched from the
                     // vault and masked as the run starts, as a vault reference given as an input is
-                    if ("Credential".equals(v.get("type")) && d != null) d = credentialArg(name, d);
-                    scope.set(name, d);
+                    if ("Credential".equals(v.get("type")) && d instanceof Map<?, ?> dm && dm.containsKey("$credential")) {
+                        final Object ref = d;
+                        checkVaultRef(name, ref);
+                        scope.values.put(name, new Scope.Deferred(() -> credentialArg(name, ref)));
+                    } else {
+                        if ("Credential".equals(v.get("type")) && d != null) d = credentialArg(name, d);
+                        scope.set(name, d);
+                    }
                 } else if (isInput && Boolean.TRUE.equals(v.get("required"))) {
                     throw new OoaException("RUN.INPUT_MISSING", "Required input '" + name + "' has no value",
                             v.get("description") != null ? (String) v.get("description") : "Provide a " + v.get("type") + " value for '" + name + "'.");
@@ -832,7 +862,7 @@ public final class Runner {
                 emit("run.resumed", null, data());
             }
             if (System.nanoTime() > deadlineNanos)
-                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
+                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner machines > Stop a run after), or split the agent.");
         }
 
         @SuppressWarnings("unchecked")
@@ -1103,6 +1133,11 @@ public final class Runner {
 
         @SuppressWarnings("unchecked")
         void execCore(Map<String, Object> step, String aid) {
+            // RU-022: a retry policy works on toolkit steps, Run subflow and Run agent; on other built-in steps it does
+            // nothing. Said in the run log (not refused), so agents saved with one keep running as before.
+            if (step.get("retry") != null && !CorePackage.RETRYABLE.contains(aid) && retryWarned.add(String.valueOf(step.get("id"))))
+                log("warning", "The retry policy of this core/" + aid + " step does nothing: retry works on toolkit steps, Run subflow and Run agent "
+                        + "(put the steps to retry in a subflow and give the Run subflow step the policy)", String.valueOf(step.get("id")));
             Map<String, Object> a = step.get("args") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             String sid = String.valueOf(step.get("id"));
             switch (aid) {
@@ -1172,11 +1207,11 @@ public final class Runner {
                     throw new StopSignal(failed, msg);
                 }
                 case "pause" -> pauseHere(a, sid);
-                case "run_bot" -> runChild(step, a);
+                case "run_bot" -> withStepRetry(step, sid, () -> runChild(step, a));
                 case "run_subflow" -> {
                     String name = optText(a.get("subflow"));
                     if (name == null) throw new OoaException("SUBFLOW.NOT_FOUND", "Run subflow has no subflow chosen", "Choose the subflow to run.");
-                    runSubflow(name.strip(), sid);
+                    withStepRetry(step, sid, () -> runSubflow(name.strip(), sid));
                 }
                 case "exit_subflow" -> {
                     // outside a subflow it reaches the run, which fails with FLOW.BAD_EXIT_SUBFLOW
@@ -2179,6 +2214,9 @@ public final class Runner {
         /** Phase 3.7: steps whose element a fallback locator found (self-healing), with the strategy; reported once the step ends. */
         final Map<String, String> healedSteps = new java.util.concurrent.ConcurrentHashMap<>();
 
+        /** RU-022: steps whose retry policy does nothing, already said in the run log (once per step, not per loop pass). */
+        final Set<String> retryWarned = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
         /** Emits step.healed {by} when the step healed (before its step.finished or step.failed); older servers ignore it. */
         void reportHealed(String sid) {
             String by = healedSteps.remove(sid);
@@ -2232,6 +2270,8 @@ public final class Runner {
                         try { v = Values.coerce(v, in.type().flowName(), in.name(), workDir); }
                         catch (OoaException e) {
                             // name the step's input, not a variable: "Input 'values' expects Dictionary, got List"
+                            if ("VAR.INVALID".equals(e.code()))   // "Input 'decimals': Cannot convert String value "two" to Number"
+                                throw new OoaException(e.code(), "Input '" + in.name() + "': " + e.getMessage(), e.suggestedFix(), false, null);
                             if (!"VAR.TYPE_MISMATCH".equals(e.code())) throw e;
                             throw new OoaException(e.code(), e.getMessage().replaceFirst("^Variable '", "Input '"),
                                     "Give " + in.name() + " a " + in.type().flowName() + (in.description().isEmpty() ? "." : ": " + in.description()), false, null);
@@ -2265,6 +2305,7 @@ public final class Runner {
                 if (m.size() != 1 || !(ref instanceof String r) || r.isBlank())
                     throw new ActionException("VAULT.BAD_REF", "Input '" + name + "' has a malformed vault reference",
                             "Write it as {\"$credential\": \"locker/credential/attribute\"}.");
+                checkVaultRef(name, v);
                 CredentialVault vault = (CredentialVault) services.get("vault");
                 if (vault == null) throw new OoaException("VAULT.UNAVAILABLE", "No vault is configured, so the credential for input '" + name + "' cannot be read",
                         "Run the agent where a vault is set up (One CommandCenter, or OOA_SECRET_... variables for local runs).");
@@ -2278,6 +2319,14 @@ public final class Runner {
             String plain = Values.text(v);
             if (plain.length() >= 4) secrets.add(plain);
             return v;
+        }
+
+        /** The one vault naming rule (RU-028, RU-060), checked before the vault is asked, with the same words everywhere. */
+        void checkVaultRef(String name, Object v) {
+            if (v instanceof Map<?, ?> m && m.get("$credential") instanceof String r) {
+                String why = com.oneofficeautomation.sdk.VaultNames.problem(r, 3, 3);
+                if (why != null) throw new ActionException("VAULT.BAD_REF", "'" + name + "': " + why, com.oneofficeautomation.sdk.VaultNames.fix());
+            }
         }
 
         /** A vault reference is only resolved in Credential fields; anywhere else it would be sent as text, so it is refused. */
@@ -2330,7 +2379,7 @@ public final class Runner {
             long start = System.nanoTime();
             long stepEnd = start + (long) Math.min(timeoutSeconds * 1e9, Long.MAX_VALUE / 4.0);
             if (deadlineNanos != Long.MAX_VALUE && start >= deadlineNanos)
-                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
+                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner machines > Stop a run after), or split the agent.");
             // the step's Watch for interruptions goes with it, so a UI toolkit's check on the worker sees the same scopes
             Watch caller = watch.get().copy();
             String inside = enclosing.get();   // and the step it is in, as the worker thread was made for an earlier step
@@ -2355,7 +2404,7 @@ public final class Runner {
                 worker.remove();
                 if (System.nanoTime() >= deadlineNanos && deadlineNanos < stepEnd)
                     throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration while a step was running; the step was stopped",
-                            "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
+                            "Raise the run time limit (Settings > Runner machines > Stop a run after), or split the agent.");
                 throw new OoaException("STEP.TIMEOUT", "Action did not finish within " + timeoutSeconds + " s",
                         "Raise timeoutSeconds on the step or check the target application.", true, null);
             } catch (ExecutionException e) {
@@ -2387,7 +2436,8 @@ public final class Runner {
             while (true) {
                 OoaException err;
                 try {
-                    Map<String, Object> raw = spec.currentArgs((Map<String, Object>) resolve(step.getOrDefault("args", Map.of())));
+                    Map<String, Object> raw = spec.currentArgs((Map<String, Object>) resolve(
+                            FormulaInputs.asExpressions(pid + "/" + aid, (Map<String, Object>) step.getOrDefault("args", Map.of()))));
                     String cn = step.get("connection") instanceof String s && !s.isBlank() ? s.strip() : connectedAs(pid);
                     if (cn != null) raw = withConnection(cn, pid, spec, raw);
                     Map<String, Object> args = prepareArgs(spec, raw);
@@ -2402,16 +2452,44 @@ public final class Runner {
                             "Report this to the toolkit publisher with the run id.");
                 }
                 if (!againAfterInterrupt && retryAfterInterrupt(sid, err)) { againAfterInterrupt = true; continue; }
-                List<Object> codes = policy.get("codes") instanceof List<?> l ? (List<Object>) l : null;
-                boolean retry = attempt < maxRetry && (codes != null ? !codes.isEmpty() && ErrorCodes.anyMatches(codes, err.code()) : err.retryable());
-                if (!retry) throw err;
+                if (!retries(policy, attempt, maxRetry, err)) throw err;
                 attempt++;
-                double delay = Values.toNumber(policy.getOrDefault("delayMs", BigDecimal.valueOf(500))).doubleValue() / 1000;
-                if ("exponential".equals(policy.get("backoff"))) delay *= Math.pow(2, attempt - 1);
-                emit("step.retry", sid, data("attempt", attempt, "code", err.code(), "delayMs", (long) (delay * 1000)));
-                sleep(delay);
+                waitBeforeRetry(policy, attempt, sid, err);
             }
             storeOutputs(step, result instanceof Map<?, ?> r ? (Map<String, Object>) r : Map.of());
+        }
+
+        /** Whether a step's retry policy runs it again after this error: within max, for the codes it names (or a retryable error). */
+        @SuppressWarnings("unchecked")
+        boolean retries(Map<String, Object> policy, int attempt, int maxRetry, OoaException err) {
+            List<Object> codes = policy.get("codes") instanceof List<?> l ? (List<Object>) l : null;
+            return attempt < maxRetry && (codes != null ? !codes.isEmpty() && ErrorCodes.anyMatches(codes, err.code()) : err.retryable());
+        }
+
+        void waitBeforeRetry(Map<String, Object> policy, int attempt, String sid, OoaException err) {
+            double delay = Values.toNumber(policy.getOrDefault("delayMs", BigDecimal.valueOf(500))).doubleValue() / 1000;
+            if ("exponential".equals(policy.get("backoff"))) delay *= Math.pow(2, attempt - 1);
+            emit("step.retry", sid, data("attempt", attempt, "code", err.code(), "delayMs", (long) (delay * 1000)));
+            sleep(delay);
+        }
+
+        /**
+         * RU-022: Run subflow and Run agent steps follow their own retry policy, as toolkit steps do: the subflow or the
+         * child agent runs again when it fails with a code the policy names. (The agent-wide policy stays for toolkit
+         * steps, whose failures it was written for.)
+         */
+        @SuppressWarnings("unchecked")
+        void withStepRetry(Map<String, Object> step, String sid, Runnable body) {
+            Map<String, Object> policy = step.get("retry") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            int maxRetry = Values.toNumber(policy.getOrDefault("max", BigDecimal.ZERO)).intValue();
+            for (int attempt = 0; ; ) {
+                try { body.run(); return; }
+                catch (OoaException err) {
+                    if ("RUN.CANCELLED".equals(err.code()) || RunSuspension.CODE.equals(err.code()) || !retries(policy, attempt, maxRetry, err)) throw err;
+                    attempt++;
+                    waitBeforeRetry(policy, attempt, sid, err);
+                }
+            }
         }
 
         @SuppressWarnings("unchecked")
@@ -2422,7 +2500,14 @@ public final class Runner {
                     throw new ActionException("ACTION.OUTPUT_MISSING", "Action did not return output '" + e.getKey() + "'", "Update the toolkit; it did not return an output it declares.");
                 Object v = result.get(e.getKey());
                 if (v instanceof SecureString s) { secrets.add(s.reveal()); secureValues.add(s); }
-                Object stored = scope.set(String.valueOf(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v));
+                Object stored;
+                try { stored = scope.set(String.valueOf(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v)); }
+                catch (OoaException te) {
+                    // RU-043: say which output went where, and what it is (a Table, not a Dictionary)
+                    if (!"VAR.TYPE_MISMATCH".equals(te.code())) throw te;
+                    throw new OoaException(te.code(), "Output '" + e.getKey() + "' is a " + Values.typeName(v) + ", which variable '" + e.getValue() + "' cannot hold: " + te.getMessage(),
+                            "Store it in a variable of type " + Values.typeName(v) + ", or change the type of '" + e.getValue() + "'.", false, null);
+                }
                 emit("variable.set", String.valueOf(step.get("id")), data("name", e.getValue(), "value", repr(String.valueOf(e.getValue()), stored)));
             }
         }

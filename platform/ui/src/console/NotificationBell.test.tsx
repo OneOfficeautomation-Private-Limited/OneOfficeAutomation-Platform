@@ -111,6 +111,23 @@ describe("Notification settings (G2 N2)", () => {
     expect(api.setNotificationPref).toHaveBeenLastCalledWith({ event: "run.failed", reset: true });
   });
 
+  it("says why no e-mail comes, and saves the summary choice (N3)", async () => {
+    const api = fakeApi({
+      notificationPrefs: vi.fn().mockResolvedValue({ ...prefs(), mail: { ready: false, has_address: true, summary_every: "daily", summary_hour: 8 } }),
+      setNotificationPref: vi.fn().mockResolvedValue({ ...prefs(), mail: { ready: false, has_address: true, summary_every: "hourly", summary_hour: 8 } }),
+    });
+    render(<NotificationBell api={api} user={user(["runs.view"])} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications: 2 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notification settings" }));
+    expect(await screen.findByText(/No e-mail is sent yet/)).toBeTruthy();
+    const every = screen.getByLabelText("Summary e-mail") as HTMLSelectElement;
+    expect(every.value).toBe("daily");
+    expect(screen.getByRole("option", { name: "Every day at 08:00" })).toBeTruthy();
+    fireEvent.change(every, { target: { value: "hourly" } });
+    expect(api.setNotificationPref).toHaveBeenCalledWith({ summary_every: "hourly" });
+    await waitFor(() => expect((screen.getByLabelText("Summary e-mail") as HTMLSelectElement).value).toBe("hourly"));
+  });
+
   it("administrators set defaults for everyone or a role, and lock them", async () => {
     const defaults = { channels: ["in_app", "email_now", "summary"],
       events: [{ event: "run.failed", label: "A run failed", severity: "error", catalogue: { in_app: true, email_now: false, summary: true, locked: false, from: "default" } }],

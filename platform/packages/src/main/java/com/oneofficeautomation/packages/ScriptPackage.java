@@ -14,6 +14,9 @@ import java.util.*;
  */
 @OoaPackage(id = "ooa.script", name = "Scripts", version = "1.0.0", description = "Run PowerShell, Python, JavaScript and VBScript with arguments and captured output.")
 public final class ScriptPackage {
+    /** A script that is on the computer the agent was made on, and not on this runner (full product test). */
+    static final String ELSEWHERE = "Check the path. If the script is on another computer: upload it on the Agents page under Files, then add it to the agent under Files from One CommandCenter.";
+
 
     private Map<String, Object> run(ActionContext ctx, List<String> interpreters, List<String> preArgs, String ext, String script, String file,
                                     List<Object> args, String input, double timeout, boolean fail) {
@@ -34,7 +37,7 @@ public final class ScriptPackage {
         Path target;
         if (file != null && !file.isBlank()) {
             target = ctx.resolvePath(file);
-            if (!Files.isRegularFile(target)) throw new ActionException("FILE.NOT_FOUND", "Script not found: " + target, "Check the path.");
+            if (!Files.isRegularFile(target)) throw new ActionException("FILE.NOT_FOUND", "Script not found: " + target, ELSEWHERE);
         } else if (script != null && !script.isBlank()) {
             try {
                 temp = Files.createTempFile("ooa-script-", ext);
@@ -207,7 +210,7 @@ public final class ScriptPackage {
             if (!"SCRIPT.INTERPRETER_NOT_FOUND".equals(e.code()) || !ProcessRunner.WINDOWS || (interpreter != null && !interpreter.isBlank())) throw e;
             ctx.info("Node.js is not installed; running the script with Windows JScript (console.log, process.argv and process.exit work; Node modules do not)");
             Path src = file != null && !file.isBlank() ? ctx.resolvePath(file) : null;
-            if (src != null && !Files.isRegularFile(src)) throw new ActionException("FILE.NOT_FOUND", "Script not found: " + src, "Check the path.");
+            if (src != null && !Files.isRegularFile(src)) throw new ActionException("FILE.NOT_FOUND", "Script not found: " + src, ELSEWHERE);
             return jscript(ctx, src, script, null, null, args, input, timeout, fail, workingFolder, environment);
         }
     }
@@ -338,7 +341,7 @@ public final class ScriptPackage {
         }
         if (file == null || file.isBlank()) throw new ActionException("SCRIPT.NO_SOURCE", "Give the " + language + " file or type the script", "Fill in file or script.");
         Path p = ctx.resolvePath(file);
-        if (!Files.isRegularFile(p)) throw new ActionException("FILE.NOT_FOUND", language + " file not found: " + p, "Check the path.");
+        if (!Files.isRegularFile(p)) throw new ActionException("FILE.NOT_FOUND", language + " file not found: " + p, ELSEWHERE);
         return p;
     }
 
@@ -638,7 +641,7 @@ public final class ScriptPackage {
         String code = script;
         if (file != null && !file.isBlank()) {
             Path p = ctx.resolvePath(file);
-            if (!Files.isRegularFile(p)) throw new ActionException("FILE.NOT_FOUND", "Script not found: " + p, "Check the path.");
+            if (!Files.isRegularFile(p)) throw new ActionException("FILE.NOT_FOUND", "Script not found: " + p, ELSEWHERE);
             if (!s.language.equals("vbscript"))
                 return sessionResult(ctx, s.send(ctx, JsonLite.write(Map.of("op", "file", "path", p.toAbsolutePath().toString())), timeout), fail, s.language);
             try { code = Files.readString(p, StandardCharsets.ISO_8859_1); } catch (IOException e) { throw new ActionException("FILE.IO_ERROR", e.getMessage(), "Check the file."); }

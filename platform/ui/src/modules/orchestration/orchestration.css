@@ -106,6 +106,7 @@
 .wfe-branch { border-bottom: 1px dashed var(--ui-border); padding-bottom: 6px; }
 .wfe-assignee { display: flex; flex-direction: column; gap: 6px; }
 .wfe-page { padding: 14px 16px; max-width: 760px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.wfe-page.is-wide { max-width: none; }   /* a table uses the page's width, as everywhere (L4-11) */
 .wfe-radio { border: 0; padding: 0; margin: 0; }
 .wfe-radio legend { font-weight: 600; margin-bottom: 4px; }
 .wfe-problems { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
@@ -123,3 +124,8 @@
 .wfe-body:has(> .ui-panel-strip-right) { grid-template-columns: 220px minmax(0, 1fr) 40px; }
 .wfe-body:has(> .ui-panel-strip-left):has(> .ui-panel-strip-right) { grid-template-columns: 40px minmax(0, 1fr) 40px; }
 .wfe-palette > .ui-panel-bar, .wfe-props > .ui-panel-bar { margin: -10px -12px 8px; }
+
+/* Run review part 2 (W9): the question asked before acting on selected workflow runs (a reason, or who gets the tasks) */
+.cc-wf-ask { flex-wrap: wrap; }
+.cc-wf-ask .ui-input { min-width: 220px; max-width: 360px; }
+.cc-wf-ask-to { min-width: 240px; }

@@ -1,6 +1,7 @@
 package com.oneofficeautomation.controlroom.repository;
 
 import com.oneofficeautomation.controlroom.NetGuard;
+import com.oneofficeautomation.controlroom.Platform;
 import com.oneofficeautomation.controlroom.ControlRoom;
 import com.oneofficeautomation.controlroom.Db;
 import com.oneofficeautomation.controlroom.Security;
@@ -128,6 +129,8 @@ public final class Lifecycle {
                 if (!Security.sha256(content).equals(a.get("sha256"))) throw new OoaException("CR.BAD_BUNDLE", "The content of " + a.get("path") + " does not match its SHA-256", "Export the bundle again from the source One CommandCenter; do not change it on the way.");
                 Map<String, Object> flow = (Map<String, Object>) JsonLite.parse(content);
                 cr.folders.require(by, path, production ? "manage" : "edit", "import agents");
+                cr.folders.requireNewName(path);
+                if (production && !(mode.equals("skip") && db.one("SELECT path FROM bots WHERE path = ?", path) != null)) cr.requireReplaceLive(by, path);
                 Map<String, Object> existing = db.one("SELECT path, deleted_at, latest_version FROM bots WHERE path = ?", path);
                 Map<String, Object> sameId = db.one("SELECT path FROM bots WHERE bot_id = ? AND path <> ?", a.get("bot_id"), path);
                 if (sameId != null) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + a.get("bot_id") + "' is already used here by " + sameId.get("path"), "Give one of the two agents another id (the Agent id in its details), then import again.");
@@ -135,6 +138,7 @@ public final class Lifecycle {
                 if (existing != null && mode.equals("skip")) { r.put("status", "skipped"); r.put("version", existing.get("latest_version")); results.add(r); continue; }
                 List<Map<String, Object>> problems = cr.problemsOf(path, flow);
                 if (!problems.isEmpty()) throw new OoaException("CR.INVALID_BOT", problems.size() + " validation problem(s): " + problems.get(0).get("message"), "Open the agent in the source One CommandCenter, fix the problems Check now lists, and export it again.", false, Map.of("problems", problems));
+                cr.requireMayBuild(by, flow);   // the seat and its limits, as at check-in; last, so only an agent that can be stored takes a seat
                 r.put("status", existing == null ? "created" : "updated");
                 toStore.add(new Object[]{path, flow, a, r});
             } catch (OoaException e) {
@@ -163,20 +167,28 @@ public final class Lifecycle {
         return Map.of("ok", true, "imported", toStore.size(), "results", results);
     }
 
+    /** The addresses agents may be promoted to, for the Promote dialog. */
+    public Map<String, Object> targets(User by) {
+        cr.require(by, "lifecycle.export", "promote agents");
+        return Map.of("targets", cr.platform.promotionTargets());
+    }
+
     /**
      * Exports the agents here and imports them into another One CommandCenter. The API key for the other One CommandCenter is
-     * read from a vault folder the caller may use, and is sent only to that One CommandCenter.
+     * read from a vault folder the caller may use. It is a stored secret, so it leaves only for an address an administrator
+     * listed in Settings, and only encrypted (or to this computer).
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> promote(User by, Map<String, Object> req, String ip) {
         cr.require(by, "lifecycle.export", "promote agents");
         String target = String.valueOf(req.getOrDefault("target_url", "")).trim().replaceAll("/+$", "");
         if (!target.matches("^https?://[^\\s/]+(:\\d+)?(/\\S*)?$")) throw new OoaException("CR.BAD_INPUT", "target_url is the other One CommandCenter's address, e.g. https://cc-prod.example.com");
-        // Settings: agents go only to the One CommandCenters listed there (the promotion targets)
+        if (!Platform.encryptedOrHere(target)) throw new OoaException("CR.BAD_INPUT", "Agents are promoted only over https: the API key would travel unencrypted to " + target, "Give the https address of the other One CommandCenter.");
+        // Settings: agents go only to the One CommandCenters listed there (the promotion targets); none listed: nowhere
         List<String> allowed = cr.platform.promotionTargets();
-        if (!allowed.isEmpty() && !allowed.contains(target.toLowerCase(Locale.ROOT))) {
+        if (!allowed.contains(target.toLowerCase(Locale.ROOT))) {
             cr.audit.record(by.username(), "lifecycle.promote", "bundle", target, "not one of the promotion targets in Settings", "failed", ip);
-            throw new OoaException("CR.TARGET_NOT_ALLOWED", "Agents may be promoted only to the One CommandCenters listed in Settings", "Allowed: " + String.join(", ", allowed));
+            throw new OoaException("CR.TARGET_NOT_ALLOWED", "Agents may be promoted only to the One CommandCenters listed in Settings", allowed.isEmpty() ? "No address is listed yet. An administrator adds it in Settings > Agents and repository > Promote agents only to." : "Allowed: " + String.join(", ", allowed));
         }
         String ref = String.valueOf(req.getOrDefault("api_key_ref", ""));
         String[] p = ref.split("/");
@@ -199,7 +211,7 @@ public final class Lifecycle {
                     .POST(HttpRequest.BodyPublishers.ofString(JsonLite.write(body))).build(), HttpResponse.BodyHandlers.ofString());
         } catch (java.io.IOException e) {
             cr.audit.record(by.username(), "lifecycle.promote", "bundle", target, Map.of("error", String.valueOf(e.getMessage())), "failed", ip);
-            throw new OoaException("CR.PROMOTE_FAILED", "Cannot reach " + target + ": " + e.getMessage(), "Check the address and that the other One CommandCenter is running.", true, null);
+            throw new OoaException("CR.PROMOTE_FAILED", "Cannot reach " + target + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the address and that the other One CommandCenter is running.", true, null);
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Interrupted", "Start the import again."); }
         Object parsed;
         try { parsed = JsonLite.parse(res.body()); } catch (IllegalArgumentException e) { parsed = Map.of("raw", res.body().length() > 300 ? res.body().substring(0, 300) : res.body()); }

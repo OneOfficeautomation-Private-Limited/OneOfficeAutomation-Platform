@@ -33,7 +33,7 @@ inside another packaged app. For operations and support teams.
 | Backups | Settings > Backups status, audit trail | Last backup older than `backup_hours` + margin |
 | Certificate expiry | `ooa check` (WARN under 30 days), `ooa tls show` | Under 30 days |
 | Licence | Licenses page, reminder e-mails (30, 15, 7, 3, 2, 1 days) | Expiring |
-| Audit integrity | Audit Trail > Verify integrity | Not valid |
+| Audit integrity | Audit trail > Verify integrity | Not valid |
 | Service state | Windows Services / `systemctl` / orchestrator | Restarting repeatedly |
 | Run failures, backlog, runners, memory | `GET /metrics` (Prometheus) | `ooa_runs_finished_total{status="failed"}` rising, `ooa_queue_items` growing, `ooa_runners{state="online"}` low, `ooa_up{part="database"} 0` |
 | Event deliveries | Administration > Event subscriptions; `ooa_events_total` | Failures in a row, `outcome="dropped"` rising |

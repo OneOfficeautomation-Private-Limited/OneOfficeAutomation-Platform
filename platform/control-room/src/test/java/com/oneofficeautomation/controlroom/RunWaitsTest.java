@@ -273,6 +273,8 @@ class RunWaitsTest {
         String old = running();
         cr.finish(dev, old, Map.of("status", "success"));
         db.update("UPDATE runs SET created = ?, finished = ? WHERE id = ?", Instant.now().minusSeconds(3 * 86_400), Instant.now().minusSeconds(2 * 86_400), old);
+        // the runs were counted in the figures when they ended (monitor review X1); moved back in time by hand, they are counted again
+        cr.figures.rollup.recount(Instant.now().minusSeconds(4 * 86_400), Instant.now().plusSeconds(60));
 
         Map<String, Object> d = cr.dashboard(admin, null);
         String since = Instant.now().minusSeconds(86_400).toString();
@@ -304,5 +306,35 @@ class RunWaitsTest {
                 + "resumed_run_id, payload, created, created_by, run_as, device_id, pool_id, finished FROM run_waits WHERE 1 = 0"));
             assertTrue(Db.ddl("CREATE UNIQUE INDEX run_waits_token ON run_waits (token_hash) WHERE token_hash IS NOT NULL", true).contains("WHERE"), "SQL Server keeps the filter");
         }
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void aRunThatSuspendsAndResumesIsOneRunInTheList() {
+        // RU-063: a run that suspends twice is listed once, as its latest part, which names where the chain started
+        String first = running();
+        Map<String, Object> s1 = suspend(first, Map.of("kind", "time", "ref", "60"));
+        finishSuspended(first);
+        due((String) s1.get("wait_id"));
+        assertEquals(1, cr.runWaits.tick());
+        String second = (String) waitOf(first).get("resumed_run_id");
+        Map<String, Object> job = null;
+        for (int i = 0; i < 50 && !second.equals(job == null ? null : job.get("run_id")); i++) job = cr.claimNext(dev);
+        assertEquals(second, job.get("run_id"));
+        Map<String, Object> s2 = suspend(second, Map.of("kind", "time", "ref", "60"));
+        finishSuspended(second);
+        due((String) s2.get("wait_id"));
+        assertEquals(1, cr.runWaits.tick());
+        String third = (String) waitOf(second).get("resumed_run_id");
+        java.util.function.Function<Map<String, String>, List<Map<String, Object>>> page = q -> (List<Map<String, Object>>) cr.runsPage(admin, q).get("runs");
+        List<String> ids = page.apply(Map.of("limit", "500")).stream().map(r -> (String) r.get("id")).toList();
+        assertTrue(ids.contains(third), "the latest part is listed");
+        assertFalse(ids.contains(first) || ids.contains(second), "the parts that were carried on are not listed again");
+        Map<String, Object> row = page.apply(Map.of("limit", "500")).stream().filter(r -> third.equals(r.get("id"))).findFirst().orElseThrow();
+        assertEquals(second, row.get("resumed_from"));
+        assertEquals(first, row.get("first_run"));
+        assertFalse(page.apply(Map.of("filter", "suspended", "limit", "500")).stream().anyMatch(r -> first.equals(r.get("id")) || second.equals(r.get("id"))));
+        List<String> all = page.apply(Map.of("limit", "500", "resumed", "show")).stream().map(r -> (String) r.get("id")).toList();
+        assertTrue(all.containsAll(List.of(first, second, third)), "resumed=show lists every part");
+        assertFalse(cr.runs(admin, "suspended", 500).stream().anyMatch(r -> first.equals(r.get("id"))));
     }
 }

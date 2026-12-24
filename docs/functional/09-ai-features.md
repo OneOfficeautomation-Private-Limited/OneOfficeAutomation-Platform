@@ -2,21 +2,21 @@
 
 ## What this covers
 
-The AI capabilities of ONEOFFICEAUTOMATION and the controls around them: Model Connections (providers, roles,
+The AI capabilities of ONEOFFICEAUTOMATION and the controls around them: Model connections (providers, roles,
 budgets and limits, personal-data masking, content check, connection test), AI governance, the AI calls of a run,
-Prompt Skills, the generative AI, AI agent and web goal agent actions, Knowledge Q&A, document extraction with
+Prompt skills, the generative AI, AI agent and web goal agent actions, Knowledge Q&A, document extraction with
 confidence, the Studio assistant, AI assistants connecting over the Model Context Protocol (MCP), the AI agents
 overview and people's feedback on AI answers.
 
 ## Contents
 
-1. Model Connections
+1. Model connections
 2. Budgets and call limits
 3. Personal-data masking and the content check
 4. Testing a connection
 5. How connections reach a run
 6. AI calls of a run and AI governance
-7. Prompt Skills
+7. Prompt skills
 8. Generative AI actions
 9. AI agents
 10. Web goal agent
@@ -27,9 +27,9 @@ overview and people's feedback on AI answers.
 15. AI agents overview and feedback on answers
 16. Retention, permissions and audit
 
-## 1. Model Connections
+## 1. Model connections
 
-Model Connections (Manage > Model Connections, `connections.manage`) are named AI model connections that agents
+Model connections (Manage > Model connections, `connections.manage`) are named AI model connections that agents
 choose by name in the Prompt Skill, AI agent, generative AI, knowledge and web goal agent actions.
 
 | Field | Rule |
@@ -164,7 +164,7 @@ only, and shows the answer and the time. The tester must be a consumer of the ke
 
 When a runner claims a run, it receives the connections the run's user may use (by role), with keys as vault references
 only, plus their limits, analyzer address, content check, fallback, data region and retirement date. The first allowed connection is the default. Keys are
-fetched just in time as the run's user. Studio test runs use Studio's own Model Connections (Studio top bar).
+fetched just in time as the run's user. Studio test runs use Studio's own Model connections (Studio top bar).
 
 ## 6. AI calls of a run and AI governance
 
@@ -184,9 +184,9 @@ Every model call made by a run is reported with the run's result and kept:
   agent and person, cost per currency (in the figures, per agent, per model and on each call), masking and tool use,
   and the latest calls with their fingerprints.
 
-## 7. Prompt Skills
+## 7. Prompt skills
 
-Prompt Skills (Build > Prompt Skills) are reviewed prompt templates that agents run with the Prompt Skills toolkit
+Prompt skills (Build > Prompt skills) are reviewed prompt templates that agents run with the Prompt skills toolkit
 (`ooa.ai_skills/run`).
 
 | Property | Rule |
@@ -208,7 +208,7 @@ Permissions: `skills.view` to see and use, `skills.manage` to create and change,
 ## 8. Generative AI actions
 
 The generative AI toolkit (`ooa.genai`) sends prompts to a connection for tasks such as summarising, classifying,
-extracting, translating and analysing sentiment, entities and language. Every call goes through Model Connections,
+extracting, translating and analysing sentiment, entities and language. Every call goes through Model connections,
 so roles, budgets, limits, masking, content checks and the AI calls record apply.
 
 ## 9. AI agents
@@ -272,7 +272,7 @@ Seeing an entry needs View on its folder. Adding, changing, switching off, delet
 `outside_tools.manage` (administrators at first) and Manage on the entry's folder (on the old and the new folder when
 it moves). **Test connection** reads the token for that test only (the tester must use its vault folder) and shows the
 MCP server's name and tools, or the A2A agent's card (name, version, description, skills). Every change and test is in
-the Audit Trail (`outside_tool.create`, `update`, `enable`, `disable`, `delete`, `test`).
+the Audit trail (`outside_tool.create`, `update`, `enable`, `disable`, `delete`, `test`).
 
 **In an AI agent step** (`outside_tools`), the runner asks One CommandCenter for each entry by name while the step runs.
 One CommandCenter answers only when the agent's folder is the entry's folder or below it and the entry is switched on
@@ -313,7 +313,7 @@ The Knowledge Q&A toolkit (`ooa.knowledge`) answers questions from a company's o
 
 Keep the index as a repository file so runs that need it receive it; rebuild it when documents change.
 
-Embedding and answer calls go through Model Connections, so their budgets, masking and the run's AI calls apply.
+Embedding and answer calls go through Model connections, so their budgets, masking and the run's AI calls apply.
 Build the index with a saved connection for the embeddings: the index remembers its name, so Search and Ask reach the
 same embedding model by themselves. An index built with a model set up on the step needs its key given again on
 Search and Ask (**API key**, or an **Embedding connection**); without it they warn and search by words only.
@@ -339,7 +339,7 @@ only when the name is free; inserted steps get fresh ids and stay selected for r
 | OAuth checks | Signature, issuer, audience (`mcp_oauth_audience`), expiry and, when set, scope (`mcp_oauth_scope`); the token must belong to an existing, enabled account; it works for MCP only, never as a console session. Assistants find the issuer at `/.well-known/oauth-protected-resource`, and a 401 points them there. |
 | What is offered | The agents an administrator lists (Settings > AI assistants, `mcp_agents`) that the user may run (Run access on the agent's folder, checked for both listing and calling since Phase 4.9f), with their inputs as the tool's input schema; Credential inputs are never offered |
 | Runner, wait | The runner given in `mcp_runner`; each call waits up to `mcp_timeout_seconds` (10-3600, default 120) |
-| Runs | Normal runs with source `mcp` at priority 5, as that user and with their permissions, in Agent Activity and the audit trail |
+| Runs | Normal runs with source `mcp` at priority 5, as that user and with their permissions, in Agent activity and the audit trail |
 
 ## 15. AI agents overview and feedback on answers
 
@@ -391,9 +391,9 @@ the run, and the agent is taken from the run. Feedback is audited as `ai.feedbac
 | Add, change, test and delete outside tools | `outside_tools.manage` and Manage on the entry's folder |
 | See AI governance and Monitor > AI agents | `audit.view` |
 | Give feedback on an AI answer | Any signed-in person; for an answer about a run, `runs.view` and access to the run's folder |
-| See and run Prompt Skills | `skills.view` |
-| Create and change own Prompt Skills | `skills.manage` |
-| Change anyone's Prompt Skills | `skills.all` |
+| See and run Prompt skills | `skills.view` |
+| Create and change own Prompt skills | `skills.manage` |
+| Change anyone's Prompt skills | `skills.all` |
 
 ## Related documents
 

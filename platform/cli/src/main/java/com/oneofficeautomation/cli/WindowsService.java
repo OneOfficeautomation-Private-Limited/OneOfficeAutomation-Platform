@@ -181,6 +181,16 @@ final class WindowsService {
         }
     }
 
+    /**
+     * A PowerShell call for a script. The script goes as -EncodedCommand: given as -Command, Java does not escape the
+     * double quotes inside it, Windows drops them, and the task got its arguments without quotes, so the runner did not
+     * start (-Dooa.runner.task=OOA Runner made Java look for a class named Runner; real-user re-test, 19 Dec 2026).
+     */
+    static List<String> powershell(String script) {
+        String encoded = java.util.Base64.getEncoder().encodeToString(script.getBytes(java.nio.charset.StandardCharsets.UTF_16LE));
+        return List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded);
+    }
+
     private static int exec(List<String> cmd) throws Exception {
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
         String out = new String(p.getInputStream().readAllBytes());
@@ -270,7 +280,9 @@ final class WindowsService {
         String config = o.getOrDefault("config", com.oneofficeautomation.agent.Agent.defaultConfig().toString());
         String ws = o.getOrDefault("workspace", Path.of(System.getProperty("user.home"), "OOA Agent Workspace").toString());
         if (!Files.exists(Path.of(config))) { System.err.println("Register the runner first: ooa agent register --url ... --key ..."); return 1; }
-        List<String> cmd = new ArrayList<>(javaCommand(home, "agent", "start", "--config", config, "--workspace", ws));
+        // RU-057: the task starts the supervisor, which keeps the runner running and writes its log (agent start alone
+        // stayed stopped after a crash: the task's restart setting only covers a task that fails to start)
+        List<String> cmd = new ArrayList<>(javaCommand(home, "agent", "supervise", "--config", config, "--workspace", ws));
         cmd.add(1, "-Dooa.runner.task=OOA Runner");   // after an update the runner starts this task again
         String java = cmd.get(0).replace("java.exe", "javaw.exe");   // no console window at sign-in
         String args = commandLine(cmd.subList(1, cmd.size()));
@@ -279,7 +291,7 @@ final class WindowsService {
             + "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew;"
             + "Register-ScheduledTask -TaskName 'OOA Runner' -Action $a -Trigger $t -Settings $s -Force -Description 'ONEOFFICEAUTOMATION runner: runs agents from One CommandCenter in this signed-in session.' | Out-Null;"
             + "Start-ScheduledTask -TaskName 'OOA Runner'";
-        int rc = exec(List.of("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps));
+        int rc = exec(powershell(ps));
         if (rc == 0) System.out.println("The runner starts when you sign in (task 'OOA Runner') and is starting now. Remove it with: ooa agent uninstall-task");
         return rc;
     }

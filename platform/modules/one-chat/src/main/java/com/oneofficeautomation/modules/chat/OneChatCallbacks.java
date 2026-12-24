@@ -164,6 +164,7 @@ final class OneChatCallbacks {
         out.put("tenant", tokens.tenant());
         out.put("area", area);
         out.put("language", settings.language(u, area));
+        out.put("language_name", AssistantSettings.languageName(settings.language(u, area)));   // G4: another language is its name
         Map<String, Object> may = new LinkedHashMap<>();
         may.put("view_runs", ctx.can(u, "runs.view"));
         may.put("start_runs", ctx.can(u, "runs.start"));
@@ -289,10 +290,10 @@ final class OneChatCallbacks {
         return out;
     }
 
-    // ---- model calls and the Audit Trail ----
+    // ---- model calls and the Audit trail ----
 
     /**
-     * One model call through One Model Connections with the area's settings for the person: the person's limit (429),
+     * One model call through One Model connections with the area's settings for the person: the person's limit (429),
      * a connection they may use (the area's model by default), masking, the wait time and the record of the call.
      */
     @SuppressWarnings("unchecked")
@@ -326,7 +327,7 @@ final class OneChatCallbacks {
         return out;
     }
 
-    /** An Audit Trail entry as the person; the action starts with the area (chat. or studio.). */
+    /** An Audit trail entry as the person; the action starts with the area (chat. or studio.). */
     Map<String, Object> audit(PersonTokens.Person p, Map<String, Object> b) {
         String action = b.get("action") == null ? "" : String.valueOf(b.get("action")).trim();
         if (!action.matches((p.area().equals("studio") ? "studio" : "chat") + "\\.[a-z0-9_.]{1,60}"))
@@ -386,7 +387,10 @@ final class OneChatCallbacks {
         String user = p.user().username(), hash = hash(inputs);
         boolean ask = !risk.equals("R0") || rule.startsWith("ask");
         if (confirmationId.isEmpty()) {
-            if (!ask) return done(cp, kind, target, doIt, null);
+            if (!ask) {
+                try { chat.checkActionRate(cp); } catch (ChatPlatform.Refused e) { return refused("refused", e.getMessage()); }
+                return done(cp, kind, target, doIt, null);
+            }
             String id = ModuleContext.id("cnf");
             Instant expires = now().plus(CONFIRMATION_TTL);
             String reason = !risk.equals("R0") ? null : rule.equals("ask_person") ? "You asked to be asked before anything runs or changes."
@@ -413,6 +417,8 @@ final class OneChatCallbacks {
         if (expires.isBefore(now())) throw new OoaException("CR.CONFLICT", "This confirmation has expired (10 minutes)", "Show the person a new summary and ask again.");
         if (p.id().equals(c.get("token_id")) || p.issued() < ((Number) c.get("issued_at")).longValue())
             throw new OoaException("CR.FORBIDDEN", "The yes must come from a later message of the person", "Show the summary, and call again with the person token of the message where they said yes.");
+        // run review C10: the same per-person limit on runs and approvals started from chat as the built-in engine
+        try { chat.checkActionRate(cp); } catch (ChatPlatform.Refused e) { return refused("refused", e.getMessage()); }
         if (ctx.db().update("UPDATE onechat_confirmations SET used = ? WHERE id = ? AND used = ?", true, confirmationId, false) == 0)
             throw new OoaException("CR.CONFLICT", "This confirmation was already used", "Each yes is used once; ask again for another run.");
         if (risk.equals("R3")) {
@@ -601,7 +607,7 @@ final class OneChatCallbacks {
                     catch (OoaException e) { message = "Approved by " + approver.username() + ", but it could not be done: " + e.getMessage(); }
                 }
             } else {
-                ChatBot bot = "never".equals(chat.policy(as, "agents")) ? null : chat.agents(as).stream().filter(x -> x.path().equals(target)).findFirst().orElse(null);
+                ChatBot bot = "never".equals(chat.policy(as, "agents")) ? null : chat.agents(as, true).stream().filter(x -> x.path().equals(target)).findFirst().orElse(null);
                 if (bot == null) message = "Approved by " + approver.username() + ", but " + requester + " may no longer run it, so nothing was started.";
                 else {
                     name = bot.name();

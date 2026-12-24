@@ -152,7 +152,7 @@ export const NOT_RELEASABLE: readonly string[] = ["executable", "password"];
 
 /**
  * A DocFlow plug-in (plug-in contract 2.0, GET /api/docs/v2/plugins, DocFlow 4.0): what it does (kind), how it runs
- * (inside DocFlow or as its own service), whether it works offline, its licence and cost, whether it masks personal
+ * (inside DocFlow or as its own service), whether it works offline, its license and cost, whether it masks personal
  * data itself, a service's address and when it was last checked, and the manifest's notes.
  */
 export interface Plugin {

@@ -26,6 +26,13 @@ public final class DocFlowConfig {
 
     private DocFlowConfig() { }
 
+    /** Manage review V3: the token is bound to "ooa-docflow:" + its key name, so the rotation re-encrypts it like the database file. */
+    public static final com.oneofficeautomation.controlroom.vault.VaultRotationHooks.Hook ROTATION = new com.oneofficeautomation.controlroom.vault.VaultRotationHooks.Hook() {
+        @Override public java.util.List<com.oneofficeautomation.controlroom.vault.VaultRotationHooks.ConfigFile> configFiles(Path dataDir) {
+            return java.util.List.of(new com.oneofficeautomation.controlroom.vault.VaultRotationHooks.ConfigFile(file(dataDir), "ooa-docflow:"));
+        }
+    };
+
     public static Path file(Path data) { return data.resolve("config").resolve("ooa-docflow.properties"); }
 
     public static Properties load(Path data) {
@@ -63,6 +70,7 @@ public final class DocFlowConfig {
             catch (IOException e) { throw new IllegalStateException("Cannot write " + f + ": " + e.getMessage(), e); }
         }
         DbConfig.setValue(f, "url", url);
-        DbConfig.setValue(f, "token", "enc:" + vault.encrypt(token, BOUND));
+        // manage review V3: encrypted and written while no key rotation runs
+        vault.sealing(() -> DbConfig.setValue(f, "token", "enc:" + vault.encrypt(token, BOUND)));
     }
 }

@@ -49,6 +49,18 @@ public final class RunWorker {
         return job.get("max_run_seconds") instanceof Number n && n.doubleValue() > 0 ? n.doubleValue() : DEFAULT_MAX_RUN_SECONDS;
     }
 
+    /** From here on, what the run prints goes to its own log; a worker started ahead did not know the run yet. */
+    static void logTo(Path workspace, Object runId) {
+        if (!(runId instanceof String id) || !id.matches("[A-Za-z0-9_-]+")) return;
+        try {
+            Path f = workspace.resolve("logs").resolve(id + ".log");
+            java.nio.file.Files.createDirectories(f.getParent());
+            PrintStream log = new PrintStream(new FileOutputStream(f.toFile(), true), true, StandardCharsets.UTF_8);
+            System.setErr(log);
+            System.setOut(log);
+        } catch (IOException e) { System.err.println("No log file for this run: " + e); }
+    }
+
     static synchronized void send(Object msg) { protocol.println(JsonLite.write(msg)); protocol.flush(); }
 
     @SuppressWarnings("unchecked")
@@ -56,8 +68,15 @@ public final class RunWorker {
         protocol = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
         System.setOut(System.err);   // nothing but protocol messages may reach stdout
         Path workspace = Path.of(args.length > 0 ? args[0] : ".");
+        // the toolkits load while the job is still on its way: a worker the runner started ahead has them ready by then
+        CompletableFuture<PackageRegistry> toolkits = CompletableFuture.supplyAsync(() -> { PackageRegistry r = FirstPartyPackages.registry(); RunWindow.available(); return r; });
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-        Map<String, Object> job = (Map<String, Object>) JsonLite.parse(in.readLine());
+        String first = in.readLine();
+        if (first == null) System.exit(0);   // started ahead and not needed: the runner went away or took a new worker
+        Map<String, Object> job = (Map<String, Object>) JsonLite.parse(first);
+        logTo(workspace, job.get("run_id"));
+        RunWindow[] shown = new RunWindow[1];
+        AtomicBoolean closeWindow = new AtomicBoolean();
         AtomicBoolean cancel = new AtomicBoolean(), pause = new AtomicBoolean();
         Thread control = new Thread(() -> {
             try {
@@ -67,6 +86,7 @@ public final class RunWorker {
                         case "cancel" -> { cancel.set(true); pause.set(false); }
                         case "pause" -> pause.set(true);
                         case "resume" -> pause.set(false);
+                        case "close" -> { closeWindow.set(true); RunWindow w = shown[0]; if (w != null) w.closeNow(); }   // the next run waits
                         case "credential", "docflow", "cr", "global_value", "vault", "queue", "locks", "data", "knowledge" -> { CompletableFuture<Map<String, Object>> f = waiting.remove(((Number) m.get("id")).longValue()); if (f != null) f.complete(m); }
                         default -> { }
                     }
@@ -156,7 +176,7 @@ public final class RunWorker {
             if (r.get("error") instanceof Map<?, ?> e) throw new OoaException(String.valueOf(e.get("code")), String.valueOf(e.get("message")), "See the message; One CommandCenter refused the request (the run log has the details).");
             return (Map<String, Object>) r.getOrDefault("result", Map.of());
         };
-        PackageRegistry registry = FirstPartyPackages.registry();
+        PackageRegistry registry = toolkits.join();
         String toolkitProblem = loadCustomToolkits(registry, workspace, (List<Object>) job.getOrDefault("custom_toolkits", List.of()));
         // the run window (item 1, 21 Nov 2026): One CommandCenter puts run_window in the job when the window is to be
         // shown (Settings > Runs, or the person's choice in Run now); it reads the same events that go to One CommandCenter
@@ -179,9 +199,9 @@ public final class RunWorker {
                 .service("global_values", (java.util.function.Supplier<Object>) () -> globals).service("bot_invoker", invoker)
                 // saved connections (address and vault references per connector) from One CommandCenter; secrets resolve through the vault above
                 .service("connections", (java.util.function.Supplier<Object>) () -> job.getOrDefault("connections", Map.of()))
-                // Model Connections from One CommandCenter; their keys are vault references resolved through the vault above.
+                // Model connections from One CommandCenter; their keys are vault references resolved through the vault above.
                 .service("model_connections", (java.util.function.Supplier<Object>) () -> job.getOrDefault("model_connections", Map.of()))
-                // Prompt Skills kept in One CommandCenter; a skill file in the workspace is used when One CommandCenter sends none
+                // Prompt skills kept in One CommandCenter; a skill file in the workspace is used when One CommandCenter sends none
                 .service("prompt_skills", (java.util.function.Supplier<Object>) () -> skills)
                 // the folder's AI guardrails (Administration > Policies): masking, models allowed, content check
                 .service("ai_guardrails", (java.util.function.Supplier<Object>) () -> job.getOrDefault("guardrails", Map.of()))
@@ -199,7 +219,6 @@ public final class RunWorker {
                 .principal(principal).build();
         RunResult result;
         AtomicBoolean runEnded = new AtomicBoolean();
-        RunWindow[] shown = new RunWindow[1];
         // AI calls are appended to ai-governance.jsonl in the workspace; remember where this run starts reading.
         Path aiLog = workspace.resolve("ai-governance.jsonl");
         long aiStart = 0;
@@ -228,7 +247,7 @@ public final class RunWorker {
         List<Object> aiCalls = aiCalls(aiLog, aiStart);
         if (!aiCalls.isEmpty()) resultMap.put("ai_calls", aiCalls);
         send(Map.of("type", "result", "result", resultMap));
-        if (shown[0] != null) shown[0].waitUntilClosed(10_000);   // let the window show how the run ended
+        if (shown[0] != null && !closeWindow.get()) shown[0].waitUntilClosed(10_000);   // let the window show how the run ended
         System.exit(0);
     }
 
@@ -264,10 +283,14 @@ public final class RunWorker {
                 Path f = workspace.resolve(".ooa-toolkits").resolve(t.get("sha256") + ".jar");
                 java.nio.file.Files.createDirectories(f.getParent());
                 java.nio.file.Files.write(f, jar);
-                ToolkitJar.Loaded l = ToolkitJar.load(f, RunWorker.class.getClassLoader());
-                if (l.signature() == null || !String.valueOf(t.get("publisher")).equals(l.signature().publisher())) return name + " is not signed by its publisher";
-                registry.trust(new PackageSigning.PublisherKey(String.valueOf(t.get("publisher")), null, ToolkitJar.publicKey(String.valueOf(t.get("public_key")))));
-                registry.install(l.cls(), l.signature());
+                // K1/K2: the signature is checked over the whole jar before any of its code is loaded; the old format only for
+                // a version One CommandCenter installed before the new format (it says so)
+                java.security.PublicKey key = ToolkitJar.publicKey(String.valueOf(t.get("public_key")));
+                ToolkitJar.Loaded l = ToolkitJar.load(f, RunWorker.class.getClassLoader(), key, Boolean.TRUE.equals(t.get("legacy_signature")));
+                if (l.signature() == null || !String.valueOf(t.get("publisher")).equals(l.signature().publisher())) { l.discard(); return name + " is not signed by its publisher"; }
+                registry.trust(new PackageSigning.PublisherKey(String.valueOf(t.get("publisher")), null, key));
+                registry.installJar(l);
+                if (Boolean.TRUE.equals(t.get("default"))) registry.setDefault(String.valueOf(t.get("id")), String.valueOf(t.get("version")));
             } catch (OoaException e) { return "Cannot load " + name + ": " + e.getMessage(); }
             catch (IOException | IllegalArgumentException e) { return "Cannot load " + name + ": " + e; }
         }

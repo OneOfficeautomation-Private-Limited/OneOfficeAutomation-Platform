@@ -6,10 +6,8 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 const HELP: HelpTopic = { title: "Status", about: "How your agents are doing at a glance, and a way back to what you were working on. Only what your role may see is shown.",
   items: [
-    { name: "Figures", text: "Running now, waiting, succeeded and failed in the last 24 hours, the success rate, runners online, agents, schedules, work items and hours saved. Click one to open its list already filtered, showing the same runs, runners or items it counts." },
+    { name: "Figures", text: "Running now, waiting, succeeded and failed in the last 24 hours, the success rate (stopped runs left out), runners online, agents, schedules, work items and hours saved. Click one to open its list already filtered, showing the same runs, runners or items it counts." },
     { name: "Runs in the last 7 days", text: "Each day's runs, by how they ended." },
-    { name: "Recent failures", text: "The latest runs that failed, with why; click one to open it in Agent Activity." },
-    { name: "Most used agents", text: "The agents run most in the last 7 days." },
     { name: "Runners", text: "Each runner and whether it is online now." },
     { name: "Pick up where you left off", text: "The agents you changed and the runs you started last." },
   ] };
@@ -44,7 +42,9 @@ export function Home({ api, user, pageHref }: { api: CrApi; user: CrUser; pageHr
 
   // 13 Nov 2026 round 2, item 1 (H1): two labelled strips of equal cells, no icons; red only when something is wrong
   type Figure = { n: string; label: string; href?: string; bad?: boolean };
-  const runs: Figure[] = d ? [
+  // monitor review OV1: the server sends only the figures the person may see (each with its page's permission, counting
+  // only agents in their folders), so a figure shows only when it came
+  const runs: Figure[] = d && d.running !== undefined ? [
     { n: String(d.running), label: "Running now", href: link("activity", "runs.view", { tab: "progress", status: "running" }) },
     // shown only when some run waits for a person to do a task (Phase 3.6)
     ...(d.waiting_person ? [{ n: String(d.waiting_person), label: "Waiting for a person", href: link("activity", "runs.view", { tab: "progress", status: "waiting_person" }) }] : []),
@@ -53,15 +53,15 @@ export function Home({ api, user, pageHref }: { api: CrApi; user: CrUser; pageHr
     { n: String(d.failed_24h), label: "Failed", href: link("activity", "runs.view", { tab: "completed", status: "failed", period: "24h" }), bad: d.failed_24h > 0 },
     { n: d.success_rate_24h == null ? "—" : d.success_rate_24h + "%", label: "Success rate", href: link("activity", "runs.view", { tab: "completed", period: "24h", group: "status" }),
       bad: d.success_rate_24h != null && d.success_rate_24h < 80 },
-    { n: d.avg_duration_ms_24h ? duration(d.avg_duration_ms_24h) : "—", label: "Average run time" },
+    { n: d.avg_duration_ms_24h ? duration(d.avg_duration_ms_24h) : "—", label: "Average successful run time" },
   ] : [];
   const platform: Figure[] = d ? [
     // online counts every switched-on runner seen lately, busy or in maintenance too
-    { n: d.devices_online + " / " + d.devices_total, label: "Runners online", href: link("devices", "devices.view", { status: "online,busy,maintenance" }), bad: d.devices_total > 0 && d.devices_online === 0 },
-    { n: String(d.bots), label: "Agents (Public)", href: link("automation", "repo.view") },
-    { n: String(d.schedules), label: "Active schedules", href: link("schedules", "schedules.view", { state: "on" }) },
+    ...(d.devices_online !== undefined ? [{ n: d.devices_online + " / " + d.devices_total, label: "Runners online", href: link("devices", "devices.view", { status: "online,busy,maintenance" }), bad: d.devices_total > 0 && d.devices_online === 0 }] : []),
+    ...(d.bots !== undefined ? [{ n: String(d.bots), label: "Agents (Public)", href: link("automation", "repo.view") }] : []),
+    ...(d.schedules !== undefined ? [{ n: String(d.schedules), label: "Active schedules", href: link("schedules", "schedules.view", { state: "on" }) }] : []),
     ...(d.queue_items_waiting !== undefined ? [{ n: String(d.queue_items_waiting), label: "Work items waiting", href: link("queues", undefined, { waiting: "1" }) }] : []),
-    { n: (d.hours_saved_30d ?? 0) + " h", label: "Hours saved (30 days)" },
+    ...(d.hours_saved_30d !== undefined ? [{ n: d.hours_saved_30d + " h", label: "Hours saved (30 days)", href: link("business", "analytics.view", { tab: "value", range: "30d" }) }] : []),
     { n: String(d.open_tasks ?? 0), label: "Tasks waiting for you", href: link("inbox") },
   ] : [];
   const strip = (id: string, title: string, figures: Figure[]) => (
@@ -84,7 +84,7 @@ export function Home({ api, user, pageHref }: { api: CrApi; user: CrUser; pageHr
       {!d && !error && <p className="st-muted" role="status">Loading…</p>}
       {d && <>
         <div className="cc-strips" role="group" aria-label="Figures">
-          {strip("cc-home-runs", "Runs · last 24 hours", runs)}
+          {runs.length > 0 && strip("cc-home-runs", "Runs · last 24 hours", runs)}
           {strip("cc-home-platform", "Platform", platform)}
         </div>
         {((d.my_recent_agents?.length ?? 0) > 0 || (d.my_recent_runs?.length ?? 0) > 0) && (

@@ -195,6 +195,7 @@ public final class Agent {
                 case NO -> { }
             }
             stopping = true;
+            endWorkers();   // a process of this runner still open would hold the program files
             String task = System.getProperty("ooa.runner.task");
             Updater.launch(lib.getParent(), task);
             log("Update staged; restarting " + (task != null ? "through the task " + task : System.getProperty("ooa.runner.service") != null ? "(Windows starts the service again)" : "(start the runner again)"));
@@ -234,7 +235,7 @@ public final class Agent {
 
     void log(String level, String msg) {
         if (LEVELS.indexOf(level) > LEVELS.indexOf(logLevel)) return;
-        String line = LocalDateTime.now().withNano(0) + "  " + (level.equals("info") ? "" : level.toUpperCase(Locale.ROOT) + "  ") + msg;
+        String line = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(LocalDateTime.now().withNano(0)) + "  " + (level.equals("info") ? "" : level.toUpperCase(Locale.ROOT) + "  ") + msg;
         System.err.println(line);
         health.remember(line);
     }
@@ -278,8 +279,11 @@ public final class Agent {
     public void run() {
         log("ONEOFFICEAUTOMATION OneRunner " + VERSION + " for runner '" + config.get("name") + "' connected to " + config.get("url"));
         log("Workspace: " + workspace);
+        if (lastStop != null) log("warning", "Started again by the supervisor; the runner had stopped unexpectedly at " + lastStop + ". The full output is in logs\\runner.log beside the runner's configuration.");
         com.oneofficeautomation.packages.FirstPartyPackages.warmUp();   // e.g. PDF's font list, so the first PDF step does not wait for it
         ScheduledExecutorService hb = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "ooa-agent-heartbeat"); t.setDaemon(true); return t; });
+        dropOldOutput();
+        sendKeptResults();
         hb.scheduleWithFixedDelay(this::heartbeat, 0, heartbeatMs, TimeUnit.MILLISECONDS);
         localTriggers.start(triggerPollMs);
         while (!stopping) {
@@ -297,7 +301,12 @@ public final class Agent {
         }
         hb.shutdownNow();
         localTriggers.stop();
+        endWorkers();
     }
+
+    /** Why the runner before this one stopped (from the supervisor, RU-057), sent once with the first heartbeat. */
+    final String lastStop = Optional.ofNullable(System.getenv(Supervisor.LAST_STOP_ENV)).filter(s -> !s.isBlank()).map(s -> Supervisor.clip(s, 400)).orElse(null);
+    private volatile boolean lastStopSent;
 
     public void stop() { stopping = true; Worker w = active; if (w != null) w.send(Map.of("type", "cancel")); }
 
@@ -305,12 +314,15 @@ public final class Agent {
     void heartbeat() {
         try {
             Worker w = active;
+            dropIdleStandby(System.currentTimeMillis());
             Map<String, Object> beat = new HashMap<>(Map.of("agent_version", VERSION, "hostname", hostname(), "os", System.getProperty("os.name"),
-                    "running", w == null ? List.of() : List.of(w.runId), "session", DesktopSession.state(), "build", build == null ? "" : build));
+                    "running", running(w), "up_seconds", (System.nanoTime() - startedNanos) / 1_000_000_000L, "session", DesktopSession.state(), "build", build == null ? "" : build));
             if (!toolkitsSent) beat.put("toolkits", TOOLKITS);
+            if (lastStop != null && !lastStopSent) beat.put("last_stop", lastStop);
             beat.putAll(health.usage());
             Map<String, Object> r = client.post("heartbeat", beat);
             toolkitsSent = !Boolean.TRUE.equals(r.get("send_toolkits"));
+            lastStopSent = true;
             if (r.get("update") instanceof Map<?, ?> u && w == null && !updating) { updating = true; io.submit(() -> update((Map<String, Object>) u)); }
             if (w != null) {
                 if (((List<Object>) r.getOrDefault("cancel", List.of())).contains(w.runId)) w.cancel();
@@ -334,6 +346,8 @@ public final class Agent {
     /** A bot running in its own JVM; the protocol is one JSON object per line on stdin/stdout. */
     final class Worker {
         final String runId; final Process proc; final BufferedWriter in;
+        /** Done when the worker has sent its result; it may stay a few seconds longer to show how the run ended. */
+        final CompletableFuture<Void> ended = new CompletableFuture<>();
         final List<Object> pending = Collections.synchronizedList(new ArrayList<>());
         volatile Map<String, Object> result; volatile boolean cancelled;
         Worker(String runId, Process p) { this.runId = runId; this.proc = p; this.in = new BufferedWriter(new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8)); }
@@ -366,6 +380,92 @@ public final class Agent {
                 "-cp", System.getProperty("java.class.path"), RunWorker.class.getName(), workspace.toString());
     }
 
+    // ---------------- workers started ahead ----------------
+    /** A worker process that waits for its job; its own output goes to {@code log} until it knows its run. */
+    record Started(Process proc, String mode, Path log, long at) {}
+
+    /** The worker kept ready for the next run, so the run does not wait for the program and its toolkits to load. */
+    private Started standby;
+    /** The last run's worker, which may still show how that run ended. */
+    private volatile Worker previous;
+    /** Without a new run for this long, the ready worker ends and gives its memory back. */
+    static final long STANDBY_MS = 5 * 60_000L;
+    /** A ready worker is not started when the computer has less free memory than this. */
+    static final long STANDBY_FREE_BYTES = 1_500_000_000L;
+
+    private Started startWorker(String mode) throws IOException {
+        String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Path out = workspace.resolve("logs").resolve("worker-" + UUID.randomUUID() + ".tmp");
+        ProcessBuilder pb = new ProcessBuilder(workerCommand(javaBin, mode, System.getProperty("java.awt.headless", "false"), workspace));
+        pb.redirectError(ProcessBuilder.Redirect.appendTo(out.toFile()));
+        return new Started(pb.start(), mode, out, System.currentTimeMillis());
+    }
+
+    private synchronized Started takeStandby(String mode) {
+        Started s = standby;
+        standby = null;
+        if (s == null) return null;
+        if (s.proc().isAlive() && s.mode().equals(mode)) return s;
+        endStandby(s);
+        return null;
+    }
+
+    private synchronized void prepareStandby(String mode) {
+        if (standby != null && standby.proc().isAlive() && standby.mode().equals(mode)) return;
+        if (standby != null) { endStandby(standby); standby = null; }
+        if (stopping || updating || maintenance != null || freeMemory() < STANDBY_FREE_BYTES) return;
+        try { standby = startWorker(mode); }
+        catch (IOException e) { log("debug", "No worker started ahead: " + e.getMessage()); }
+    }
+
+    synchronized void dropIdleStandby(long now) {
+        if (standby == null || (now - standby.at() < STANDBY_MS && maintenance == null && standby.proc().isAlive())) return;
+        endStandby(standby);
+        standby = null;
+    }
+
+    private static long freeMemory() {
+        return java.lang.management.ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os ? os.getFreeMemorySize() : Long.MAX_VALUE;
+    }
+
+    /** The output files of workers that ended together with the runner before this one (a crash, a power cut). */
+    private void dropOldOutput() {
+        try (var files = Files.list(workspace.resolve("logs"))) {
+            for (Path f : files.filter(x -> x.getFileName().toString().matches("worker-[0-9a-f-]{36}\\.tmp")).toList()) Files.deleteIfExists(f);
+        } catch (IOException ignored) { /* still in use: next time */ }
+    }
+
+    /** Ends a worker that has no job yet; it holds nothing to save. */
+    private static void endStandby(Started s) {
+        s.proc().destroy();
+        s.proc().onExit().thenRun(() -> { try { Files.deleteIfExists(s.log()); } catch (IOException ignored) { } });
+    }
+
+    /** What a worker printed before it knew its run (or when it crashed) joins the run's log. */
+    private static synchronized void keepOutput(Started s, Path logFile) {
+        try {
+            if (!Files.exists(s.log())) return;
+            byte[] b = Files.readAllBytes(s.log());
+            if (b.length > 0) Files.write(logFile, b, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            Files.deleteIfExists(s.log());
+        } catch (IOException ignored) { /* the log is a help, never a reason for a run to fail */ }
+    }
+
+    /** Waits until the last run's worker has ended, asking it to close its window now: two runs never share the desktop. */
+    private void closePrevious() {
+        Worker p = previous;
+        previous = null;
+        if (p == null || !p.proc.isAlive()) return;
+        p.send(Map.of("type", "close"));
+        try { if (!p.proc.waitFor(60, TimeUnit.SECONDS)) { log("warning", "The worker of run " + p.runId + " did not end; ending it"); p.proc.destroyForcibly(); } }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    private void endWorkers() {
+        synchronized (this) { if (standby != null) { endStandby(standby); standby = null; } }
+        closePrevious();
+    }
+
     @SuppressWarnings("unchecked")
     void execute(Map<String, Object> job) {
         String runId = (String) job.get("run_id");
@@ -379,12 +479,14 @@ public final class Agent {
                     "suggestedFix", "Sign in on the runner and leave it unlocked, or send the run to a runner where someone is signed in")));
             return;
         }
+        closePrevious();
         Worker w;
+        Started s;
         try {
-            String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-            ProcessBuilder pb = new ProcessBuilder(workerCommand(javaBin, mode, System.getProperty("java.awt.headless", "false"), workspace));
-            pb.redirectError(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
-            w = new Worker(runId, pb.start());
+            Started ahead = takeStandby(mode);
+            s = ahead != null ? ahead : startWorker(mode);
+            w = new Worker(runId, s.proc());
+            if (ahead != null) prepareStandby(mode);   // runs come one after another: have the next one's worker ready too
         } catch (IOException e) {
             client.post("runs/" + runId + "/finish", Map.of("result", Map.of("status", "failed", "error", Map.of("code", "AGENT.WORKER_START_FAILED", "message", e.getMessage()))));
             return;
@@ -397,38 +499,100 @@ public final class Agent {
         w.send(job);
         try {
             // a backstop for a worker that never ends: the run time limit plus 10 minutes for the worker to report
-            if (!w.proc.waitFor(backstopSeconds(job), TimeUnit.SECONDS)) { w.proc.destroyForcibly(); }
-            reader.get(10, TimeUnit.SECONDS);
+            try { CompletableFuture.anyOf(w.ended, w.proc.onExit()).get(backstopSeconds(job), TimeUnit.SECONDS); }
+            catch (TimeoutException e) { w.proc.destroyForcibly(); }
+            if (!w.ended.isDone()) reader.get(10, TimeUnit.SECONDS);   // it ended without a word: read what it still said
         } catch (Exception ignored) { }
-        flusher.shutdownNow();
-        flush(w);
+        flusher.shutdown();   // lines being sent just now arrive before the result
+        try { flusher.awaitTermination(65, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         Map<String, Object> result = w.result;
         if (result == null) {
             String tail = "";
+            try { w.proc.waitFor(10, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            keepOutput(s, logFile);
             try { List<String> lines = Files.readAllLines(logFile); tail = String.join("\n", lines.subList(Math.max(0, lines.size() - 5), lines.size())); } catch (IOException ignored) { }
             result = w.cancelled ? Map.of("status", "stopped", "error", Map.of("code", "RUN.CANCELLED", "message", "Stopped from One CommandCenter"))
                     : Map.of("status", "failed", "error", Map.of("code", "AGENT.WORKER_CRASHED", "message", "The agent's worker process ended unexpectedly (exit " + w.proc.exitValue() + ")",
                             "suggestedFix", "See the agent log " + logFile + (tail.isBlank() ? "" : ": " + tail)));
         }
-        reportResult(runId, result);
+        deliver(runId, result, w);
         log("Finished run " + runId + ": " + result.get("status"));
+        previous = w;
+        w.proc.onExit().thenRun(() -> keepOutput(s, logFile));
         active = null;
+        prepareStandby(mode);
+        if (mode.equals("unattended") && !"nothing".equals(afterRun)) closePrevious();   // before the screen is locked or signed out
         if (mode.equals("unattended")) { String done = DesktopSession.afterRun(afterRun); if (done != null) log("After the run: " + done); }
     }
 
+    /** Sends a result without a worker (a run that did not start). */
+    void reportResult(String runId, Map<String, Object> result) { deliver(runId, result, null); }
+
+    private final long startedNanos = System.nanoTime();
+    /** Runs that ended here and whose result One CommandCenter does not have yet; each heartbeat names them. */
+    private final Set<String> unsent = ConcurrentHashMap.newKeySet();
+
+    private List<String> running(Worker w) {
+        Set<String> out = new LinkedHashSet<>(unsent);
+        if (w != null) out.add(w.runId);
+        return List.copyOf(out);
+    }
+
     /**
-     * Sends a run's result, trying again when One CommandCenter cannot be reached (a dropped connection, a restart):
-     * 6 attempts over about a minute. Sending it twice is harmless, as One CommandCenter ignores a result for a run
-     * that is no longer running.
+     * Sends the last log lines and the result of a run. While One CommandCenter cannot be reached (a cut line, a restart)
+     * it tries again until it can, and the result is kept on disk meanwhile, so a restart of the runner does not lose it:
+     * work that was done is never reported as lost, nor done again. Sending it twice is harmless, as One CommandCenter
+     * ignores a result for a run that is no longer running.
      */
-    void reportResult(String runId, Map<String, Object> result) {
-        for (int attempt = 1; ; attempt++) {
-            try { client.post("runs/" + runId + "/finish", Map.of("result", result)); return; }
-            catch (OoaException e) {
-                if (!"AGENT.UNREACHABLE".equals(e.code()) || attempt >= 6) { log("error", "Could not report the result of " + runId + ": " + e.getMessage()); return; }
-                try { Thread.sleep(Math.min(30_000L, 1000L << (attempt - 1))); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); return; }
+    private void deliver(String runId, Map<String, Object> result, Worker w) {
+        unsent.add(runId);
+        Path kept = unsentFile(runId);
+        try {
+            for (int attempt = 1; ; attempt++) {
+                try {
+                    try { if (w != null) sendEvents(w); }
+                    catch (OoaException e) { if (laterMayWork(e)) throw e; }   // log lines refused never hold up the result
+                    client.post("runs/" + runId + "/finish", Map.of("result", result));
+                    break;
+                } catch (OoaException e) {
+                    if (!laterMayWork(e)) { log("error", "Could not report the result of " + runId + ": " + e.getMessage()); break; }
+                    if (attempt == 1) {
+                        log("warning", "The result of " + runId + " waits until One CommandCenter can be reached: " + e.getMessage());
+                        try { Files.createDirectories(kept.getParent()); Files.writeString(kept, JsonLite.write(result), StandardCharsets.UTF_8); }
+                        catch (IOException x) { log("warning", "The result could not be kept on disk: " + x.getMessage()); }
+                    }
+                    if (stopping) return;   // the file is sent when the runner starts again
+                    try { Thread.sleep(Math.min(15_000L, 1000L << Math.min(attempt - 1, 4))); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); return; }
+                }
             }
-        }
+            try { Files.deleteIfExists(kept); } catch (IOException ignored) { }
+        } finally { unsent.remove(runId); }
+    }
+
+    /** One CommandCenter is away for now: no connection, or a proxy in front of it answers for it. */
+    static boolean laterMayWork(OoaException e) {
+        return "AGENT.UNREACHABLE".equals(e.code()) || String.valueOf(e.code()).matches("AGENT\\.HTTP_50[234]")
+                || "AGENT.BAD_RESPONSE".equals(e.code()) && String.valueOf(e.getMessage()).matches(".*HTTP 50[234].*");
+    }
+
+    private Path unsentFile(String runId) { return workspace.resolve("unsent-results").resolve(runId + ".json"); }
+
+    /** Results the runner before this one could not send: sent now, named in the heartbeat from the first one on. */
+    @SuppressWarnings("unchecked")
+    private void sendKeptResults() {
+        Path dir = workspace.resolve("unsent-results");
+        if (!Files.isDirectory(dir)) return;
+        try (var files = Files.list(dir)) {
+            for (Path f : files.filter(x -> x.getFileName().toString().matches("run_[A-Za-z0-9_-]+\\.json")).toList()) {
+                String runId = f.getFileName().toString().replace(".json", "");
+                Map<String, Object> result;
+                try { result = (Map<String, Object>) JsonLite.parse(Files.readString(f)); }
+                catch (IOException | RuntimeException e) { log("warning", "A kept result cannot be read: " + f.getFileName()); Files.deleteIfExists(f); continue; }
+                unsent.add(runId);
+                log("Sending the result of " + runId + " from before this start");
+                io.submit(() -> deliver(runId, result, null));
+            }
+        } catch (IOException e) { log("warning", "Could not look for kept results: " + e.getMessage()); }
     }
 
     @SuppressWarnings("unchecked")
@@ -439,7 +603,7 @@ public final class Agent {
                 try { msg = (Map<String, Object>) JsonLite.parse(line); } catch (RuntimeException e) { continue; }
                 switch (String.valueOf(msg.get("type"))) {
                     case "event" -> w.pending.add(msg.get("event"));
-                    case "result" -> w.result = (Map<String, Object>) msg.get("result");
+                    case "result" -> { w.result = (Map<String, Object>) msg.get("result"); w.ended.complete(null); }
                     case "credential" -> io.submit(() -> {
                         try {
                             Map<String, Object> r = client.post("credential", Map.of("run_id", w.runId, "ref", msg.get("ref")));
@@ -537,10 +701,13 @@ public final class Agent {
 
     private static String enc(String s) { return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8); }
 
-    private void flush(Worker w) {
+    private void flush(Worker w) { try { sendEvents(w); } catch (OoaException ignored) { /* sent with the next ones, or with the result */ } }
+
+    /** Sends the log lines collected so far; they stay collected when that fails. */
+    private void sendEvents(Worker w) {
         List<Object> batch;
         synchronized (w.pending) { if (w.pending.isEmpty()) return; batch = new ArrayList<>(w.pending); w.pending.clear(); }
         try { client.post("runs/" + w.runId + "/events", Map.of("events", batch)); }
-        catch (OoaException e) { synchronized (w.pending) { w.pending.addAll(0, batch); } }
+        catch (OoaException e) { synchronized (w.pending) { w.pending.addAll(0, batch); } throw e; }
     }
 }

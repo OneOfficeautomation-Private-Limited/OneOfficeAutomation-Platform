@@ -101,7 +101,7 @@ class LongRunningE2ETest {
                   {"id":"6","action":"ooa.longrunning/resume_after","args":{"delay_seconds":1}},
                   {"id":"7","action":"core/set","args":{"variable":"fin","value":"end"}}
                  ]}""");
-            call("POST", "/api/repo/checkin", admin, Map.of("path", "Ops/Long.flow.json", "flow", flow));
+            call("POST", "/api/repo/checkin", admin, Map.of("production", true, "path", "Ops/Long.flow.json", "flow", flow));
             String first = (String) call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Long.flow.json", "device_id", deviceId)).get("run_id");
             assertTrue(until(() -> "suspended".equals(status(admin, first)), 60000), String.valueOf(call("GET", "/api/runs/" + first, admin, null)));
             Map<String, Object> suspended = call("GET", "/api/runs/" + first, admin, null);
@@ -140,7 +140,7 @@ class LongRunningE2ETest {
                               {"name":"late","type":"Boolean","direction":"output"}],
                  "steps":[{"id":"w","action":"ooa.longrunning/wait_for_item","args":{"item_id":{"expr":"$item"},"timeout_seconds":3,"on_timeout":"continue"},
                            "out":{"result":"res","timed_out":"late"}}]}""");
-            call("POST", "/api/repo/checkin", admin, Map.of("path", "Ops/Waiter.flow.json", "flow", waiter));
+            call("POST", "/api/repo/checkin", admin, Map.of("production", true, "path", "Ops/Waiter.flow.json", "flow", waiter));
             String itemRun = (String) call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Waiter.flow.json", "device_id", deviceId, "inputs", Map.of("item", "item_e2e"))).get("run_id");
             String lateRun = (String) call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Waiter.flow.json", "device_id", deviceId, "inputs", Map.of("item", "item_e2e"))).get("run_id");
             assertTrue(until(() -> "suspended".equals(status(admin, itemRun)) && !"running".equals(status(admin, lateRun)), 60000));

@@ -69,7 +69,7 @@ class EnvironmentLocksE2ETest {
                   {"id":"4","action":"ooa.locks/acquire","args":{"name":"Never given back"}},
                   {"id":"5","action":"ooa.locks/release","args":{"name":"SAP login"},"out":{"released":"again"}}
                  ]}""");
-            call("POST", "/api/repo/checkin", admin, Map.of("path", "Ops/Lock.flow.json", "flow", flow));
+            call("POST", "/api/repo/checkin", admin, Map.of("production", true, "path", "Ops/Lock.flow.json", "flow", flow));
             String runId = (String) call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Lock.flow.json", "device_id", deviceId)).get("run_id");
             assertNotNull(runId);
             // while the run holds it, the console lists the lock with its run and runner

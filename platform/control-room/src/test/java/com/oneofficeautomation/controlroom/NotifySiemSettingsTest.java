@@ -37,7 +37,7 @@ class NotifySiemSettingsTest {
 
     @Test void settingsAreChecked() {
         for (Map<String, Object> bad : List.<Map<String, Object>>of(Map.of("default_time_zone", "Mars/Olympus"), Map.of("environment_colour", "pink"),
-                Map.of("environment_label", "x".repeat(31)), Map.of("promotion_targets", "cc-prod.example.com"), Map.of("siem_https_url", "splunk.example.com"),
+                Map.of("environment_label", "x".repeat(31)), Map.of("promotion_targets", "cc-prod.example.com"), Map.of("promotion_targets", "http://cc-prod.example.com"), Map.of("siem_https_url", "splunk.example.com"),
                 Map.of("siem_https_token_ref", "plain-token"), Map.of("siem_https_auth", "basic"), Map.of("notify_run_failed", 2)))
             assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, bad, null)), String.valueOf(bad));
     }
@@ -65,6 +65,37 @@ class NotifySiemSettingsTest {
         req.put("target_url", "https://cc-test.example.com");
         assertNotEquals("CR.TARGET_NOT_ALLOWED", code(() -> cr.lifecycle.promote(admin, req, null)), "a listed address passes this check");
         cr.platform.updateSettings(admin, Map.of("promotion_targets", "", "environment_label", "", "default_time_zone", ""), null);
+    }
+
+    @Test void aStoredKeyLeavesOnlyForAListedEncryptedAddress() throws Exception {
+        List<String> got = new CopyOnWriteArrayList<>();
+        HttpServer typed = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        typed.createContext("/", x -> {
+            got.add(String.valueOf(x.getRequestHeaders().getFirst("Authorization")));
+            byte[] b = "{\"ok\":true}".getBytes(); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close();
+        });
+        typed.start();
+        try {
+            String url = "http://127.0.0.1:" + typed.getAddress().getPort();
+            cr.checkin(admin, "Ops/Promote.flow.json", RepositoryLifecycleTest.flow("promote"), "v1", true, null);
+            cr.createLocker(admin, "targets", "", "user:admin", null);
+            cr.setCredential(admin, "targets", "prod", "api_key", "the-stored-key", null);
+            Map<String, Object> req = new HashMap<>(Map.of("paths", List.of("Ops/Promote.flow.json"), "target_url", url, "api_key_ref", "targets/prod/api_key"));
+            assertEquals(List.of(), cr.lifecycle.targets(admin).get("targets"));
+            assertEquals("CR.TARGET_NOT_ALLOWED", code(() -> cr.lifecycle.promote(admin, req, null)), "nobody listed an address yet");
+            assertEquals(List.of(), got, "the key went nowhere");
+
+            cr.platform.updateSettings(admin, Map.of("promotion_targets", url), null);
+            assertEquals(List.of(url), cr.lifecycle.targets(admin).get("targets"));
+            assertEquals(true, cr.lifecycle.promote(admin, req, null).get("ok"), "this computer may be without https");
+            assertEquals(List.of("Bearer the-stored-key"), got);
+            for (String look : List.of("http://localhost.example.com", "http://127.0.0.1.example.com", "http://localhost@example.com", "http://10.0.0.5:8720"))
+                assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("promotion_targets", look), null)), look);
+            req.put("target_url", "http://cc-prod.example.com");
+            assertEquals("CR.BAD_INPUT", code(() -> cr.lifecycle.promote(admin, req, null)));
+            ControlRoom.User dana = RepositoryLifecycleTest.person(cr, admin, "dana", "bot_creator");
+            assertEquals("CR.FORBIDDEN", code(() -> cr.lifecycle.targets(dana)));
+        } finally { typed.stop(0); cr.platform.updateSettings(admin, Map.of("promotion_targets", ""), null); }
     }
 
     @Test void auditEntriesGoToAnHttpsCollector() throws Exception {

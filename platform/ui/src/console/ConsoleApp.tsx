@@ -1,6 +1,9 @@
-import { Fragment, lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { LeaveDialog, type Leaving } from "../shell/LeaveDialog";
+import { commitField, keepBeforeSignOut, leaveGuard } from "../shell/leaveGuard";
 import { CrApi, CrFailure, type CrUser, type Environment } from "../api/cr";
 import { StudioApi } from "../api/client";
+import { onSessionEnd } from "../api/sessionEnd";
 import { Button, Field, HelpPanel, HelpProvider, Icon, inTextField, is, Notice, ShortcutsDialog, TextInput, MinorNotices, PageRetry, useFullTextOnHover } from "../components";
 import { CommandMenu } from "../shell/CommandMenu";
 import { PageFrame } from "../shell/PageFrame";
@@ -34,6 +37,7 @@ import { Breadcrumb, EnvironmentLabel, TopBar } from "./TopBar";
 import { listKeys } from "./listKeys";
 import { Vault } from "./Vault";
 import { loadHelpConfig } from "../shell/helpCatalogue";
+import { applyPreferences, loadPreferences, NO_PREFERENCES } from "../shell/preferences";
 import { usePageBadges } from "../shell/pageBadges";
 import { HelpLinks } from "../shell/HelpLinks";
 
@@ -70,18 +74,50 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   const [editing, setEditing] = useState(false);   // an item open in the Private workspace: the menu folds, as Studio's
   const [studioApi] = useState(() => new StudioApi(new URL("../studio/api/", location.href).toString()));
   useEffect(() => { if (user) loadHelpConfig(); }, [user]);   // where Docs and Video point (round 3, item 6)
+  // G4: the person's text size, density, language of dates, time zone and clock; signed out, the browser's own
+  useEffect(() => {
+    if (!user) { applyPreferences(NO_PREFERENCES); return; }
+    if (typeof api.request !== "function") return;
+    loadPreferences(api, user.id).then((r) => applyPreferences(r.prefs), () => {});
+  }, [user?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const badgeOf = usePageBadges(user?.id ?? null, page);   // New and Preview in the menu, per person (Phase 3.10)
   // 14 Nov 2026: a click in the menu always opens the page fresh, at its list, even when it is the page already open
   // with an agent, a run or a person shown (it used to stay on that view, which felt stuck)
   const [visit, setVisit] = useState(0);
-  const setPage = (id: string) => { location.hash = id === "home" ? "" : "/" + id; setPageState(id); setAgentsTab("public"); setVisit((n) => n + 1); };
+  // item 2 (23 Dec 2026): every way out of a page with unsaved work asks first (shell/leaveGuard.ts)
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const place = useRef(location.hash);   // the address shown, to stay on when Back or a link is refused
+  const guarded = (go: () => void) => {
+    const g = leaveGuard();
+    if (g) commitField();
+    const names = g?.unsaved() ?? [];
+    if (names.length) setLeaving({ names, keepsDrafts: g!.keepsDrafts(), go }); else go();
+  };
+  const goTo = (id: string) => { location.hash = id === "home" ? "" : "/" + id; place.current = location.hash; setPageState(id); setAgentsTab("public"); setVisit((n) => n + 1); };
+  const setPage = (id: string) => guarded(() => goTo(id));
   const [repoRequest, setRepoRequest] = useState<PrivateGo["request"] | null>(null);   // an agent's Edit, Clone or Copy to Private
   const openPrivate = (go: PrivateGo = {}) => {
     location.hash = "/automation/private" + (go.startNew ? "/new" : "");
     setAgentsTab(go.startNew ? "new" : "private"); setRepoRequest(go.request ?? null);
   };
-  const openPublic = () => { location.hash = "/automation"; setAgentsTab("public"); };
-  useEffect(() => { const on = () => { setPageState(pageOf(location.hash)); setAgentsTab(agentsTabOf(location.hash)); }; addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
+  const openPublic = () => guarded(() => { location.hash = "/automation"; place.current = location.hash; setAgentsTab("public"); });
+  useEffect(() => {
+    const show = (hash: string) => { place.current = hash; setPageState(pageOf(hash)); setAgentsTab(agentsTabOf(hash)); };
+    const on = () => {
+      const to = location.hash, g = leaveGuard();
+      const stays = pageOf(to) === "automation" && agentsTabOf(to) !== "public";   // still the workspace
+      if (g && !stays && to !== place.current) {
+        commitField();
+        if (g.unsaved().length) {
+          history.pushState(null, "", place.current || location.pathname + location.search);   // Back or a link: the page stays until the person has chosen
+          guarded(() => { place.current = to; location.hash = to; show(to); });
+          return;
+        }
+      }
+      show(to);
+    };
+    addEventListener("hashchange", on); return () => removeEventListener("hashchange", on);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const [notice, setNotice] = useState<string | null>(null);
   useFullTextOnHover();   // cut-off text shows in full on hover (13 Nov 2026, item 11)
   const [reloads, setReloads] = useState(0);   // Retry on a page that could not load mounts it again (E2b)
@@ -122,25 +158,55 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
     const seen = () => { last = Date.now(); };
     const kinds = ["keydown", "pointerdown", "wheel", "touchstart"];
     kinds.forEach((k) => addEventListener(k, seen, { passive: true }));
+    let going = false;
     const timer = setInterval(() => {
-      if (Date.now() - last < idle * 60_000) return;
-      api.logout().catch(() => { /* already signed out */ });
-      setIdleOut(idle); setUser(null);
+      if (going || Date.now() - last < idle * 60_000) return;
+      going = true;
+      // nobody is there to ask: unsaved work in the workspace is kept as drafts, then the session ends
+      const out = () => { api.logout().catch(() => { /* already signed out */ }); setLeaving(null); setIdleOut(idle); setUser(null); };
+      if (leaveGuard()) void keepBeforeSignOut().then(out); else out();
     }, 15_000);
     return () => { kinds.forEach((k) => removeEventListener(k, seen)); clearInterval(timer); };
   }, [api, idle]);
+  // RU-058: a session that ended (timed out on the server, or signed out elsewhere) shows the sign-in page for every page
+  // alike, with why, instead of old data and "Account: …"; after signing in the same page opens again, fresh
+  const [ended, setEnded] = useState(false);
+  const signedIn = useRef(false);
+  signedIn.current = !!user;
+  useEffect(() => onSessionEnd(() => {
+    if (!signedIn.current) return;
+    const out = () => { setLeaving(null); setEnded(true); setUser(null); };
+    if (leaveGuard()) void keepBeforeSignOut().then(out); else out();
+  }), []);
+  // coming back to the tab: ask once whether the session is still there (a refusal ends it as above)
+  useEffect(() => {
+    if (!user) return;
+    let asked = 0;
+    const check = () => {
+      if (document.visibilityState !== "visible" || Date.now() - asked < 30_000) return;
+      asked = Date.now();
+      api.me().catch(() => { /* an ended session is announced by the client; anything else is for the page */ });
+    };
+    addEventListener("focus", check); document.addEventListener("visibilitychange", check);
+    return () => { removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
+  }, [api, !!user]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [changing, setChanging] = useState(false);   // changing one's password (before it expires, or from Your account)
   const [twoStep, setTwoStep] = useState(false);   // turning on two-step sign-in from Your account
 
   if (user === undefined) return <div className="cc-loading" role="status">Loading…</div>;
-  if (user === null) return <SignIn api={api} onIn={(u) => { setIdleOut(0); setUser(u); }} note={idleOut ? "Signed out after " + idleOut + " minutes without activity." : null} />;
+  if (user === null) return <SignIn api={api} onIn={(u) => { setIdleOut(0); setEnded(false); setUser(u); }}
+    note={idleOut ? "Signed out after " + idleOut + " minutes without activity." : ended ? "Your session has ended. Sign in again to go on where you were." : null} />;
   // the steps a sign-in may still need, before anything else: a new password, then two-step sign-in
   if (user.must_change) return <ChangePassword api={api} onDone={setUser} />;
   if (changing) return <ChangePassword api={api} onDone={(u) => { setChanging(false); setUser(u); setNotice("Your password is changed."); }} onCancel={() => setChanging(false)} />;
   if (user.mfa_setup_required) return <TwoStepSetup api={api} onDone={setUser} />;
   if (twoStep) return <TwoStepSetup api={api} onDone={(u) => { setTwoStep(false); setUser(u); setNotice("Two-step sign-in is on."); }} />;
 
-  const signOut = async () => { try { await api.logout(); } catch { /* already signed out */ } setUser(null); setPage("home"); };
+  const signOut = () => guarded(() => { void (async () => {
+    if (leaveGuard()) await keepBeforeSignOut();   // Leave without saving keeps the drafts, as leaving for another page does
+    try { await api.logout(); } catch { /* already signed out */ }
+    setUser(null); goTo("home");
+  })(); });
   const hrefFor = (id: string) => "#/" + id;
   // a menu entry of several pages (board B1): its pages are the tab row, so a page's own views show as a switch
   const entry = groupOf(page);
@@ -148,13 +214,14 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
 
   return (
     <div className="st-app cc-app">
-      <TopBar api={api} user={user} page={page} onPage={setPage} onSignOut={signOut} onShortcuts={() => setShowKeys(true)} onChangePassword={() => setChanging(true)} onTwoStep={() => setTwoStep(true)} studio={studio} />
+      <TopBar api={api} user={user} page={page} onPage={setPage} onSignOut={signOut} onShortcuts={() => setShowKeys(true)} onChangePassword={() => guarded(() => setChanging(true))} onTwoStep={() => guarded(() => setTwoStep(true))} studio={studio} />
       {showKeys && <ShortcutsDialog app="console" onClose={() => setShowKeys(false)} />}
+      {leaving && <LeaveDialog leaving={leaving} onStay={() => setLeaving(null)} />}
       {user.announcement && <div className="st-notice" role="status"><span>{user.announcement}</span></div>}
       {user.license_banner && <div className="st-alert" role="alert"><span>{user.license_banner}</span></div>}
       {user.password_expires_in_days !== undefined && <div className="st-notice" role="status">
         <span>Your password must be changed {user.password_expires_in_days === 0 ? "today" : "within " + user.password_expires_in_days + " day" + (user.password_expires_in_days === 1 ? "" : "s")}.</span>
-        <Button kind="secondary" onClick={() => setChanging(true)}>Change it now</Button></div>}
+        <Button kind="secondary" onClick={() => guarded(() => setChanging(true))}>Change it now</Button></div>}
       {notice && <Notice text={notice} onClose={() => setNotice(null)} />}
       <MinorNotices />
       <HelpProvider><div className="st-body">
@@ -175,7 +242,7 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
           {page === "roles" && <Roles api={api} onNotice={setNotice} />}
           {page === "teams" && <Teams api={api} user={user} onNotice={setNotice} />}
           {page === "credentials" && <Vault api={api} user={user} onNotice={setNotice} />}
-          {page === "audit" && <Audit api={api} onNotice={setNotice} />}
+          {page === "audit" && <Audit api={api} onNotice={setNotice} permissions={user.permissions} />}
           {page === "events" && <EventSubscriptions api={api} onNotice={setNotice} />}
           {page === "licenses" && <Licenses api={api} user={user} onNotice={setNotice} />}
           {page === "settings" && <Settings api={api} onNotice={setNotice} />}
@@ -251,7 +318,7 @@ function SignIn({ api, onIn, note }: { api: CrApi; onIn: (u: CrUser) => void; no
     } finally { setBusy(false); }
   };
   return (
-    <div className="cc-signin">
+    <div className="cc-signin cc-app">
       <form className="cc-signin-card" onSubmit={submit} aria-label="Sign in">
         <img className="cc-signin-logo" src="/logo-full.png" alt="ONEOFFICEAUTOMATION" /><div className="st-brand cc-signin-brand">One CommandCenter</div>
         {note && <p className="cc-signin-note" role="status">{note}</p>}
@@ -262,9 +329,9 @@ function SignIn({ api, onIn, note }: { api: CrApi; onIn: (u: CrUser) => void; no
           {sso.notice.accept && <label className="st-check-line"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> I have read and accept this</label>}
         </div>}
         {mfaToken
-          ? <Field label="Code from your authenticator app">{(id) => <TextInput id={id} value={code} inputMode="numeric" autoComplete="one-time-code" onChange={(e) => setCode(e.target.value)} />}</Field>
+          ? <Field label="Code from your authenticator app">{(id) => <TextInput id={id} autoFocus value={code} inputMode="numeric" autoComplete="one-time-code" onChange={(e) => setCode(e.target.value)} />}</Field>
           : <>
-            <Field label="User name">{(id) => <TextInput id={id} value={username} autoComplete="username" onChange={(e) => setUsername(e.target.value)} />}</Field>
+            <Field label="User name">{(id) => <TextInput id={id} autoFocus value={username} autoComplete="username" onChange={(e) => setUsername(e.target.value)} />}</Field>
             <Field label="Password">{(id) => <TextInput id={id} type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} />}</Field>
           </>}
         {error && <p className="cc-error" role="alert">{error}</p>}
@@ -298,7 +365,7 @@ function ChangePassword({ api, onDone, onCancel }: { api: CrApi; onDone: (u: CrU
     finally { setBusy(false); }
   };
   return (
-    <div className="cc-signin">
+    <div className="cc-signin cc-app">
       <form className="cc-signin-card" onSubmit={submit} aria-label="Choose your password">
         <img className="cc-signin-logo" src="/logo-full.png" alt="ONEOFFICEAUTOMATION" /><div className="st-brand cc-signin-brand">One CommandCenter</div>
         <p>{onCancel ? "Choose a new password." : "Choose your own password before you go on."}</p>
@@ -330,7 +397,7 @@ function TwoStepSetup({ api, onDone }: { api: CrApi; onDone: (u: CrUser) => void
     catch (err) { setError(err instanceof Error ? err.message : String(err)); }
   };
   return (
-    <div className="cc-signin">
+    <div className="cc-signin cc-app">
       {recovery ? (
         <div className="cc-signin-card" role="region" aria-label="Recovery codes">
           <img className="cc-signin-logo" src="/logo-full.png" alt="ONEOFFICEAUTOMATION" /><div className="st-brand cc-signin-brand">One CommandCenter</div>

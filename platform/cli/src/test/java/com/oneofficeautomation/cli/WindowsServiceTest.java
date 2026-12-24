@@ -40,4 +40,16 @@ class WindowsServiceTest {
         assertEquals("\"\"", WindowsService.quote(""));
         assertEquals("plain", WindowsService.quote("plain"));
     }
+
+    /** Real-user re-test (19 Dec): the task's arguments keep their double quotes on the way to PowerShell. */
+    @Test void powershellKeepsDoubleQuotesInTheScript() throws Exception {
+        String args = WindowsService.commandLine(List.of("-Dooa.runner.task=OOA Runner", "--workspace", "C:\\Users\\me\\OOA Agent Workspace"));
+        List<String> cmd = WindowsService.powershell("Write-Output '" + args.replace("'", "''") + "'");
+        assertFalse(cmd.contains("-Command"), "the script is not given as -Command");
+        if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) return;
+        Process p = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        String out = new String(p.getInputStream().readAllBytes()).strip();
+        assertEquals(0, p.waitFor(), out);
+        assertEquals("\"-Dooa.runner.task=OOA Runner\" --workspace \"C:\\Users\\me\\OOA Agent Workspace\"", out);
+    }
 }

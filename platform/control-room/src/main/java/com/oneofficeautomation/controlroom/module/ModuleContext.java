@@ -64,6 +64,36 @@ public interface ModuleContext {
     /** Whether the person may see a repository path (an agent) by its folder's permissions. */
     boolean mayView(User u, String path);
 
+    /**
+     * Monitor review AL7: an SQL condition keeping only rows whose agent path (column) the person may reach at this level
+     * (view, run, edit, manage), its parameters added to params; null when no folder hides anything from them.
+     */
+    String folderScope(User u, String level, String column, List<Object> params);
+
+    /** Re-encrypts a module's own vault-encrypted rows with the next key, inside a master-key rotation's transaction; returns how many. */
+    @FunctionalInterface
+    interface VaultRewrap { int inTransaction(com.oneofficeautomation.controlroom.Db db, com.oneofficeautomation.controlroom.Vault current, com.oneofficeautomation.controlroom.Vault next); }
+
+    /** Monitor review AL2: registers a module's re-encryption for master-key rotation (VaultAdmin runs it with the kernel's own). */
+    static void onVaultRotation(String name, VaultRewrap rewrap) {
+        com.oneofficeautomation.controlroom.vault.VaultRotationHooks.register(name, new com.oneofficeautomation.controlroom.vault.VaultRotationHooks.Hook() {
+            @Override public int inTransaction(com.oneofficeautomation.controlroom.Db db, com.oneofficeautomation.controlroom.Vault current, com.oneofficeautomation.controlroom.Vault next) {
+                return rewrap.inTransaction(db, current, next);
+            }
+        });
+    }
+
+    /** Monitor review AL10: the HMAC-SHA256 signature (hex) of "timestamp.body", as the kernel signs event-subscription webhooks. */
+    static String webhookSignature(String secret, String timestamp, String body) {
+        return com.oneofficeautomation.controlroom.EventSubscriptions.sign(secret, timestamp, body);
+    }
+
+    /**
+     * Monitor review X1/X3: run figures (counts, success rate, run time, hours saved) from the quarter-hour rollup, with
+     * one rule for every page and the person's folders applied in SQL (com.oneofficeautomation.controlroom.module.figures.RunFigures).
+     */
+    com.oneofficeautomation.controlroom.module.figures.RunFigures runFigures();
+
     /** What a person may do with a repository path (an agent) by its folder: none, view, run, edit or manage. */
     String pathAccess(String username, String role, String path);
 
@@ -72,6 +102,13 @@ public interface ModuleContext {
 
     /** The agents the person may see in the repository. */
     List<Map<String, Object>> listAgents(User by);
+
+    /**
+     * The records of one kind the person may see, exactly as the console's own page for them lists them (G5 search, 17
+     * Dec 2026): runs (the latest 500), schedules, queues, runners, users, lockers (with their credentials' names) and
+     * commands (each toolkit's manifest). Throws CR.FORBIDDEN, as the page does, when the person may not see that page.
+     */
+    default List<Map<String, Object>> visible(User by, String what) { throw notFound("The list " + what); }
 
     /** What a group of principals (a person's user:, role: and team: entries) may do in a folder path. */
     String folderAccessFor(List<String> principals, String role, String folder, Map<String, Map<String, String>> entries);
@@ -88,7 +125,7 @@ public interface ModuleContext {
     /** Whether the person may use the vault folder (as its consumer). */
     boolean consumesVaultFolder(String username, String role, String folder);
 
-    /** Records an Audit Trail entry; details is usually a map, or a short text. */
+    /** Records an Audit trail entry; details is usually a map, or a short text. */
     void audit(String by, String action, String objectType, String objectId, Object details, String outcome, String ip);
 
     /** A Settings value (the module's own, from {@link #defineSetting}, or the kernel's). */
@@ -108,6 +145,40 @@ public interface ModuleContext {
     /** An agent's checked-in content at a label or version ("production"). */
     Map<String, Object> agentContent(String path, Object version);
 
+    /**
+     * Manage review (CN8, SD6): the agents whose latest or production content matches the pattern, for "used by" lists
+     * before a rename or delete. The needle is a plain word every match contains; it only narrows the rows read.
+     */
+    default List<String> agentsUsing(String needle, java.util.regex.Pattern match) { return com.oneofficeautomation.controlroom.AgentRefs.agentsUsing(db(), needle, match); }
+
+    /** Those agents as the person may see them: named where they may see the folder, counted where they may not. */
+    default com.oneofficeautomation.controlroom.AgentRefs.Seen agentsSeen(User u, List<String> paths) {
+        Map<String, Map<String, String>> entries = folderEntries();
+        return com.oneofficeautomation.controlroom.AgentRefs.seen(paths, p -> atLeast(folderAccess(u.username(), u.role(), p.contains("/") ? p.substring(0, p.lastIndexOf('/')) : "", entries), "view"));
+    }
+
+    /** Refuses a folder the repository does not have, for things kept in a folder ("" is every folder). */
+    default void requireFolderExists(String folder) {
+        if (folder == null || folder.isEmpty() || com.oneofficeautomation.controlroom.repository.Folders.exists(db(), folder)) return;
+        throw new com.oneofficeautomation.sdk.OoaException("CR.BAD_INPUT", "There is no folder '" + folder + "' in the repository", "Choose a folder from the list, or make it in Build > Agents first.");
+    }
+
+    /**
+     * Manage review (SD5): keeps a version of a shared item (kind such as data_record, key such as entity id/record id):
+     * the value after the action (create, update, restore) or before it (delete); {@code before} is kept first when the
+     * item has no versions yet. The last 50 per item are kept.
+     */
+    default void keepVersion(String kind, String key, Object before, Object value, String action, String by) { new com.oneofficeautomation.controlroom.ItemVersions(db()).keep(kind, key, before, value, action, by); }
+
+    /** The kept versions of an item, newest first: {id, action, value, changed, changed_by}. */
+    default List<Map<String, Object>> versions(String kind, String key) { return new com.oneofficeautomation.controlroom.ItemVersions(db()).list(kind, key); }
+
+    /** One kept version of an item (CR.NOT_FOUND when it is no longer kept). */
+    default Map<String, Object> version(String kind, String key, String id) { return new com.oneofficeautomation.controlroom.ItemVersions(db()).get(kind, key, id); }
+
+    /** Forgets the versions of an item and of every item under it (key/...). */
+    default void forgetVersions(String kind, String key) { new com.oneofficeautomation.controlroom.ItemVersions(db()).forget(kind, key); }
+
     /** The inputs an agent declares. */
     Set<String> declaredInputs(Map<String, Object> flow);
 
@@ -117,6 +188,12 @@ public interface ModuleContext {
      */
     Map<String, Object> startRun(String requestedBy, String role, String path, String deviceId, String poolId, Map<String, Object> inputs,
                                  String source, String ip, int priority, String callbackUrl, String runAs, String mode);
+
+    /**
+     * Refuses (CR.FORBIDDEN) unless this person may run agents as the other one: themselves, someone who let them, or
+     * anyone for people with users.manage. Ask it before work that person will own starts with the other's permissions.
+     */
+    void requireRunAs(User by, String username);
 
     /** A run of the calling runner (a device), refused when it is not that runner's. */
     Map<String, Object> runOfDevice(Map<String, Object> device, String runId);
@@ -136,11 +213,21 @@ public interface ModuleContext {
     /** Whether a role exists (built in or custom). */
     boolean roleExists(String role);
 
+    /** Whether user:NAME, role:NAME or team:NAME names someone there is; * and anything else counts as known. */
+    boolean principalExists(String principal);
+
     /** An online runner that takes work, or null when none is online. */
     String onlineRunner();
 
     /** The model connections (AI gateway) a person's roles may use, as a run's job carries them. */
     Map<String, Object> modelConnectionsFor(List<String> roles);
+
+    /**
+     * The AI gateway's model task names (B27, 20 Dec 2026): {alias, connection, fallbacks, description, provider?, model?,
+     * missing?}. A skill that asks for a task name gets the connection the administrator maps it to, so a model is
+     * switched in one place. Default: none (an older kernel).
+     */
+    default List<Map<String, Object>> modelAliases() { return List.of(); }
 
     /**
      * Administration tools for AI assistants (S3, 20 Nov 2026): those this person's permissions allow, as plain maps
@@ -196,6 +283,18 @@ public interface ModuleContext {
 
     /** Sends a mail without attachments. */
     default void sendMail(List<String> to, String subject, String body) { sendMail(to, subject, body, List.of()); }
+
+    /**
+     * The workspace's mail accounts (Manage > Connections), each with id, name, address, can_send and, when it cannot
+     * send, why (N3, 16 Dec 2026). No secrets.
+     */
+    List<Map<String, Object>> mailSenders();
+
+    /**
+     * Sends one plain-text mail from a mail account, for the system (purpose names it in the audit, such as
+     * "notifications"). Throws OoaException when the account is gone, cannot send, or the server refuses.
+     */
+    void sendMailFrom(String mailAccount, List<String> to, String subject, String body, String purpose);
 
     /** The mail addresses of people (user names, role:, team:), as the kernel resolves them. */
     List<String> addressesOf(java.util.Collection<String> people);
@@ -451,11 +550,17 @@ public interface ModuleContext {
     /** A folder path as the repository keeps it ("Finance/AP"); refuses one that is not valid (CR.BAD_PATH). */
     static String folderPath(String path) { return com.oneofficeautomation.controlroom.ControlRoom.normalizedFolder(path); }
 
+    /** Who did it ("agent:… for ann") in at most max characters: a long name loses its beginning, never the person. */
+    static String fitActor(String actor, int max) { return com.oneofficeautomation.controlroom.Audit.fitActor(actor, max); }
+
     /** The folder of a repository path ("Finance/AP/Post.flow.json" -> "Finance/AP"). */
     static String folderOf(String path) { return com.oneofficeautomation.controlroom.ControlRoom.folderOfPath(path); }
 
     /** One CSV line (with its line break), quoted and protected against spreadsheet formulas, as the kernel's exports write it. */
     static String csvRow(List<String> cells) { return com.oneofficeautomation.controlroom.ControlRoom.csvLine(cells); }
+
+    /** Run review Q2: the SQL list of statuses a queue's service-level clock runs in (its sla_pause_deferred value given). */
+    static String queueSlaStatuses(Object pauseDeferred) { return com.oneofficeautomation.controlroom.Platform.slaStatuses(pauseDeferred); }
 
     /** Checks a mail address (CR.BAD_INPUT when it is not one); returns it trimmed. */
     static String mailAddress(String address) { return com.oneofficeautomation.controlroom.ControlRoom.mailAddressChecked(address); }
@@ -490,7 +595,7 @@ public interface ModuleContext {
     /** CR.NOT_FOUND: "{what} not found". */
     static com.oneofficeautomation.sdk.OoaException notFound(String what) { return com.oneofficeautomation.controlroom.ControlRoom.notFoundError(what); }
 
-    /** A part a module adds to every run's job when a runner takes it (Prompt Skills: the skills the agent names). */
+    /** A part a module adds to every run's job when a runner takes it (Prompt skills: the skills the agent names). */
     @FunctionalInterface interface JobPart {
         /**
          * The part for this run: the agent's flow, its bundle (the agents it calls) and the person it runs as. Empty
@@ -543,6 +648,24 @@ public interface ModuleContext {
 
     /** Told around every check-in. */
     void checkinListener(CheckinListener listener);
+
+    /** Told inside every repository folder rename or move, in its transaction (Manage review PO1: folder policies move along). */
+    void onFolderRenamed(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener);
+
+    /**
+     * As above, for things people know by name (entities, outside tools): the mover answers how many it moved, and the
+     * rename says so under the key given in what.
+     */
+    void onFolderRenamed(String what, com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Mover mover);
+
+    /**
+     * Told inside every move or rename of an agent or of a folder, in its transaction: for what a module keeps by agent
+     * path. {@link #movedPath} gives a kept path's new value.
+     */
+    void onPathMoved(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener);
+
+    /** The path after from (an agent or a folder) moved to to, or null when it did not move. */
+    static String movedPath(String path, String from, String to) { return com.oneofficeautomation.controlroom.repository.FolderRenameHooks.moved(path, from, to); }
 
     /** The production gate (one module at most). */
     void productionGate(ProductionGate gate);

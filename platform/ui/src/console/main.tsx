@@ -18,6 +18,17 @@ const EmbedApp = modulePart<object>("embed-app");
 const nonce = document.querySelector<HTMLMetaElement>('meta[name="ooa-style-nonce"]')?.content;
 if (nonce && nonce !== "__CSP_NONCE__") setNonce(nonce);
 
+// A11: after a deploy the files an open console was built with are gone, so opening a part loaded on demand (the
+// Studio, for one) fails and leaves a blank area. Load the page again once, which brings the new files; a second
+// failure within a minute is left to show, so a server that is down never makes the page reload over and over.
+window.addEventListener("vite:preloadError", (e) => {
+  const last = Number(sessionStorage.getItem("ooa-reloaded-at") ?? 0);
+  if (Date.now() - last < 60_000) return;
+  sessionStorage.setItem("ooa-reloaded-at", String(Date.now()));
+  e.preventDefault();
+  window.location.reload();
+});
+
 // /embed/<link id>: an app shown inside another site (G68), with no sign-in and no menus
 const embedded = window.location.pathname.startsWith("/embed/");
 // the console as an app on phones (G69): the service worker only shows a notice when a page load finds no connection

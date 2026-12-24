@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CrApi, CrUser, HumanTask, TaskFormField } from "../api/cr";
-import { Button, ChoiceFilter, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, type HelpTopic, PageError,
+import type { CrApi, CrUser, HumanTask, TaskDelegation, TaskEvent, TaskFormField } from "../api/cr";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, type HelpTopic, PageError,
   FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
-import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
+import { RefreshButton, RowMenu, rowClick, when, CloseView, bulkProblems } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
+import { enumWord } from "../studio/enumWords";
 
 /**
  * Run > Task inbox (reviewed 31 Oct 2026): tabs To do and Done; filters by kind, overdue and a search; administrators can see everyone's
@@ -16,10 +18,12 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * (its workflow and the request's reference) and its state in columns of their own, and a row menu.
  */
 type Tab = "open" | "completed";
-const KIND: Record<string, string> = { form: "Fill in", approval: "Approve", notification: "Notice" };
+const KIND: Record<string, string> = { form: "Fill in", approval: "Approve", notification: "Notice", document_review: "Review document" };
 /** The tile of each kind of task: a letter on its colour (white text at least 4.5:1). */
-const TILE: Record<string, [string, string]> = { approval: ["A", "#1d6b38"], form: ["F", "#2f6fde"], notification: ["N", "#475569"] };
-const OUTCOME: Record<string, string> = { submitted: "Submitted", approved: "Approved", rejected: "Rejected", done: "Read", expired: "Expired", cancelled: "Cancelled" };
+const TILE: Record<string, [string, string]> = { approval: ["A", "#1d6b38"], form: ["F", "#2f6fde"], notification: ["N", "#475569"], document_review: ["D", "#6d28d9"] };
+const OUTCOME: Record<string, string> = { submitted: "Submitted", approved: "Approved", rejected: "Rejected", done: "Read", cancelled: "Cancelled" };
+/** Who closed a task: a person, or (for a cancelled one) what cancelled it. */
+const BY: Record<string, string> = { workflow: "The workflow", ideas: "Ideas" };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 /** What a permission lets people do, for "Given to everyone who may ..." (others show the permission's name). */
@@ -68,7 +72,7 @@ const HELP_TASK: HelpTopic = { title: "A task", about: "One task beside the list
 
 export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   // the list in the address (Phase 3.1): #/inbox?tab=completed&q=…&kind=approval&overdue=1&mine=1&all=1&group=kind&page=2
-  const filters = useListState({ page: "inbox", keys: ["tab", "q", "kind", "overdue", "mine", "all", "group", "page"], defaults: { tab: "open" }, text: ["q"] });
+  const filters = useListState({ page: "inbox", keys: ["tab", "q", "kind", "overdue", "mine", "all", "group", "page", "sort"], defaults: { tab: "open" }, text: ["q"] });
   const f = filters.values;
   const setF = (patch: Record<string, string>) => filters.set(patch);
   const tab: Tab = f.tab === "completed" ? "completed" : "open";
@@ -81,12 +85,19 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   const group = groupChoice(TASK_GROUPS, f.group);
   const [folded, fold] = useFolded(f.group);
 
+  // run review Q20: the search runs on the server (title, description and the task's data), and the sort too
+  const search = (f.q ?? "").trim(), sort = f.sort ?? "";
   const load = useCallback(async () => {
-    try { setTasks(await api.tasks(tab, all)); setError(null); } catch (e) { setError(message(e)); }
-  }, [api, tab, all]);
-  useEffect(() => { load(); }, [load]);
+    try { setTasks(search || sort ? await api.tasks(tab, all, search, sort) : await api.tasks(tab, all)); setError(null); } catch (e) { setError(message(e)); }
+  }, [api, tab, all, search, sort]);
+  useEffect(() => { if (!search) { load(); return; } const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load, search]);
+  // run review Q19: tasks ticked for one action
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkComment, setBulkComment] = useState("");
+  const [away, setAway] = useState(false);
+  useEffect(() => { setPicked(new Set()); }, [tab, all]);
   useEffect(() => { const t = setInterval(() => { if (!open) load(); }, 30_000); return () => clearInterval(t); }, [load, open]);
-  // #/inbox?task=<id> (a run waiting for a person, in Agent Activity): that task opens once the list has it
+  // #/inbox?task=<id> (a run waiting for a person, in Agent activity): that task opens once the list has it
   const linkedTask = useRef(new URLSearchParams(location.hash.split("?")[1] ?? "").get("task"));
   useEffect(() => {
     const id = linkedTask.current;
@@ -97,9 +108,7 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   }, [tasks]);
 
   const shown = useMemo(() => {
-    const text = (f.q ?? "").trim().toLowerCase();
-    return (tasks ?? []).filter((t) => (!text || (t.title + " " + (t.description ?? "") + " " + (t.assignee ?? "") + " " + assigneeText(t.assignee) + " " + (t.workflow ?? "") + " " + (t.reference ?? "")).toLowerCase().includes(text))
-      && choiceHas(f.kind, t.kind) && (tab !== "open" || ((!f.overdue || !!t.overdue) && (!f.mine || t.claimed_by === user.username))));
+    return (tasks ?? []).filter((t) => choiceHas(f.kind, t.kind) && (tab !== "open" || ((!f.overdue || !!t.overdue) && (!f.mine || t.claimed_by === user.username))));
   }, [tasks, f.q, f.kind, f.overdue, f.mine, tab, user.username]);
   const page = pageRows(shown, filters.page, size);
 
@@ -113,6 +122,16 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
     ...(t.can_act && t.status === "open" && t.kind !== "notification" ? [{ key: "take", label: "Take it", onSelect: () => claim(t, false) }] : []),
     ...(t.can_act && t.status === "claimed" ? [{ key: "back", label: "Give back", onSelect: () => claim(t, true) }] : []),
   ];
+  const pickedTasks = (tasks ?? []).filter((t) => picked.has(t.id));
+  const bulk = async (action: "claim" | "release" | "approve" | "reject" | "done", label: string) => {
+    if ((action === "approve" || action === "reject") && !confirm(label + " " + pickedTasks.length + " task" + (pickedTasks.length === 1 ? "" : "s") + "?")) return;
+    try {
+      const r = await api.tasksBulk([...picked], action, bulkComment.trim() || undefined);
+      const results = r.map((x) => ({ id: x.id, name: (tasks ?? []).find((t) => t.id === x.id)?.title, ok: x.ok, error: x.error }));
+      onNotice(label + ": " + r.filter((x) => x.ok).length + " of " + r.length + "." + bulkProblems(results));
+      setPicked(new Set()); setBulkComment(""); load();
+    } catch (e) { setError(message(e)); }
+  };
   const comesFrom = (t: HumanTask) => [t.workflow, t.reference].filter(Boolean).join(" · ");
   const tile = (k: string) => { const [m, c] = TILE[k] ?? ["?", "#475569"]; return <span className="cc-task-tile" style={{ background: c }} title={KIND[k] ?? k} aria-hidden="true">{m}</span>; };
 
@@ -140,26 +159,45 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
           {admin && <label className={"cc-chip-check" + (all ? " is-on" : "")}><input type="checkbox" checked={all} onChange={(e) => setF({ all: e.target.checked ? "1" : "" })} /> Everyone's tasks</label>}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Task inbox list tools">
+          <Select aria-label="Sort tasks" value={sort} onChange={(e) => setF({ sort: e.target.value })}
+            options={[{ value: "", label: tab === "open" ? "Sort: Due first" : "Sort: Newest first" }, { value: "-priority", label: "Sort: Priority" }, { value: "-created", label: "Sort: Newest made" },
+              { value: "created", label: "Sort: Oldest made" }, { value: "title", label: "Sort: Title" }]} />
           <GroupBy choices={TASK_GROUPS} value={group?.key ?? ""} onChange={(g) => setF({ group: g })} />
+          <Button kind="secondary" onClick={() => setAway(true)}>While I am away</Button>
           <RefreshButton onClick={load} />
         </div>
       </div>
       <div className="cc-list-panel">
+        {tab === "open" && picked.size > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Selected tasks">
+          <span>{picked.size} selected</span>
+          <Button kind="secondary" onClick={() => bulk("claim", "Took")}>Take</Button>
+          <Button kind="secondary" onClick={() => bulk("release", "Gave back")}>Give back</Button>
+          {pickedTasks.every((t) => t.kind === "approval") && <>
+            <TextInput aria-label="Comment for the selected approvals" placeholder="Comment (optional)" value={bulkComment} onChange={(e) => setBulkComment(e.target.value)} />
+            <Button kind="danger" onClick={() => bulk("reject", "Rejected")}>Reject</Button><Button kind="primary" onClick={() => bulk("approve", "Approved")}>Approve</Button></>}
+          {pickedTasks.every((t) => t.kind === "notification") && <Button kind="primary" onClick={() => bulk("done", "Marked as read")}>Mark as read</Button>}
+          <Button kind="plain" onClick={() => setPicked(new Set())}>Clear</Button>
+        </div>}
         <FilterSummary table={tab === "open" ? "Tasks to do" : "Tasks done"} shown={shown.length} total={tasks?.length ?? null} noun={["task", "tasks"]} chips={chips} onClear={() => filters.reset(["tab", "group"])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label={tab === "open" ? "Tasks to do" : "Tasks done"}>
-            <thead><tr><th scope="col">Task</th><th scope="col">Comes from</th>{tab === "open" && <th scope="col">Status</th>}<th scope="col">Assigned to</th>
+            <thead><tr>{tab === "open" && <th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all shown tasks" checked={page.length > 0 && page.every((t) => picked.has(t.id))}
+              onChange={(e) => setPicked(e.target.checked ? new Set([...picked, ...page.filter((t) => t.can_act).map((t) => t.id)]) : new Set())} /></th>}
+              <th scope="col">Task</th><th scope="col">Comes from</th>{tab === "open" && <th scope="col">Status</th>}<th scope="col">Assigned to</th>
               {tab === "open" ? <><th scope="col">Due</th><th scope="col">Created</th></> : <><th scope="col">Outcome</th><th scope="col">Done by</th><th scope="col">Done</th></>}
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 7, row: (t) => (
+              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: tab === "open" ? 8 : 7, row: (t) => (
                 <tr key={t.id} className={open?.id === t.id ? "is-open" : undefined} onClick={rowClick(() => setOpen(t))}>
-                  <td title={t.description ?? undefined}>{tile(t.kind)}<strong>{t.title}</strong><span className="st-sr"> ({KIND[t.kind] ?? t.kind})</span></td>
+                  {tab === "open" && <td className="cc-check"><input type="checkbox" aria-label={"Select " + t.title} disabled={!t.can_act} checked={picked.has(t.id)}
+                    onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(t.id); else n.delete(t.id); setPicked(n); }} /></td>}
+                  <td className="cc-main-text" title={t.description ?? undefined}>{tile(t.kind)}<strong>{t.title}</strong><span className="st-sr"> ({KIND[t.kind] ?? t.kind})</span>
+                    {t.priority ? <span className="cc-pill is-pending" title="Priority from its workflow step">P{t.priority}</span> : null}</td>
                   <td>{comesFrom(t) || <span className="cc-none">–</span>}</td>
                   {tab === "open" && <td>{t.claimed_by ? <span className="cc-pill is-active"><span className="cc-pill-dot" />Taken by {t.claimed_by === user.username ? "you" : t.claimed_by}</span> : <span className="cc-pill is-stopped">Waiting</span>}</td>}
-                  <td title={t.assignee ?? undefined}>{assigneeText(t.assignee)}</td>
-                  {tab === "open" ? <><td>{t.overdue && <span className="cc-pill is-failed"><span className="cc-pill-dot" />Overdue</span>} {t.due ? when(t.due) : <span className="cc-none">–</span>}</td><td>{when(t.created)}</td></>
-                    : <><td>{OUTCOME[t.outcome ?? ""] ?? t.outcome ?? t.status}</td><td>{t.completed_by ?? ""}</td><td>{when(t.completed)}</td></>}
+                  <td className="cc-clip cc-cap" title={t.assignee ? assigneeText(t.assignee) : undefined}>{assigneeText(t.assignee)}{t.delegated_from ? <span className="cc-none"> · for {t.delegated_from} (delegated)</span> : null}</td>
+                  {tab === "open" ? <><td>{t.overdue && <span className="cc-pill is-failed"><span className="cc-pill-dot" />Overdue</span>}{t.at_risk && <span className="cc-pill is-pending" title="Less than a quarter of its time is left"><span className="cc-pill-dot" />Due soon</span>} {t.due ? when(t.due) : <span className="cc-none">–</span>}</td><td>{when(t.created)}</td></>
+                    : <><td title={t.task_comment ?? undefined}>{OUTCOME[t.outcome ?? ""] ?? OUTCOME[t.status] ?? t.outcome ?? t.status}{t.task_comment ? <span className="cc-none"> · {t.task_comment.length > 60 ? t.task_comment.slice(0, 60) + "…" : t.task_comment}</span> : null}</td><td>{BY[t.completed_by ?? ""] ?? t.completed_by ?? ""}</td><td>{when(t.completed)}</td></>}
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.title} items={rowMenu(t)} /></td>
                 </tr>
               ) })}
@@ -171,6 +209,7 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
         {tasks && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} note="refreshes every 30 seconds" />}
       </div>
       {open && <TaskDialog key={open.id} api={api} task={open} onClose={() => setOpen(null)} onDone={(t) => { onNotice(t); setOpen(null); load(); }} />}
+      {away && <AwayDialog api={api} onClose={() => setAway(false)} onNotice={onNotice} />}
     </section>
   );
 }
@@ -188,17 +227,43 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
   const submit = (outcome: string) => {
     if (outcome !== "rejected" && missing.length) { setError("Fill in: " + missing.join(", ")); return; }
     if (outcome === "rejected" && t.reason_required && !comment.trim()) { setError("Say why you reject it: this approval asks for a reason."); return; }
+    if (t.on_behalf_of && !comment.trim()) { setError("Say why you act on this task for them."); return; }
     api.completeTask(t.id, outcome, answers, comment).then(() => onDone((OUTCOME[outcome] ?? "Done") + ": " + t.title + "."), (e) => setError(message(e)));
   };
   const claim = (release: boolean) => api.claimTask(t.id, release).then(() => onDone(release ? "Gave back " + t.title + "." : "Took " + t.title + ": others no longer see it as open."), (e) => setError(message(e)));
+  // run review Q18: forward to another person or role, with a reason; Q21: what happened to the task
+  const [fwd, setFwd] = useState<{ to: string; reason: string } | null>(null);
+  const [history, setHistory] = useState<TaskEvent[] | null>(null);
+  // run review Q24: a shared task is taken when opened (its step may say not), and the panel says who else has it open
+  const [others, setOthers] = useState<string[]>([]);
+  const took = useRef(false);
+  const [taken, setTaken] = useState(false);
+  useEffect(() => {
+    if (took.current || !t.take_on_open || !act || t.status !== "open" || t.on_behalf_of) return;
+    took.current = true;
+    api.claimTask(t.id).then(() => setTaken(true), () => { /* someone took it first: the list says so on refresh */ });
+  }, [api, t, act]);
+  useEffect(() => {
+    let live = true;
+    const look = () => Promise.resolve().then(() => api.lookAtTask(t.id)).then((o) => { if (live) setOthers(o); }, () => { /* seen by others: optional */ });
+    look(); const i = setInterval(look, 30_000);
+    return () => { live = false; clearInterval(i); };
+  }, [api, t.id]);
+  const forward = () => fwd && api.forwardTask(t.id, fwd.to.trim(), fwd.reason.trim()).then(() => onDone("Forwarded " + t.title + " to " + fwd.to.trim() + "."), (e) => setError(message(e)));
+  // run review Q23: the data with the form's labels; the server leaves out internal keys and masks sensitive fields
+  const labelOf = new Map((t.form?.fields ?? []).filter((x) => x.id).map((x) => [x.id, x]));
   const data = Object.entries(t.data ?? {});
+  const shown = (k: string, v: unknown) => { const x = labelOf.get(k);
+    if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (x?.type === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) return new Date(v.length === 10 ? v + "T00:00:00" : v).toLocaleDateString();
+    return typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? ""); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
   }, [onClose]);
   const [m, c] = TILE[t.kind] ?? ["?", "#475569"];
   return (
-    <aside className="cc-run-panel cc-task-panel" role="dialog" aria-modal="false" aria-label={t.title}>
+    <aside className="cc-run-panel cc-task-panel" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={t.title}>
       <div className="cc-run-head">
         <span className="cc-task-tile" style={{ background: c }} aria-hidden="true">{m}</span>
         <h2>{t.title}</h2>
@@ -213,21 +278,35 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
         <p className="cc-task-from">{KIND[t.kind] ?? t.kind}{t.workflow_run_id ? <>, from the workflow run <span className="ui-mono">{t.workflow_run_id}</span></> : null}.
           Given to {assigneeText(t.assignee).replace(/^(Everyone|Role) /, (m) => m.toLowerCase())}{t.created ? " on " + when(t.created) : ""}; {t.claimed_by ? "taken by " + t.claimed_by : "nobody has taken it yet"}.
           {t.due && <> Due {when(t.due)}{t.overdue ? " (overdue)" : ""}.</>}
-          {t.completed && <> Done {when(t.completed)}{t.completed_by ? " by " + t.completed_by : ""}{t.outcome ? " · " + (OUTCOME[t.outcome] ?? t.outcome) : ""}.</>}</p>
+          {t.completed && <> {t.status === "cancelled" ? "Cancelled" : "Done"} {when(t.completed)}{t.completed_by ? " by " + (BY[t.completed_by] ?? t.completed_by).replace(/^The /, "the ") : ""}{t.outcome && t.status !== "cancelled" ? " · " + (OUTCOME[t.outcome] ?? t.outcome) : ""}.</>}</p>
+        {t.task_comment && <p className="cc-task-comment"><strong>{t.status === "cancelled" ? "Why: " : "Comment: "}</strong>{t.task_comment}</p>}
         {t.description && <p>{t.description}</p>}
         {data.length > 0 && <section aria-label={t.kind === "approval" ? "What to decide" : "Workflow data"}>
           <h3 className="cc-au-sec">{t.kind === "approval" ? "What to decide" : "Workflow data"}</h3>
-          <table className="cc-au-kv"><tbody>{data.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{typeof v === "object" ? JSON.stringify(v) : String(v)}</td></tr>)}</tbody></table>
+          <table className="cc-au-kv"><tbody>{data.map(([k, v]) => <tr key={k}><th scope="row" title={k}>{labelOf.get(k)?.label || enumWord(k)}</th><td>{shown(k, v)}</td></tr>)}</tbody></table>
         </section>}
         {fields.length > 0 && <div className="cc-taskform" role="group" aria-label="Form">
           {fields.map((x) => <FormField key={x.id || x.label} field={x} value={answers[x.id]} disabled={!act || readOnly} onChange={(v) => setAnswers({ ...answers, [x.id]: v })} />)}
         </div>}
-        {act && t.kind !== "notification" && <Field label={t.kind === "approval" && t.reason_required ? "Comment (needed when you reject)" : "Comment (optional)"}>{(id) => <TextArea id={id} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>}
+        {t.on_behalf_of && act && <p className="st-alert" role="note">This task is {assigneeText(t.on_behalf_of).replace(/^(Everyone|Role) /, (m) => m.toLowerCase())}'s. You act on their behalf: say why in the comment; the record says so.</p>}
+        {others.length > 0 && <p className="cc-none" role="status">Also open for {others.join(", ")}.</p>}
+        {taken && <p className="cc-none" role="status">You took this task when you opened it, so others see it is being worked on. Give back to let them have it.</p>}
+        {act && t.kind !== "notification" && <Field label={t.on_behalf_of ? "Why you act for them (needed)" : t.kind === "approval" && t.reason_required ? "Comment (needed when you reject)" : "Comment (optional)"}>{(id) => <TextArea id={id} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>}
         {act && t.status === "open" && t.kind !== "notification" && <p className="cc-none">Take it first if others share this task: they then see it as being worked on.</p>}
+        {fwd && <div className="cc-grid2" role="group" aria-label="Forward">
+          <Field label="To (user name, or role:name)">{(id) => <TextInput id={id} value={fwd.to} onChange={(e) => setFwd({ ...fwd, to: e.target.value })} />}</Field>
+          <Field label="Why (kept in the audit trail)">{(id) => <TextInput id={id} value={fwd.reason} onChange={(e) => setFwd({ ...fwd, reason: e.target.value })} />}</Field>
+          <span><Button kind="primary" disabled={!fwd.to.trim() || !fwd.reason.trim()} onClick={forward}>Forward</Button> <Button kind="plain" onClick={() => setFwd(null)}>Cancel</Button></span>
+        </div>}
+        <section aria-label="History">
+          <h3 className="cc-au-sec">History {!history && <button type="button" className="st-link" onClick={() => api.taskTimeline(t.id).then(setHistory, (e) => setError(message(e)))}>Show</button>}</h3>
+          {history && <ol className="cc-timeline">{history.map((e, i) => <li key={i}><span className="cc-none">{when(e.at)}</span> {STEP[e.action] ?? e.action}{e.actor ? " by " + e.actor : ""}{stepDetail(e)}</li>)}</ol>}
+        </section>
       </div>
       {act && <div className="cc-run-foot">
-        {t.status === "open" && t.kind !== "notification" && <Button kind="secondary" onClick={() => claim(false)}>Take it</Button>}
-        {t.status === "claimed" && <Button kind="secondary" onClick={() => claim(true)}>Give back</Button>}
+        {t.status === "open" && !taken && t.kind !== "notification" && <Button kind="secondary" onClick={() => claim(false)}>Take it</Button>}
+        {(t.status === "claimed" || taken) && <Button kind="secondary" onClick={() => claim(true)}>Give back</Button>}
+        {!fwd && t.kind !== "notification" && <Button kind="secondary" onClick={() => setFwd({ to: "", reason: "" })}>Forward…</Button>}
         <span className="ov-fill" />
         {t.kind === "approval" ? <><Button kind="danger" onClick={() => submit("rejected")}>{t.reject_label || "Reject"}</Button><Button kind="primary" onClick={() => submit("approved")}>{t.approve_label || "Approve"}</Button></>
           : t.kind === "form" ? <Button kind="primary" onClick={() => submit("submitted")}>{t.form?.submitLabel || "Submit"}</Button>
@@ -237,7 +316,7 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
   );
 }
 
-/** One field of a task form: text, multi-line, number, date, e-mail, drop-down, choice, tick box, heading or paragraph. */
+/** One field of a task form: text, multi-line, password, number, date, e-mail, drop-down, choice, tick box, heading or paragraph. */
 export function FormField({ field: x, value, disabled, onChange }: { field: TaskFormField; value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
   if (x.type === "heading") return <h3 className="cc-log-title">{x.label}</h3>;
   if (x.type === "paragraph") return <p className="st-muted">{x.text}</p>;
@@ -245,9 +324,9 @@ export function FormField({ field: x, value, disabled, onChange }: { field: Task
   if (x.type === "checkbox") return <label className="st-check-line"><input type="checkbox" checked={value === true || value === "true"} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /> {label}</label>;
   if (x.type === "radio") return <fieldset className="cc-radio" disabled={disabled}><legend>{label}</legend>
     {(x.options ?? []).map((o) => <label key={o} className="st-check-line"><input type="radio" name={"tf-" + x.id} checked={value === o} onChange={() => onChange(o)} /> {o}</label>)}</fieldset>;
-  return <Field label={label}>{(id) => x.type === "multiline" ? <TextArea id={id} rows={3} value={String(value ?? "")} placeholder={x.placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+  return <Field label={label} hint={x.help}>{(id) => x.type === "multiline" ? <TextArea id={id} rows={3} value={String(value ?? "")} placeholder={x.placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
     : x.type === "dropdown" ? <Select id={id} value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: "(choose)" }, ...(x.options ?? []).map((o) => ({ value: o, label: o }))]} />
-      : <TextInput id={id} type={x.type === "number" ? "number" : x.type === "date" ? "date" : x.type === "email" ? "email" : "text"} min={x.min} max={x.max} placeholder={x.placeholder}
+      : <TextInput id={id} type={x.type === "number" ? "number" : x.type === "date" ? "date" : x.type === "email" ? "email" : x.type === "password" ? "password" : "text"} autoComplete={x.type === "password" ? "off" : undefined} min={x.min} max={x.max} placeholder={x.placeholder}
         value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(x.type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)} />}</Field>;
 }
 
@@ -267,4 +346,46 @@ export function StageBar({ stages, current, done }: { stages: { id: string; name
       })}
     </ol>
   );
+}
+
+/** Run review Q21: how each step of a task's timeline reads. */
+const STEP: Record<string, string> = { "task.create": "Made", "task.claim": "Taken", "task.release": "Given back", "task.forward": "Forwarded", "task.reassign": "Reassigned",
+  "task.complete": "Done", "task.escalate": "Escalated", "task.remind": "Reminded" };
+function stepDetail(e: TaskEvent): string {
+  const d = e.detail ?? {};
+  if (e.action === "task.create" && d.assignee) return " for " + assigneeText(String(d.assignee));
+  if ((e.action === "task.forward" || e.action === "task.reassign") && d.to) return " to " + assigneeText(String(d.to)) + (d.reason ? ": " + String(d.reason) : "");
+  if (e.action === "task.complete") return (d.outcome ? " · " + (OUTCOME[String(d.outcome)] ?? String(d.outcome)) : "") + (d.comment ? ": " + String(d.comment) : "");
+  return "";
+}
+
+/** Run review Q18: while the person is away, their tasks also go to someone else, from one day to another. */
+function AwayDialog({ api, onClose, onNotice }: { api: CrApi; onClose: () => void; onNotice: (t: string) => void }) {
+  const [list, setList] = useState<TaskDelegation[] | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
+  const [v, setV] = useState({ to: "", starts: today, ends: today, reason: "" });
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(() => api.delegations().then(setList, (e) => setError(message(e))), [api]);
+  useEffect(() => { read(); }, [read]);
+  const add = () => api.delegate({ to: v.to.trim(), starts: v.starts, ends: v.ends, ...(v.reason.trim() ? { reason: v.reason.trim() } : {}) })
+    .then(() => { onNotice("Your tasks also go to " + v.to.trim() + " from " + v.starts + " to " + v.ends + "."); setV({ ...v, to: "", reason: "" }); read(); }, (e) => setError(message(e)));
+  return <Dialog open title="While I am away" width={620} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
+    {error && <p className="st-alert" role="alert">{error}</p>}
+    <p className="st-muted">Your tasks also go to another person or a role for the days you choose; they see whose task it is. You keep seeing them too.</p>
+    <table className="cc-list-table" aria-label="Delegations">
+      <thead><tr><th scope="col">To</th><th scope="col">From</th><th scope="col">Until</th><th scope="col">Why</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
+      <tbody>
+        {(list ?? []).map((d) => <tr key={d.id} className="is-static"><td>{assigneeText(d.to_target)}</td><td>{d.starts}</td><td>{d.ends}</td><td>{d.reason ?? ""}</td>
+          <td><Button kind="plain" onClick={() => api.endDelegation(d.id).then(() => { onNotice("Ended the delegation to " + assigneeText(d.to_target) + "."); read(); }, (e) => setError(message(e)))}>End</Button></td></tr>)}
+        {list && !list.length && <tr className="is-static"><td colSpan={5} className="cc-none">None.</td></tr>}
+      </tbody>
+    </table>
+    <div className="cc-grid4">
+      <Field label="To (user name, or role:name)">{(id) => <TextInput id={id} value={v.to} onChange={(e) => setV({ ...v, to: e.target.value })} />}</Field>
+      <Field label="First day">{(id) => <TextInput id={id} type="date" value={v.starts} onChange={(e) => setV({ ...v, starts: e.target.value })} />}</Field>
+      <Field label="Last day">{(id) => <TextInput id={id} type="date" value={v.ends} onChange={(e) => setV({ ...v, ends: e.target.value })} />}</Field>
+      <Field label="Why (optional)">{(id) => <TextInput id={id} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} />}</Field>
+    </div>
+    <Button kind="secondary" disabled={!v.to.trim() || !v.starts || !v.ends} onClick={add}>Add</Button>
+  </Dialog>;
 }

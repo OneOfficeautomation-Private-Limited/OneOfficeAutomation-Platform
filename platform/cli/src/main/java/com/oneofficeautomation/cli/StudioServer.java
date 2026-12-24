@@ -32,6 +32,8 @@ public final class StudioServer {
     private final JsonCodec json = Ooa.codec();
     private final FlowSchemaValidator schema = Ooa.schemaValidator();
     private final int port;
+    private final Drafts drafts;
+    private final SaveGuard saves;
     private TriggerService triggers;
     private ControlRoomLink cr;
     private final Map<String, LiveRun> live = new java.util.concurrent.ConcurrentHashMap<>();
@@ -67,6 +69,8 @@ public final class StudioServer {
         this.ws = new Workspace(workspace);
         this.workspace = ws.root;
         this.port = port;
+        this.drafts = new Drafts(ws, json);
+        saves = new SaveGuard(ws);
         ws.seedIfEmpty(examples);
     }
 
@@ -87,6 +91,42 @@ public final class StudioServer {
         return this;
     }
 
+    /** Studio in One CommandCenter's own server: the browser's sign-in there is used instead of asking again. */
+    private void adoptSignIn(HttpExchange ex) {
+        if (sameServerControlRoom == null || cr.connected()) return;
+        String token = sessionCookie(ex);
+        if (token != null) try { cr.adopt(sameServerControlRoom, token); afterSignIn(); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
+    }
+
+    /**
+     * Drafts of unsaved changes and the earlier saves (see Drafts). GET drafts lists them and says how often Studio keeps
+     * one: One CommandCenter's setting while signed in, asked each time Studio opens, else its last answer.
+     */
+    @SuppressWarnings("unchecked")
+    private void drafts(HttpExchange ex, String method, String route) throws IOException {
+        Map<String, String> q = query(ex);
+        String path = q.getOrDefault("path", "");
+        if (route.equals("drafts") && method.equals("GET")) {
+            adoptSignIn(ex);
+            if (cr.connected()) try {
+                if (cr.call("GET", "auth/me", null, true).get("studio_draft_seconds") instanceof Number n) drafts.remember(n.intValue());
+            } catch (OoaException unreachable) { /* its last answer counts */ }
+            sendJson(ex, 200, Map.of("seconds", drafts.seconds(), "drafts", drafts.list()));
+        } else if (route.equals("drafts/item") && method.equals("GET")) {
+            sendJson(ex, 200, drafts.get(path));
+        } else if (route.equals("drafts/item") && method.equals("PUT")) {
+            sendJson(ex, 200, putDraft(path, body(ex)));
+        } else if (route.equals("drafts/item") && method.equals("DELETE")) {
+            drafts.discard(path);
+            sendJson(ex, 200, Map.of("discarded", path));
+        } else if (route.equals("drafts/set-aside") && method.equals("POST")) {
+            drafts.setAside(path);
+            sendJson(ex, 200, Map.of("path", path));
+        } else if (route.equals("history") && method.equals("GET")) {
+            sendJson(ex, 200, q.containsKey("id") ? drafts.saved(path, q.get("id")) : Map.of("saves", drafts.history(path), "keep", Drafts.KEEP));
+        } else send(ex, 405, "text/plain", "Method not allowed");
+    }
+
     /** Just signed in to One CommandCenter: its studio_agents_md (GET auth/me) is kept, and when on the files are written. */
     private void afterSignIn() {
         if (!agentsMd || cr == null || !cr.connected()) return;
@@ -95,6 +135,10 @@ public final class StudioServer {
             AgentsMd.remember(workspace, on);
             if (on) AgentsMd.write(workspace);
         } catch (OoaException | IOException e) { /* a help for coding assistants, never a reason for a sign-in to fail */ }
+    }
+
+    private Map<String, Object> putDraft(String path, Object body) throws IOException {
+        return body instanceof Map<?, ?> m ? drafts.put(path, m.get("content"), m.get("base")) : drafts.put(path, null, null);
     }
 
     /** Studio on its own from an installation: tells whether the runner holds an update until Studio is closed. */
@@ -276,18 +320,25 @@ public final class StudioServer {
             Path p = ws.resolve(rel);
             if (method.equals("GET")) {
                 if (!Files.isRegularFile(p)) throw new OoaException("STUDIO.NOT_FOUND", "Agent not found: " + rel, "Reload the workspace (F5); it may have been renamed, moved or deleted.");
-                sendJson(ex, 200, Map.of("path", rel, "flow", json.parse(Files.readString(p))));
+                {
+                    byte[] file = Files.readAllBytes(p);   // read once, so the hash is of the very flow sent
+                    sendJson(ex, 200, Map.of("path", rel, "flow", json.parse(new String(file, java.nio.charset.StandardCharsets.UTF_8)), "hash", Drafts.hash(file)));
+                }
             } else if (method.equals("PUT")) {
                 if (!Files.isDirectory(p.getParent())) throw new OoaException("STUDIO.NOT_FOUND", "Folder not found for " + rel, "Choose a folder that exists; reload the workspace if it was renamed or moved.");
                 if (cr.isClone(rel)) throw new OoaException("STUDIO.CLONE_READ_ONLY", rel + " is a clone, which is read-only",
                         "Check it out on the Public tab to change it, or use Copy to Private for a copy of your own.");
                 Map<String, Object> flow = (Map<String, Object>) body(ex);
-                Path tmp = p.resolveSibling("." + p.getFileName() + ".tmp");
-                Files.writeString(tmp, json.write(flow, true));
-                Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
+                String text = json.write(flow, true);
+                String hash = saves.save(rel, query(ex).get("base"), text, () -> {
+                    drafts.beforeSave(rel, text);
+                    Path tmp = p.resolveSibling("." + p.getFileName() + ".tmp");
+                    Files.writeString(tmp, text);
+                    Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
+                });
                 List<Map<String, Object>> problems = new ArrayList<>(validator().validate(flow));
                 problems.addAll(repositoryProblems(flow));
-                sendJson(ex, 200, Map.of("saved", rel, "problems", problems));
+                sendJson(ex, 200, Map.of("saved", rel, "problems", problems, "hash", hash));
             } else send(ex, 405, "text/plain", "Method not allowed");
         } else if (method.equals("POST") && route.equals("files/upload")) {
             // Raw bytes, so uploads are not limited by the JSON body size: POST files/upload?parent=<folder>&name=<file name>
@@ -297,6 +348,9 @@ public final class StudioServer {
             sendJson(ex, 200, Map.of("path", ws.upload(q.getOrDefault("parent", ""), q.getOrDefault("name", ""), data)));
         } else if (method.equals("GET") && route.equals("files/download")) {
             download(ex, query(ex).getOrDefault("path", ""));
+        } else if (method.equals("POST") && route.equals("files/hashes")) {
+            // the open items' files as they are now, so the page sees what changed outside it
+            sendJson(ex, 200, Map.of("hashes", saves.hashes(body(ex) instanceof Map<?, ?> m && m.get("paths") instanceof List<?> l ? l : List.of())));
         } else if (method.equals("POST") && route.startsWith("files/")) {
             Map<String, Object> b = (Map<String, Object>) body(ex);
             String path = String.valueOf(b.getOrDefault("path", ""));
@@ -308,11 +362,13 @@ public final class StudioServer {
                 case "bot" -> ws.createBot(String.valueOf(b.getOrDefault("parent", "")), String.valueOf(b.get("name")),
                         String.valueOf(b.getOrDefault("kind", "TaskBot")), v -> json.write(v, true));
                 case "item" -> ws.createItem(String.valueOf(b.getOrDefault("parent", "")), String.valueOf(b.get("name")), String.valueOf(b.get("type")), v -> json.write(v, true));
-                case "rename" -> ws.rename(path, String.valueOf(b.get("name")));
-                case "move" -> ws.move(path, String.valueOf(b.getOrDefault("to", "")));
-                case "delete" -> ws.delete(path);
+                case "rename" -> triggers.unwatched(path, () -> ws.rename(path, String.valueOf(b.get("name"))));
+                case "move" -> triggers.unwatched(path, () -> ws.move(path, String.valueOf(b.getOrDefault("to", ""))));
+                case "delete" -> triggers.unwatched(path, () -> ws.delete(path));
                 default -> throw new OoaException("STUDIO.UNKNOWN", "Unknown file operation " + route, "Update the Studio page (reload it); it is older than the server.");
             };
+            if (route.equals("files/rename") || route.equals("files/move")) { drafts.moved(path, result); triggers.moved(path, result); }
+            if (route.equals("files/delete")) drafts.deleted(path, result);
             sendJson(ex, 200, Map.of("path", result));
         } else if (method.equals("GET") && route.equals("objects/catalogue")) {
             sendJson(ex, 200, Map.of("repositories", objectCatalogue()));
@@ -322,14 +378,23 @@ public final class StudioServer {
             String rel = query(ex).getOrDefault("path", "");
             if (method.equals("GET")) {
                 Path p = ws.resolve(rel);
-                sendJson(ex, 200, Map.of("path", rel, "type", ws.typeOf(p), "text", ws.readItem(rel)));
+                {
+                    String hash = Files.isRegularFile(p) ? Drafts.hash(Files.readAllBytes(p)) : "";   // before the text: a change in between shows as one
+                    sendJson(ex, 200, Map.of("path", rel, "type", ws.typeOf(p), "text", ws.readItem(rel), "hash", hash));
+                }
             } else if (method.equals("PUT")) {
                 Object b = body(ex);
                 String text = b instanceof Map<?, ?> m && m.get("text") instanceof String t ? t : null;
-                sendJson(ex, 200, Map.of("saved", ws.writeItem(rel, text, json::parse)));
+                String hash = saves.save(rel, query(ex).get("base"), text, () -> {
+                    if (text != null && Workspace.editable(ws.resolve(rel).getFileName().toString())) drafts.beforeSave(rel, text);
+                    ws.writeItem(rel, text, json::parse);
+                });
+                sendJson(ex, 200, Map.of("saved", rel, "hash", hash));
             } else send(ex, 405, "text/plain", "Method not allowed");
+        } else if (route.equals("drafts") || route.startsWith("drafts/") || route.equals("history")) {
+            drafts(ex, method, route);
         } else if (route.equals("model-connections") && method.equals("GET")) {
-            // Model Connections (model-connections.json); "connections" are the saved connector connections below
+            // Model connections (model-connections.json); "connections" are the saved connector connections below
             Path f = ws.root.resolve("model-connections.json");
             sendJson(ex, 200, Files.isRegularFile(f) ? json.parse(Files.readString(f)) : Map.of("default", "", "connections", List.of()));
         } else if (route.equals("model-connections") && method.equals("PUT")) {
@@ -403,10 +468,7 @@ public final class StudioServer {
             Map<String, String> q = query(ex);
             if (method.equals("GET") && r.equals("status")) {
                 // Same server as Control Room: reuse the browser's Control Room sign-in instead of asking again.
-                if (sameServerControlRoom != null && !cr.connected()) {
-                    String token = sessionCookie(ex);
-                    if (token != null) try { cr.adopt(sameServerControlRoom, token); afterSignIn(); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
-                }
+                adoptSignIn(ex);
                 Map<String, Object> st = new LinkedHashMap<>(cr.status());
                 st.put("sameServer", sameServerControlRoom != null);
                 sendJson(ex, 200, st);
@@ -435,14 +497,21 @@ public final class StudioServer {
             // Phase 2.9: one version's file, read only, for comparing versions step by step
             else if (method.equals("GET") && r.equals("version")) sendJson(ex, 200, cr.version(q.get("path"), q.get("version")));
             else if (method.equals("POST") && r.equals("checkout")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.checkout((String) b.get("path"), b.get("version"), json)); }
-            else if (method.equals("POST") && r.equals("checkin")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.checkin((String) b.get("local"), (String) b.get("path"), (String) b.get("comment"), !Boolean.FALSE.equals(b.get("production")), json)); }
+            else if (method.equals("POST") && r.equals("checkin")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.checkin((String) b.get("local"), (String) b.get("path"), (String) b.get("comment"), Boolean.TRUE.equals(b.get("production")), b.get("replaces") instanceof Number n ? n.intValue() : null, json)); }
             else if (method.equals("GET") && r.equals("states")) sendJson(ex, 200, cr.states(json));
             // a step's Credential field: the vault credentials the person may use (names only, never values)
             else if (method.equals("GET") && r.equals("credentials")) sendJson(ex, 200, Map.of("connected", cr.connected(), "credentials", cr.connected() ? cr.credentials() : List.of()));
             else if (method.equals("GET") && r.equals("files")) sendJson(ex, 200, Map.of("files", cr.repoFiles()));
             else if (method.equals("POST") && r.equals("clone")) sendJson(ex, 200, cr.cloneBot((String) ((Map<String, Object>) body(ex)).get("path"), json));
             else if (method.equals("POST") && r.equals("copy")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.copyToPrivate((String) b.get("path"), (String) b.get("to"), json)); }
-            else if (method.equals("POST") && r.equals("revert")) sendJson(ex, 200, cr.revert((String) ((Map<String, Object>) body(ex)).get("local"), json));
+            else if (method.equals("POST") && r.equals("revert")) {
+                // the copy as it was stays under Earlier saves; unsaved changes to it are thrown away with the rest
+                String local = (String) ((Map<String, Object>) body(ex)).get("local");
+                drafts.beforeSave(local, "");
+                Map<String, Object> done = cr.revert(local, json);
+                drafts.discard(local);
+                sendJson(ex, 200, done);
+            }
             else if (method.equals("POST") && r.equals("undo-checkout")) { cr.undoCheckout((String) ((Map<String, Object>) body(ex)).get("path")); sendJson(ex, 200, Map.of("ok", true)); }
             else send(ex, 404, "text/plain", "Unknown API route");
         } else if (method.equals("POST") && route.equals("runs")) {
@@ -699,8 +768,12 @@ public final class StudioServer {
         } else if (method.equals("PUT") && route.equals("triggers")) {
             Object b = body(ex);
             if (!(b instanceof List)) throw new OoaException("TRIGGER.INVALID", "Send a list of triggers", "Reload the page and save the triggers again.");
-            triggers.save((List<Object>) b);
-            sendJson(ex, 200, Map.of("triggers", triggers.list()));
+            sendJson(ex, 200, Map.of("triggers", triggers.change(l -> l.replace((List<?>) b))));
+        } else if (method.equals("PUT") && route.matches("triggers/[A-Za-z0-9_-]{1,40}")) {
+            if (!(body(ex) instanceof Map<?, ?> t)) throw new OoaException("TRIGGER.INVALID", "Send one trigger", "Reload the page and save the trigger again.");
+            sendJson(ex, 200, Map.of("triggers", triggers.change(l -> l.put(route.substring(9), t))));
+        } else if (method.equals("DELETE") && route.matches("triggers/[A-Za-z0-9_-]{1,40}")) {
+            sendJson(ex, 200, Map.of("triggers", triggers.change(l -> l.remove(route.substring(9)))));
         } else if (method.equals("POST") && route.matches("triggers/[A-Za-z0-9_-]{1,40}/run")) {
             RunResult r = triggers.runNow(route.split("/")[1]);
             sendJson(ex, 200, Map.of("result", r.toMap()));
@@ -861,7 +934,7 @@ public final class StudioServer {
             Map<String, Object> flow = (Map<String, Object>) json.parse(Files.readString(p));
             String name = p.getFileName().toString();
             name = name.substring(0, name.length() - Workspace.BOT_SUFFIX.length());
-            String id = name.trim().replaceAll("[^A-Za-z0-9_.-]+", "_");
+            String id = com.oneofficeautomation.controlroom.repository.RepoNames.idFrom(name);
             flow.put("id", id.equals(String.valueOf(flow.get("id"))) ? id + "_copy" : id);
             flow.put("name", name);
             Files.writeString(p, json.write(flow, true));
@@ -1312,7 +1385,7 @@ public final class StudioServer {
     Map<String, Object> addToRepository(Map<String, Object> b) throws IOException {
         String repoPath = String.valueOf(b.getOrDefault("repository", "")).strip();
         String app = String.valueOf(b.getOrDefault("application", "")).strip(), screen = String.valueOf(b.getOrDefault("screen", "")).strip(),
-                name = String.valueOf(b.getOrDefault("name", "")).strip();
+                name = b.get("name") instanceof String given ? given.strip() : "";
         for (String n : List.of(app, screen, name))
             if (n.isEmpty() || n.contains("/") || n.length() > 120) throw new OoaException("STUDIO.BAD_NAME", "Application, screen and element names are 1 to 120 characters, without /", "Use 1 to 120 characters without / in the name.");
         if (!(b.get("object") instanceof Map<?, ?> obj) || ObjectRepositories.isReference(obj))
@@ -1528,7 +1601,7 @@ public final class StudioServer {
             sendJson(ex, 200, Map.of("connections", out));
             return;
         }
-        if (name == null || !name.matches("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$"))
+        if (name == null || !name.matches("^[" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + "][" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + " _.-]{0,79}$"))
             throw new OoaException("STUDIO.BAD_INPUT", "Connection names use letters, digits, spaces, _ . and - (up to 80)", "Example: ServiceNow production.");
         if (method.equals("DELETE")) {
             if (all.remove(name) == null) throw new OoaException("STUDIO.NOT_FOUND", "No saved connection '" + name + "'", "Check the connection's name in the workspace's saved connections.");

@@ -20,7 +20,7 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  * One Chat in the Command Center. The conversation itself (engines, confirmation, approval rules) is the conversation
  * module; this class is its host: it decides which agents a person may run (runs.start and folder run access, production
  * versions only), starts runs as that person on the chat_runner runner or pool, puts R3 requests in the Task inbox for
- * the chat_approvers, calls models through the AI Gateway (ChatModel) and writes the One Audit Trail.
+ * the chat_approvers, calls models through the AI Gateway (ChatModel) and writes the One Audit trail.
  */
 public final class Chat implements ChatPlatform {
     /** The stage name that marks a Task inbox approval or notice as One Chat's (it has no workflow run). */
@@ -39,6 +39,10 @@ public final class Chat implements ChatPlatform {
         this.model = new ChatModel(ctx, dataDir);
         this.conversation = new Conversation(this, clock);
         this.settings = new AssistantSettings(ctx);
+        // run review C8: a deploy or a change of rights clears the cached catalogues at once (otherwise they last a minute)
+        ctx.onEvent((type, data) -> {
+            if ("audit.entry".equals(type) && changesCatalogue(data == null ? null : String.valueOf(data.get("action")))) clearCatalogues();
+        });
     }
 
     // ---- what the API, the Task inbox and the console call ----
@@ -50,13 +54,53 @@ public final class Chat implements ChatPlatform {
      * As above, with the person's console language (en, de, fr, es, ja) for the replies; null keeps the chat's. The
      * answer language set in Settings > AI assistants (or the person's own, when the company leaves it open) wins.
      */
-    public Map<String, Object> message(User u, String sessionId, String text, String lang, String ip) {
+    public Map<String, Object> message(User u, String sessionId, String text, String lang, String ip) { return message(u, sessionId, text, lang, null, ip); }
+
+    /** As above, with the card the answer is bound to (run review C3; null: none). */
+    public Map<String, Object> message(User u, String sessionId, String text, String lang, Conversation.Answer bound, String ip) {
         String answerIn = settings.language(u, "chat");
-        return conversation.message(person(u, ip), sessionId, text, answerIn != null ? answerIn : lang);
+        return conversation.message(person(u, ip), sessionId, text, answerIn != null ? answerIn : lang, bound);
     }
 
     /** The person's chats still kept, newest first (S4: One Chat's Your chats). */
     public List<Map<String, Object>> chats(User u) { return conversation.chats(u.username()); }
+
+    /**
+     * Run review C9: one page of the person's kept chats, newest first, with how many there are; q looks in what the
+     * chats say (a literal text, case ignored).
+     */
+    public Map<String, Object> chatsPage(User u, String q, int offset, int limit) {
+        java.time.Instant cutoff = now().minus(keepChats());
+        int lim = Math.max(1, Math.min(100, limit)), off = Math.max(0, offset);
+        List<Object> args = new ArrayList<>(List.of(u.username(), cutoff));
+        String where = " WHERE username = ? AND updated >= ?";
+        if (q != null && !q.isBlank()) {
+            where += " AND LOWER(data) LIKE ? ESCAPE '!'";
+            args.add("%" + q.trim().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
+        }
+        long total = ctx.count("SELECT COUNT(*) AS n FROM chat_sessions" + where, args.toArray());
+        List<Object> page = new ArrayList<>(args);
+        page.add(lim);
+        page.add(off);
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (Map<String, Object> r : ctx.db().query("SELECT data FROM chat_sessions" + where + " ORDER BY updated DESC LIMIT ? OFFSET ?", page.toArray()))
+            try {
+                Map<String, Object> c = Conversation.chatSummary((Map<String, Object>) JsonLite.parse((String) r.get("data")), u.username(), null);
+                if (c != null) items.add(c);
+            } catch (RuntimeException ignored) { /* an unreadable chat: left out */ }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("chats", items);
+        out.put("total", total);
+        out.put("offset", off);
+        out.put("limit", lim);
+        return out;
+    }
+
+    /** Run review C7: the person deletes one of their chats (Delete this chat); audited, someone else's is not found. */
+    public void delete(User u, String sessionId, String ip) {
+        try { conversation.delete(person(u, ip), sessionId); }
+        catch (Refused e) { throw new OoaException("CR.BAD_INPUT", e.getMessage(), "Ask an administrator."); }
+    }
 
     /** The messages of one of the person's chats, oldest first. */
     public List<Map<String, Object>> history(User u, String sessionId) { return conversation.history(u.username(), sessionId); }
@@ -66,6 +110,70 @@ public final class Chat implements ChatPlatform {
     public static String requester(Map<String, Object> task) {
         if (!APPROVAL_STAGE.equals(task.get("stage")) || task.get("data") == null) return null;
         return String.valueOf(((Map<String, Object>) JsonLite.parse((String) task.get("data"))).get("requested_by"));
+    }
+
+    /**
+     * Run review C1/C2: refuses deciding a chat approval that can no longer run as asked, and closes it so it leaves the
+     * inbox: the person who asked is disabled, the request is older than Settings > AI assistants > One Chat > Approvals
+     * expire after, or its inputs are not the ones the person confirmed (the hash stored with the request). The approver
+     * is told why; the Audit trail and the person who asked get the reason.
+     */
+    @SuppressWarnings("unchecked")
+    public void checkDecision(User approver, Map<String, Object> task) {
+        if (!"approval".equals(task.get("kind")) || !(task.get("data") instanceof String raw)) return;
+        Map<String, Object> data;
+        try { data = (Map<String, Object>) JsonLite.parse(raw); } catch (RuntimeException e) { return; }
+        String requester = String.valueOf(data.get("requested_by"));
+        Map<String, Object> u = ctx.db().one("SELECT enabled FROM users WHERE username = ?", requester);
+        if (u != null && !Boolean.TRUE.equals(u.get("enabled")) && !(u.get("enabled") instanceof Number n && n.intValue() == 1)) {
+            close(task, approver.username(), "requester_disabled", requester + "'s account is disabled, so the request cannot run");
+            throw new OoaException("CHAT.REQUESTER_DISABLED", requester + "'s account is disabled, so their request cannot run; it is closed",
+                    "Nothing more to do. If the work is still needed, someone with access asks again.");
+        }
+        java.time.Instant expires = expires(data);
+        if (expires != null && now().isAfter(expires)) {
+            close(task, approver.username(), "expired", "the request expired at " + expires);
+            throw new OoaException("CHAT.APPROVAL_EXPIRED", "This request expired at " + expires + ", so it can no longer be approved; it is closed",
+                    "Ask " + requester + " to ask One Chat again if the work is still needed.");
+        }
+        if ("chat".equals(String.valueOf(data.getOrDefault("source", "chat"))) && data.get("input_hash") instanceof String h && !h.isBlank()
+                && !h.equals(Conversation.inputHash(data.get("inputs") instanceof Map<?, ?> in ? (Map<String, Object>) in : Map.of()))) {
+            close(task, approver.username(), "inputs_changed", "the inputs are not the ones " + requester + " confirmed");
+            throw new OoaException("CHAT.APPROVAL_CHANGED", "This request's inputs are not the ones " + requester + " confirmed, so it cannot run; it is closed",
+                    "Ask " + requester + " to ask One Chat again.");
+        }
+    }
+
+    /** When a chat approval request ends: its expires, or for older requests their creation plus the setting. */
+    private java.time.Instant expires(Map<String, Object> data) {
+        if (data.get("expires") instanceof String e) try { return java.time.Instant.parse(e); } catch (RuntimeException ignored) { /* below */ }
+        return null;
+    }
+
+    /** Closes a chat approval task without running it (cancelled), audits why and tells the person who asked. */
+    private void close(Map<String, Object> task, String by, String reason, String why) {
+        String id = String.valueOf(task.get("id"));
+        if (ctx.db().update("UPDATE human_tasks SET status = 'cancelled', outcome = 'cancelled', completed = ?, completed_by = 'one-chat', task_comment = ? "
+                + "WHERE id = ? AND status IN ('open', 'claimed')", now(), "Closed: " + why + ".", id) == 0) return;
+        String requester = requester(task);
+        ctx.audit(by, "chat.approval_closed", "task", id, Map.of("reason", reason, "detail", why, "requested_by", String.valueOf(requester)), "ok", null);
+        if (requester != null && !"null".equals(requester))
+            notify(requester, "Not run: " + task.get("title"), "Your One Chat request was closed without running: " + why + ".", Map.of("task_id", id));
+    }
+
+    /** Run review C2: closes chat approval tasks past their expiry (the clock, every few minutes), so none waits for ever. */
+    @SuppressWarnings("unchecked")
+    public int closeExpired() {
+        int n = 0;
+        java.time.Instant t = now();
+        for (Map<String, Object> task : ctx.db().query("SELECT id, title, stage, kind, data FROM human_tasks WHERE stage = ? AND kind = ? AND status IN ('open', 'claimed')",
+                APPROVAL_STAGE, "approval")) {
+            Map<String, Object> data;
+            try { data = (Map<String, Object>) JsonLite.parse(String.valueOf(task.get("data"))); } catch (RuntimeException e) { continue; }
+            java.time.Instant e = expires(data);
+            if (e != null && t.isAfter(e)) { close(task, "system", "expired", "the request expired at " + e + " before anyone decided it"); n++; }
+        }
+        return n;
     }
 
     /** Called by the Task inbox once an approver decides a chat approval task; returns the run id when one started. */
@@ -81,8 +189,36 @@ public final class Chat implements ChatPlatform {
 
     // ---- ChatPlatform: the Command Center's services for the conversation module ----
 
-    @Override @SuppressWarnings("unchecked")
-    public List<ChatBot> agents(Person p) {
+    /** Run review C8: each person's catalogue for a short while, so a message does not re-read every live agent. */
+    static final java.time.Duration CATALOGUE_TTL = java.time.Duration.ofSeconds(60);
+    private record Cached(java.time.Instant at, List<ChatBot> bots) {}
+    private final Map<String, Cached> catalogues = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Forgets every cached catalogue: an agent went live or was deleted, or someone's rights changed. */
+    public void clearCatalogues() { catalogues.clear(); }
+
+    /** Whether an Audit trail action can change what someone may run in chat (deploys, folders, roles, people, teams). */
+    public static boolean changesCatalogue(String action) {
+        return action != null && (action.startsWith("repo.") || action.startsWith("role") || action.startsWith("user.") || action.startsWith("team")
+                || action.startsWith("folder") || action.startsWith("bot.") || action.startsWith("lifecycle.") || action.startsWith("settings"));
+    }
+
+    @Override public List<ChatBot> agents(Person p) { return agents(p, false); }
+
+    @Override
+    public List<ChatBot> agents(Person p, boolean fresh) {
+        String key = p.username() + "|" + p.role();
+        Cached c = catalogues.get(key);
+        java.time.Instant t = now();
+        if (!fresh && c != null && c.at().plus(CATALOGUE_TTL).isAfter(t)) return c.bots();
+        List<ChatBot> bots = List.copyOf(readAgents(p));
+        if (catalogues.size() > 5000) catalogues.clear();
+        catalogues.put(key, new Cached(t, bots));
+        return bots;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<ChatBot> readAgents(Person p) {
         List<ChatBot> out = new ArrayList<>();
         if (!ctx.can(user(p), "runs.start")) return out;
         for (Map<String, Object> b : ctx.db().query("SELECT path FROM bots WHERE production_version IS NOT NULL AND deleted_at IS NULL ORDER BY path")) {
@@ -97,6 +233,26 @@ public final class Chat implements ChatPlatform {
     }
 
     @Override public boolean canViewRuns(Person p) { return ctx.can(user(p), "runs.view"); }
+
+    /**
+     * Run review C10: at most chat_actions_per_hour runs, changes and approval requests started from chat per person in
+     * the last hour (both engines; 0: no limit), counted from the chat's own records and the Audit trail.
+     */
+    @Override
+    public void checkActionRate(Person p) {
+        int limit = ctx.intSetting("chat_actions_per_hour");
+        if (limit <= 0) return;
+        java.time.Instant since = now().minus(java.time.Duration.ofHours(1));
+        long used = ctx.count("SELECT COUNT(*) AS n FROM chat_runs WHERE username = ? AND created >= ?", p.username(), since)
+                + ctx.count("SELECT COUNT(*) AS n FROM onechat_runs WHERE username = ? AND created >= ?", p.username(), since)
+                + ctx.count("SELECT COUNT(*) AS n FROM audit WHERE actor = ? AND ts >= ? AND action IN ('chat.approval_requested', 'onechat.approval_requested', 'chat.tool')",
+                        p.username(), since);
+        if (used >= limit) {
+            ctx.audit(p.username(), "chat.rate_limited", "user", p.username(), Map.of("used", used, "limit", limit), "denied", p.ip());
+            throw new Refused("refused", "You have started " + used + " runs, changes or approval requests from chat in the last hour, the most allowed is " + limit
+                    + ". Wait a while, or ask an administrator to raise Actions per hour in Settings > AI assistants.");
+        }
+    }
 
     @Override
     public String startRun(Person p, String path, Map<String, Object> inputs) { return startRun(p, path, inputs, "chat"); }
@@ -156,10 +312,14 @@ public final class Chat implements ChatPlatform {
         data.put("session_id", r.sessionId());
         data.put("confirmation", r.confirmationId());
         data.put("input_hash", r.inputHash());
+        // run review C2: the request ends after chat_approval_hours (default 24); deciding it later is refused
+        int hours = ctx.intSetting("chat_approval_hours");
+        java.time.Instant expires = now().plus(java.time.Duration.ofHours(hours < 1 ? 24 : hours));
+        data.put("expires", expires.toString());
         String approvers = setting("chat_approvers").trim();
         ctx.db().update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, data, assignee, status, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 taskId, null, APPROVAL_STAGE, "approval", "Approve " + r.agentName() + " for " + p.username(),
-                p.username() + " asked One Chat: " + r.summary() + " It runs as " + p.username() + " once you approve.",
+                p.username() + " asked One Chat: " + r.summary() + " It runs as " + p.username() + " once you approve. The request ends at " + expires + ".",
                 JsonLite.write(data), approvers.isEmpty() ? "role:admin" : approvers, "open", now());
         return taskId;
     }
@@ -172,8 +332,9 @@ public final class Chat implements ChatPlatform {
 
     @Override
     public Person person(String username) {
-        Map<String, Object> u = ctx.db().one("SELECT role FROM users WHERE username = ?", username);
-        return u == null ? null : new Person(username, (String) u.get("role"), null);
+        // run review C1: a disabled account is no person to run as
+        User u = ctx.activeUser(username);
+        return u == null ? null : new Person(username, u.role(), null);
     }
 
     @Override public String setting(String name) { Object v = ctx.setting(name); return v == null ? "" : String.valueOf(v); }
@@ -287,14 +448,64 @@ public final class Chat implements ChatPlatform {
 
     @Override
     public void saveSession(String id, String username, Map<String, Object> data) {
-        String json = JsonLite.write(data);
+        String json = JsonLite.write(fit(data, MAX_STORED));
+        try {
+            store(id, username, json);
+        } catch (RuntimeException e) {
+            // run review C5: never lose the reply over the stored copy; keep the latest few messages, plain
+            try { store(id, username, JsonLite.write(fit(data, MAX_STORED / 4))); }
+            catch (RuntimeException again) { ctx.audit("system", "chat.save", "chat", id, String.valueOf(again.getMessage()), "failed", null); }
+        }
+    }
+
+    private void store(String id, String username, String json) {
         if (ctx.db().update("UPDATE chat_sessions SET data = ?, updated = ? WHERE id = ? AND username = ?", json, now(), id, username) == 0)
             ctx.db().update("INSERT INTO chat_sessions (id, username, data, updated) VALUES (?,?,?,?)", id, username, json, now());
     }
 
+    /** The stored column holds 100,000 characters; a chat is kept under this, with room to spare. */
+    public static final int MAX_STORED = 90_000;
+
+    /**
+     * Run review C5: the chat as stored, rolled so it fits in max characters: tables go from older messages first, then
+     * the oldest messages, with a marker where they were. The latest message is always kept.
+     */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> fit(Map<String, Object> data, int max) {
+        if (JsonLite.write(data).length() <= max) return data;
+        Map<String, Object> out = new LinkedHashMap<>(data);
+        List<Map<String, Object>> h = new ArrayList<>();
+        if (data.get("history") instanceof List<?> l) for (Object o : l) if (o instanceof Map<?, ?> m) h.add(new LinkedHashMap<>((Map<String, Object>) m));
+        out.put("history", h);
+        for (int i = 0; i < h.size() - 1 && JsonLite.write(out).length() > max; i++) { h.get(i).remove("rows"); h.get(i).remove("actions"); }
+        boolean dropped = false;
+        while (h.size() > 1 && JsonLite.write(out).length() > max) {
+            h.remove(com.oneofficeautomation.conversation.ChatSession.TRIMMED.equals(h.get(0).get("kind")) && h.size() > 2 ? 1 : 0);
+            dropped = true;
+        }
+        if (dropped && (h.isEmpty() || !com.oneofficeautomation.conversation.ChatSession.TRIMMED.equals(h.get(0).get("kind"))))
+            h.add(0, com.oneofficeautomation.conversation.ChatSession.trimmedMarker());
+        if (JsonLite.write(out).length() > max) {
+            // one message bigger than the column on its own: its text is cut
+            Map<String, Object> lastMsg = h.get(h.size() - 1);
+            lastMsg.remove("rows");
+            String t = String.valueOf(lastMsg.get("text"));
+            lastMsg.put("text", t.substring(0, Math.min(t.length(), max / 4)) + "...");
+            out.remove("state");
+        }
+        return out;
+    }
+
     @Override public void deleteSessionsIdleSince(java.time.Instant cutoff) {
-        ctx.db().update("DELETE FROM chat_sessions WHERE updated < ?", cutoff);
+        int n = ctx.db().update("DELETE FROM chat_sessions WHERE updated < ?", cutoff);
         ctx.db().update("DELETE FROM chat_runs WHERE created < ?", cutoff.minus(java.time.Duration.ofDays(7)));
+        // run review C7: the retention is a setting; the Audit trail keeps the action requests (chat.propose), and says what went
+        if (n > 0) ctx.audit("system", "chat.purge", "chat", null, Map.of("chats", n, "unused_since", cutoff.toString()), "ok", null);
+    }
+
+    @Override public void deleteSession(String id) {
+        ctx.db().update("DELETE FROM chat_sessions WHERE id = ?", id);
+        ctx.db().update("DELETE FROM chat_runs WHERE session_id = ?", id);
     }
 
     @Override public void watchRun(String runId, String sessionId, String username) {

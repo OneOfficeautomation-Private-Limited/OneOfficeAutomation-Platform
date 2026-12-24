@@ -10,7 +10,7 @@ Usage:
 
 Prints the affected module ids, one per line, then "all" when the change could affect everything. With
 GITHUB_OUTPUT set (GitHub Actions) it also writes modules=<comma list> and one <id>=true|false line per module
-(dashes become underscores: document_automation=true).
+(dashes become underscores: document_automation=true), then features=true when any module in platform/modules is affected.
 """
 import re
 import json
@@ -106,6 +106,8 @@ def main():
             f.write("modules=" + ",".join(ids) + "\n")
             for m in modules:
                 f.write(m["id"].replace("-", "_") + "=" + ("true" if m["id"] in ids else "false") + "\n")
+            features = any(m["id"] in ids and any(p.startswith("platform/modules/") for p in m["paths"]) for m in modules)
+            f.write("features=" + ("true" if features else "false") + "\n")
     return 0
 
 

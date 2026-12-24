@@ -157,8 +157,8 @@ repository with check-in/check-out) gets its own report.
 | Item | Result |
 | --- | --- |
 | Enterprise look | Light and dark themes in OneAgentStudio and One CommandCenter, remembered per browser. |
-| One-branded agentic naming | Agents, Headless API agents, OneAgentStudio, One CommandCenter, OneRunner, Agent Repository (Public / My Workspace), Agent check-in/check-out, Live production version, Agent Runs (Live/History), One Agent Vault, Shared Global values, Workflow, One Document Intelligence, One Prompt Skill, Audit Trail; roles Administrator, Agent builder, Agent operator, Viewer. |
-| Studio editor | Debugger (breakpoints also in child agents, step into/over/out, call stack, variable edits), Quick add, flow view, AI assistant that builds and explains agents, Model Connections, custom connectors from OpenAPI/Swagger/Postman, Publish to One CommandCenter for workflows and forms. |
+| One-branded agentic naming | Agents, Headless API agents, OneAgentStudio, One CommandCenter, OneRunner, Agent repository (Public / My Workspace), Agent check-in/check-out, Live production version, Agent Runs (Live/History), One Agent Vault, Shared Global values, Workflow, One Document Intelligence, One Prompt Skill, Audit trail; roles Administrator, Agent builder, Agent operator, Viewer. |
+| Studio editor | Debugger (breakpoints also in child agents, step into/over/out, call stack, variable edits), Quick add, flow view, AI assistant that builds and explains agents, Model connections, custom connectors from OpenAPI/Swagger/Postman, Publish to One CommandCenter for workflows and forms. |
 | Toolkits | From 328 to 875 actions in 72 toolkits. New: PowerPoint, GitHub, Azure DevOps, Asana, Zendesk, Okta, Box, DocuSign, Snowflake, Databricks, Kafka, custom connectors, fuzzy match, currency, trigger loop, Windows Credential Manager, interrupts; large additions to Excel, Word, Microsoft 365, Google Workspace, email, data, system, database, REST, FTP, PDF, browser, window, SAP GUI, Active Directory, terminal, Jira, Slack, Salesforce, Workday and ServiceNow; Hugging Face and SageMaker AI providers. |
 | One CommandCenter | Work queues (SLA, priority, retries, CSV/JSON import), runner pools, run priority and result callbacks, holiday calendars and schedule ownership, custom roles, API keys, settings and announcement, toolkit manager with "used by", hours saved, external vaults (HashiCorp, Azure Key Vault, AWS Secrets Manager, CyberArk), AI governance, MCP server for AI assistants, single sign-on (OpenID Connect), Workflow runtime with a Task inbox. |
 | Triggers and resilience | Runner triggers (file/folder changes, window, process, service, hotkey) and server triggers (IMAP, Outlook, ServiceNow, universal poller) with pause/resume and monitoring; interrupt rules and self-healing locators for UI agents. |
@@ -259,7 +259,7 @@ repository with check-in/check-out) gets its own report.
 
 | Item | Result |
 | --- | --- |
-| One CommandCenter menu | Home plus three collapsible groups: Build, Run & Monitor, Govern; Settings, Roles, Toolkits and Model Connections are their own pages |
+| One CommandCenter menu | Home plus three collapsible groups: Build, Run & Monitor, Govern; Settings, Roles, Toolkits and Model connections are their own pages |
 | Window choice for web actions | `window` input on every element action: Browser (tab by title/address, wildcards and variables), Application (browser window by desktop title), Variable (session); `open_for_automation`, `attach`, `list_windows`; Studio `GET windows` and the window editor |
 | Final results (merged) | Java 465 tests, 0 failed (1 skipped); Studio UI 205; console UI 61; checked by eye in a real Studio and One CommandCenter |
 
@@ -469,7 +469,7 @@ From the platform gap list in the research notes, items 1 to 4.
 | Repository folders and permissions | `Folders.java`. Explicit folders, and permissions per folder for roles and users (view, run, edit, manage); the nearest folder with permissions decides. These are enforced on list, view, versions, check-out, check-in, live version, labels, run, schedule, trigger, delete, export and import. Also: delete and recover agents (refused while schedules, triggers or queues use them), version labels (runs and exports accept a label), dependencies and called-by. |
 | Run-as users | `user_devices` holds each user's default runner. Runs can name a run-as user: the run goes to that user's runner and reads credentials as them. One call can deploy to several users and runners. Run mode is unattended, attended or headless (headless refuses agents that need a desktop). Runners can be deleted. |
 | Work queues | Work item models with typed, required fields that items are checked against; a model in use cannot lose or change fields. Get and edit one item, delete items, CSV import (typed) and export (formula-safe). Queue members: owners, participants, consumers. `queues.all` lets someone see every queue. |
-| One CommandCenter screens | Agent Repository: folder filter, New folder, Folder permissions, Delete folder, Deleted agents (recover), Delete, labels in Versions, dependencies in the agent's details, Export / promote and Import. Run dialog: run-as users and run mode. Users: default runner. Runners: Remove. Work queues: Work item models, the model in the queue settings, Members, item editor, Delete selected, Export CSV. Runs show "admin as jane". |
+| One CommandCenter screens | Agent repository: folder filter, New folder, Folder permissions, Delete folder, Deleted agents (recover), Delete, labels in Versions, dependencies in the agent's details, Export / promote and Import. Run dialog: run-as users and run mode. Users: default runner. Runners: Remove. Work queues: Work item models, the model in the queue settings, Members, item editor, Delete selected, Export CSV. Runs show "admin as jane". |
 
 Tests:
 
@@ -517,7 +517,7 @@ Tests:
 | Code analysis | `CodeAnalysis.java`: an 11-rule policy, each rule switchable with its severity and settings. Analysis runs at check-in (blocking errors when enforced), on demand, and on a flow that is not stored. Reports are stored per version; a repository report is available as CSV. |
 | Workflow helpers | Workflow `start_form` (data checked like a submitted form), a reference on workflow runs, get a run by id or reference (with its tasks), and get the start form. |
 | Agent APIs | `ApiTasks.java`: a task per agent with its own token (hash stored, shown once, replaceable), runner or pool, and time limit. A call waits for the result (200) or returns 202 to poll. At most 8 calls wait at once, so the HTTP threads never all wait. |
-| Screens | Agent APIs page (create, address and token shown once with a curl example, switch on/off, new token, delete). Schedules: run-as user, ticks with Enable/Disable/Change owner. Triggers: Edit (name, owner, run as). Users: Delete. Agent Repository: Code analysis (policy, report CSV) and each agent's report. Workflow start: start form fields and reference. |
+| Screens | Agent APIs page (create, address and token shown once with a curl example, switch on/off, new token, delete). Schedules: run-as user, ticks with Enable/Disable/Change owner. Triggers: Edit (name, owner, run as). Users: Delete. Agent repository: Code analysis (policy, report CSV) and each agent's report. Workflow start: start form fields and reference. |
 
 Tests:
 
@@ -572,7 +572,7 @@ The gaps from the product review in the research notes, built in our own words a
 | People | Further roles (`user_roles`): permissions are the union, principals include `role:` for each role (folders, vault, queues, workflow tasks, connections); admin only as a main role. First name, last name, description. |
 | Shared Global values | `changeable`: people keep their own value (`user_global_values`); `claimNext` gives the run's person their value; turning it off removes them. |
 | Runners | Log level (sent with each heartbeat; the runner filters its own log), runner type (single-user: one person's default runner), default users listed; Update runners for several at once. |
-| Prompt Skills | `PromptSkills`: private until shared, every save a version with a comment, built-in and administrator templates, the console page; `claimNext` sends the skills an agent names (or all usable ones when the name is a variable); `ooa.ai_skills` reads them before workspace files. |
+| Prompt skills | `PromptSkills`: private until shared, every save a version with a comment, built-in and administrator templates, the console page; `claimNext` sends the skills an agent names (or all usable ones when the name is a variable); `ooa.ai_skills` reads them before workspace files. |
 
 Tests:
 

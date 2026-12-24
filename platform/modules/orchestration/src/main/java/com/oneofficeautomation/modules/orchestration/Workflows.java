@@ -217,8 +217,15 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
     @SuppressWarnings("unchecked")
     public Map<String, Object> start(User by, String path, Map<String, Object> data, String reference, String ip) {
         ctx.requireFeature("workflows", "Workflows");
-        ctx.require(by, "runs.start", "start workflows");
-        if (!isWorkflow(path)) throw new OoaException("CR.BAD_INPUT", path + " is not a workflow");
+        requirePerm(by, "runs.start", "start", path, "start workflows", ip);
+        if (!isWorkflow(path)) throw new OoaException("CR.BAD_INPUT", path + " is not a workflow", "Choose a workflow (a .process.json file).");
+        requireFolder(by, Map.of("id", path, "path", path), "run", "start", "start this workflow", ip);   // W1
+        return startNow(by, path, data, reference, ip, null);
+    }
+
+    /** Starts the live version as the person (their rights checked by the caller); restartOf names the run it restarts (W8). */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> startNow(User by, String path, Map<String, Object> data, String reference, String ip, String restartOf) {
         Map<String, Object> c = ctx.agentContent(path, "production");
         Map<String, Object> def = (Map<String, Object>) c.get("flow");
         List<Map<String, Object>> st = stages(def);
@@ -232,9 +239,10 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         }
         if (ref != null && ref.length() > 200) throw new OoaException("CR.BAD_INPUT", "References have up to 200 characters");
         String id = id("wf");
-        db.update("INSERT INTO workflow_runs (id, path, version, status, stage, data, history, started_by, created, updated, reference) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                id, path, c.get("version"), "running", st.get(0).get("id"), JsonLite.write(d), "[]", by.username(), now(), now(), ref);
-        ctx.audit(by.username(), "workflow.start", "workflow", path, ref == null ? Map.of("run", id) : Map.of("run", id, "reference", ref), "ok", ip);
+        String h = restartOf == null ? "[]" : JsonLite.write(List.of(Map.of("ts", now().toString(), "event", "restarted_from", "detail", Map.of("run", restartOf, "by", by.username()))));
+        db.update("INSERT INTO workflow_runs (id, path, version, status, stage, data, history, started_by, created, updated, reference, start_data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                id, path, c.get("version"), "running", st.get(0).get("id"), JsonLite.write(d), h, by.username(), now(), now(), ref, JsonLite.write(d));
+        if (restartOf == null) ctx.audit(by.username(), "workflow.start", "workflow", path, ref == null ? Map.of("run", id) : Map.of("run", id, "reference", ref), "ok", ip);
         advance(id);
         return ref == null ? Map.of("id", id) : Map.of("id", id, "reference", ref);
     }
@@ -243,28 +251,150 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
     @SuppressWarnings("unchecked")
     public Map<String, Object> startForm(User by, String path) {
         ctx.require(by, "runs.start", "start workflows");
-        if (!isWorkflow(path)) throw new OoaException("CR.BAD_INPUT", path + " is not a workflow");
+        if (!isWorkflow(path)) throw new OoaException("CR.BAD_INPUT", path + " is not a workflow", "Choose a workflow (a .process.json file).");
+        if (!mayReach(by, path, "run")) throw denied("start this workflow");
         Map<String, Object> def = (Map<String, Object>) ctx.agentContent(path, "production").get("flow");
         if (!(def.get("start_form") instanceof String sf)) return Map.of("path", path, "form", Map.of());
         Map<String, Object> form = (Map<String, Object>) ctx.agentContent(sf, "production").get("flow");
         return Map.of("path", path, "form_path", sf, "form", form);
     }
 
+    // ===================== folders (run review part 2, W1) =====================
+
+    /** Whether the person may reach the workflow at this path at this level (view, run...): its folder decides. */
+    private boolean mayReach(User by, Object path, String level) {
+        return ctx.atLeast(ctx.pathAccess(by.username(), by.role(), String.valueOf(path)), level);
+    }
+
+    /** A global permission for an action on a run; a refusal is audited with the reason. */
+    private void requirePerm(User by, String permission, String action, Object wfId, String what, String ip) {
+        if (!ctx.can(by, permission))
+            ctx.audit(by.username(), "workflow." + action, "workflow", String.valueOf(wfId), Map.of("reason", "no permission " + permission), "denied", ip);
+        ctx.require(by, permission, what);
+    }
+
+    /** The run's folder must give the person this level (view to see it, run to act on it); a refusal is audited. */
+    private void requireFolder(User by, Map<String, Object> wf, String level, String action, String what, String ip) {
+        if (mayReach(by, wf.get("path"), level)) return;
+        ctx.audit(by.username(), "workflow." + action, "workflow", String.valueOf(wf.get("id")),
+                Map.of("workflow", String.valueOf(wf.get("path")), "reason", "no " + level + " access to its folder"), "denied", ip);
+        throw denied(what);
+    }
+
+    /**
+     * W1: an SQL condition keeping only runs whose workflow path (the column) the person may reach at this level, as
+     * the kernel's run lists do (Folders.scopeClause): null when nothing is hidden from them.
+     */
+    String scope(User by, String level, String column, List<Object> params) {
+        Map<String, Map<String, String>> all = new HashMap<>(ctx.folderEntries());
+        all.values().removeIf(Map::isEmpty);
+        if (all.isEmpty()) return null;
+        List<String> principals = ctx.principalsOf(by.username(), by.role());
+        List<String> denied = new ArrayList<>();
+        for (String f : all.keySet()) if (!ctx.atLeast(ctx.folderAccessFor(principals, by.role(), f, all), level)) denied.add(f);
+        if (denied.isEmpty()) return null;
+        List<String> any = new ArrayList<>();
+        for (String f : denied) {
+            List<String> parts = new ArrayList<>();
+            if (!f.isEmpty()) { parts.add(column + " LIKE ? ESCAPE '!'"); params.add(likePrefix(f)); }
+            List<String> deeper = new ArrayList<>();
+            for (String g : all.keySet())
+                if (!g.equals(f) && (f.isEmpty() || g.startsWith(f + "/"))) { deeper.add(column + " LIKE ? ESCAPE '!'"); params.add(likePrefix(g)); }
+            if (!deeper.isEmpty()) parts.add("NOT (" + String.join(" OR ", deeper) + ")");
+            any.add(parts.isEmpty() ? "1 = 1" : "(" + String.join(" AND ", parts) + ")");
+        }
+        return "NOT (" + String.join(" OR ", any) + ")";
+    }
+
+    private static String likePrefix(String folder) { return escapeLike(folder) + "/%"; }
+    private static String escapeLike(String s) { return s.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "!["); }
+
+    // ===================== data shown to people (W2) =====================
+
+    /** As the Task inbox (run review Q23): names like a password, secret, token or card number are masked. */
+    static final java.util.regex.Pattern SENSITIVE = java.util.regex.Pattern.compile("(?i).*(password|passwd|secret|token|api_?key|pin|iban|card_?number|cvv|ssn).*");
+    static final String MASK = "••••••";
+
+    /**
+     * The fields of the workflow's forms (its start form and every human task and approval form, branches included):
+     * id, label, type and whether it is sensitive, so the run's data shows with their labels and sensitive values masked.
+     */
+    private final Map<String, List<Map<String, Object>>> formFields = new java.util.concurrent.ConcurrentHashMap<>();
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> fieldsOf(Map<String, Object> wf) {
+        return formFields.computeIfAbsent(wf.get("path") + "@" + wf.get("version"), k -> {
+            Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+            Map<String, Object> top = new LinkedHashMap<>(wf);
+            top.remove("branch");
+            try {
+                Map<String, Object> def = definition(top);
+                List<String> forms = new ArrayList<>();
+                if (def.get("start_form") instanceof String sf) forms.add(sf);
+                collectForms(stages(def), forms);
+                for (String f : forms) {
+                    try {
+                        Object fields = ((Map<String, Object>) ctx.agentContent(f, "production").get("flow")).get("fields");
+                        if (fields instanceof List<?> l) for (Object o : l)
+                            if (o instanceof Map<?, ?> x && x.get("id") != null && !out.containsKey(String.valueOf(x.get("id")))) {
+                                Map<String, Object> m = new LinkedHashMap<>();
+                                m.put("id", String.valueOf(x.get("id")));
+                                m.put("label", String.valueOf(x.get("label") == null ? x.get("id") : x.get("label")));
+                                m.put("type", String.valueOf(x.get("type") == null ? "text" : x.get("type")));
+                                if (Boolean.TRUE.equals(x.get("sensitive"))) m.put("sensitive", true);
+                                out.put((String) m.get("id"), m);
+                            }
+                    } catch (RuntimeException e) { /* a form no longer live: its fields show by their names */ }
+                }
+            } catch (RuntimeException e) { return List.of(); }
+            return new ArrayList<>(out.values());
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void collectForms(List<Map<String, Object>> st, List<String> forms) {
+        for (Map<String, Object> s : st) {
+            if (s.get("form") instanceof String f && isForm(f) && !forms.contains(f)) forms.add(f);
+            if (s.get("branches") instanceof List<?> bl && "parallel".equals(s.get("type")))
+                for (Object b : bl) if (b instanceof Map<?, ?> bm && bm.get("stages") instanceof List<?> l) collectForms((List<Map<String, Object>>) (List<?>) l, forms);
+        }
+    }
+
+    /** W2: the data without the engine's keys, sensitive fields (marked on a form, or named so) masked. */
+    Map<String, Object> masked(Map<String, Object> data, List<Map<String, Object>> fields) {
+        Set<String> secret = new HashSet<>();
+        for (Map<String, Object> f : fields) if (Boolean.TRUE.equals(f.get("sensitive"))) secret.add(String.valueOf(f.get("id")));
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : visible(data).entrySet())
+            out.put(e.getKey(), e.getValue() != null && (secret.contains(e.getKey()) || SENSITIVE.matcher(e.getKey()).matches()) ? MASK : e.getValue());
+        return out;
+    }
+
     /** One workflow run, by id or by its reference (the newest with that reference). */
+    @SuppressWarnings("unchecked")
     public Map<String, Object> run(User by, String id, String reference) {
         ctx.require(by, "runs.view", "view workflow runs");
         Map<String, Object> r = id != null ? db.one("SELECT * FROM workflow_runs WHERE id = ?", id)
                 : db.one("SELECT * FROM workflow_runs WHERE reference = ? AND parent_id IS NULL ORDER BY created DESC LIMIT 1", reference);
         if (r == null) throw notFound("Workflow run");
-        Map<String, Object> m = shown(r, openTasks(String.valueOf(r.get("id"))));
+        requireFolder(by, r, "view", "view", "see runs of this workflow", null);
+        List<Map<String, Object>> fields = fieldsOf(r);
+        Map<String, Object> m = shown(r, openTasks(List.of(String.valueOf(r.get("id")))));
+        m.put("data", masked((Map<String, Object>) JsonLite.parse((String) r.get("data")), fields));
+        m.put("fields", fields);
+        m.put("may_stop", ctx.can(by, "runs.stop") && mayReach(by, r.get("path"), "run"));
+        m.put("may_cancel", (by.username().equals(r.get("started_by")) || ctx.can(by, "runs.stop")) && mayReach(by, r.get("path"), "run"));
         // its own tasks and its branches' and sub-workflow's
         m.put("tasks", db.query("SELECT id, stage, kind, title, assignee, status, claimed_by, outcome, created, completed, due FROM human_tasks WHERE workflow_run_id = ? "
                 + "OR workflow_run_id IN (SELECT id FROM workflow_runs WHERE parent_id = ?) ORDER BY created", r.get("id"), r.get("id")));
         try { m.put("steps", steps(definition(r))); } catch (RuntimeException e) { m.put("steps", List.of()); }
         List<Map<String, Object>> children = new ArrayList<>();
-        for (Map<String, Object> ch : db.query("SELECT * FROM workflow_runs WHERE parent_id = ? ORDER BY created", r.get("id"))) {
-            Map<String, Object> cm = shown(ch, openTasks(String.valueOf(ch.get("id"))));
+        List<Map<String, Object>> kids = db.query("SELECT * FROM workflow_runs WHERE parent_id = ? ORDER BY created", r.get("id"));
+        Map<String, List<Map<String, Object>>> kidTasks = openTasks(kids.stream().map(k -> String.valueOf(k.get("id"))).toList());
+        for (Map<String, Object> ch : kids) {
+            Map<String, Object> cm = shown(ch, kidTasks);
             cm.remove("history");
+            // a sub-workflow is another workflow: its data shows only to people who may see that one, masked by its own forms
+            cm.put("data", mayReach(by, ch.get("path"), "view") ? masked((Map<String, Object>) JsonLite.parse((String) ch.get("data")), fieldsOf(ch)) : Map.of());
             children.add(cm);
         }
         m.put("children", children);
@@ -276,20 +406,27 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
     private Map<String, Object> shown(Map<String, Object> r, Map<String, List<Map<String, Object>>> open) {
         Map<String, Object> m = new LinkedHashMap<>(r);
         Map<String, Object> d = (Map<String, Object>) JsonLite.parse((String) r.get("data"));
-        m.put("data", visible(d));
-        m.put("history", JsonLite.parse((String) r.get("history")));
+        m.remove("start_data");
+        m.put("data", masked(d, List.of()));
+        if (r.get("history") != null) m.put("history", JsonLite.parse((String) r.get("history")));
         m.put("error", r.get("error") == null ? null : JsonLite.parse((String) r.get("error")));
         m.put("stage_name", stageName(r));
         waitingOn(m, d, open);
         return m;
     }
 
-    /** Open human tasks of one run (and of its branches and sub-workflow), or of every run (null), by workflow run id. */
-    private Map<String, List<Map<String, Object>>> openTasks(String runId) {
+    /**
+     * W4: the open human tasks of these runs (and of their branches and sub-workflows), by workflow run id: only the
+     * runs a page shows, not every open task.
+     */
+    private Map<String, List<Map<String, Object>>> openTasks(List<String> runIds) {
         Map<String, List<Map<String, Object>>> out = new HashMap<>();
-        String sql = "SELECT id, workflow_run_id, assignee, claimed_by, due FROM human_tasks WHERE status IN ('open', 'claimed') AND kind <> 'notification' AND "
-                + (runId == null ? "workflow_run_id IS NOT NULL" : "(workflow_run_id = ? OR workflow_run_id IN (SELECT id FROM workflow_runs WHERE parent_id = ?))");
-        for (Map<String, Object> t : runId == null ? db.query(sql) : db.query(sql, runId, runId))
+        if (runIds.isEmpty()) return out;
+        List<Object> p = new ArrayList<>();
+        String in = String.join(",", Collections.nCopies(runIds.size(), "?"));
+        p.addAll(runIds); p.addAll(runIds);
+        for (Map<String, Object> t : db.query("SELECT id, workflow_run_id, assignee, claimed_by, due FROM human_tasks WHERE status IN ('open', 'claimed') AND kind <> 'notification' AND "
+                + "(workflow_run_id IN (" + in + ") OR workflow_run_id IN (SELECT id FROM workflow_runs WHERE parent_id IN (" + in + ")))", p.toArray()))
             out.computeIfAbsent(String.valueOf(t.get("workflow_run_id")), k -> new ArrayList<>()).add(t);
         return out;
     }
@@ -318,13 +455,108 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         if (due != null) { m.put("due", due.toString()); m.put("late", due.isBefore(now())); }
     }
 
+    /** The newest runs (up to 500) with one status or any: a page of the list without filters. */
+    @SuppressWarnings("unchecked")
     public List<Map<String, Object>> runs(User by, String status) {
+        Map<String, String> q = new HashMap<>(Map.of("view", "all", "limit", "500"));
+        if (status != null && !status.isBlank()) q.put("status", status);
+        return (List<Map<String, Object>>) page(by, q).get("runs");
+    }
+
+    static final Set<String> STATUSES = Set.of("running", "waiting", "completed", "failed", "cancelled");
+    static final String GOING = "w.status IN ('running', 'waiting')";
+    /** An open task of the run or of its branches and sub-workflow (notifications are not tasks to wait on). */
+    static final String OPEN_TASK = "EXISTS (SELECT 1 FROM human_tasks t WHERE t.status IN ('open', 'claimed') AND t.kind <> 'notification' AND "
+            + "(t.workflow_run_id = w.id OR t.workflow_run_id IN (SELECT c.id FROM workflow_runs c WHERE c.parent_id = w.id))";
+    /** W3: the columns the list sorts by ("-" first: descending). */
+    static final Map<String, String> SORT = Map.of("created", "w.created", "finished", "w.finished", "reference", "LOWER(COALESCE(w.reference, ''))",
+            "workflow", "LOWER(w.path)", "status", "w.status", "started_by", "LOWER(COALESCE(w.started_by, ''))", "updated", "w.updated");
+
+    /**
+     * W3: Run > Workflow runs, a page at a time. Filters: view (progress, the default; finished; all; or one of the counts:
+     * person, late, today, failed, stuck), status and workflow (one value or a comma list), from and to (when started),
+     * q (reference, run id, workflow, step, who started it); sort ("-" first: descending; newest first by default);
+     * offset and limit (1-500). Only runs of folders the person may see (W1). Returns {runs, total, counts (progress,
+     * finished and each count, with the same search, workflow and date filters), workflows (every workflow in the
+     * person's runs, for the filter)}. Each run carries what it waits on, read for the runs of the page only (W4).
+     */
+    public Map<String, Object> page(User by, Map<String, String> q) {
         ctx.require(by, "runs.view", "view workflow runs");
+        List<Object> p = new ArrayList<>();
+        List<String> where = new ArrayList<>(List.of("w.parent_id IS NULL"));
+        String sc = scope(by, "view", "w.path", p);
+        if (sc != null) where.add(sc);
+        List<Object> scopeParams = new ArrayList<>(p);
+        List<String> scopeWhere = new ArrayList<>(where);
+        List<String> flows = ModuleContext.listParam(q.get("workflow"));
+        if (!flows.isEmpty()) where.add(ModuleContext.sqlIn("w.path", flows, p));
+        String text = q.getOrDefault("q", "").strip().toLowerCase(Locale.ROOT);
+        if (!text.isEmpty()) {
+            String like = "%" + escapeLike(text) + "%";
+            where.add("(LOWER(w.id) LIKE ? ESCAPE '!' OR LOWER(COALESCE(w.reference, '')) LIKE ? ESCAPE '!' OR LOWER(w.path) LIKE ? ESCAPE '!' "
+                    + "OR LOWER(COALESCE(w.stage, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE(w.started_by, '')) LIKE ? ESCAPE '!')");
+            for (int i = 0; i < 5; i++) p.add(like);
+        }
+        Instant from = ModuleContext.instant(q.get("from"), false), to = ModuleContext.instant(q.get("to"), true);
+        if (from != null) { where.add("w.created >= ?"); p.add(from); }
+        if (to != null) { where.add("w.created < ?"); p.add(to); }
+        String base = " FROM workflow_runs w WHERE " + String.join(" AND ", where);
+        Instant today = java.time.LocalDate.now(zone()).atStartOfDay(zone()).toInstant(), now = now();
+        Map<String, String> views = new LinkedHashMap<>();
+        views.put("progress", GOING);
+        views.put("finished", "w.status NOT IN ('running', 'waiting')");
+        views.put("person", GOING + " AND " + OPEN_TASK + ")");
+        views.put("late", GOING + " AND " + OPEN_TASK + " AND t.due IS NOT NULL AND t.due < ?)");
+        views.put("today", "w.status NOT IN ('running', 'waiting') AND w.finished >= ?");
+        views.put("failed", "w.status = 'failed'");
+        views.put("stuck", GOING + " AND w.clock_error IS NOT NULL");
+        Map<String, Object> counts = new LinkedHashMap<>();
+        for (Map.Entry<String, String> v : views.entrySet()) {
+            List<Object> cp = new ArrayList<>(p);
+            if (v.getKey().equals("late")) cp.add(now);
+            if (v.getKey().equals("today")) cp.add(today);
+            counts.put(v.getKey(), ctx.count("SELECT COUNT(*) AS n" + base + " AND " + v.getValue(), cp.toArray()));
+        }
+        String view = q.getOrDefault("view", "all");   // no view named: every run, as before the list was paged (API callers); the page names its view
+        List<Object> lp = new ArrayList<>(p);
+        StringBuilder w = new StringBuilder(base);
+        if (views.containsKey(view)) {
+            w.append(" AND ").append(views.get(view));
+            if (view.equals("late")) lp.add(now);
+            if (view.equals("today")) lp.add(today);
+        }
+        List<String> statuses = ModuleContext.listParam(q.get("status")).stream().filter(STATUSES::contains).toList();
+        if (!statuses.isEmpty()) w.append(" AND ").append(ModuleContext.sqlIn("w.status", statuses, lp));
+        long total = ctx.count("SELECT COUNT(*) AS n" + w, lp.toArray());
+        int limit = Math.max(1, Math.min(500, ModuleContext.intOr(q.get("limit"), 50))), offset = Math.max(0, ModuleContext.intOr(q.get("offset"), 0));
+        List<Map<String, Object>> rows = db.query("SELECT w.id, w.path, w.version, w.status, w.stage, w.data, w.started_by, w.created, w.updated, w.finished, w.error, w.reference, "
+                + "w.parent_id, w.branch, w.clock_error, w.clock_error_at" + w + " ORDER BY " + order(q.get("sort"), view) + " LIMIT " + limit + " OFFSET " + offset, lp.toArray());
+        Map<String, List<Map<String, Object>>> open = openTasks(rows.stream().map(r -> String.valueOf(r.get("id"))).toList());
         List<Map<String, Object>> out = new ArrayList<>();
-        String sql = "SELECT * FROM workflow_runs WHERE parent_id IS NULL" + (status == null || status.isBlank() ? "" : " AND status = ?") + " ORDER BY created DESC LIMIT 300";
-        Map<String, List<Map<String, Object>>> open = openTasks(null);
-        for (Map<String, Object> r : status == null || status.isBlank() ? db.query(sql) : db.query(sql, status)) out.add(shown(r, open));
-        return out;
+        for (Map<String, Object> r : rows) {
+            Map<String, Object> m = shown(r, open);
+            m.remove("data");
+            m.remove("history");
+            out.add(m);
+        }
+        List<String> workflows = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT DISTINCT w.path FROM workflow_runs w WHERE " + String.join(" AND ", scopeWhere) + " ORDER BY w.path", scopeParams.toArray()))
+            workflows.add(String.valueOf(r.get("path")));
+        return Map.of("runs", out, "total", total, "counts", counts, "workflows", workflows);
+    }
+
+    private java.time.ZoneId zone() {
+        try { return java.time.ZoneId.of(ctx.defaultTimeZone()); } catch (RuntimeException e) { return java.time.ZoneId.systemDefault(); }
+    }
+
+    /** The ORDER BY of the list: a known column (id breaks ties), else newest first (finished runs by when they ended). */
+    static String order(String sort, String view) {
+        String def = Set.of("finished", "today", "failed").contains(view) ? "w.finished DESC, w.id DESC" : "w.created DESC, w.id DESC";
+        if (sort == null || sort.isBlank()) return def;
+        boolean desc = sort.startsWith("-");
+        String col = SORT.get(desc ? sort.substring(1) : sort);
+        if (col == null) return def;
+        return "CASE WHEN " + col + " IS NULL THEN 1 ELSE 0 END, " + col + (desc ? " DESC" : " ASC") + ", w.id" + (desc ? " DESC" : " ASC");
     }
 
     // ===================== running =====================
@@ -540,6 +772,10 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, form, data, assignee, status, created, due) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 tid, wf.get("id"), sid, type, title, s.get("description"), form == null ? null : JsonLite.write(form), JsonLite.write(visible(data)),
                 assignee, "open", now(), due);
+        if (s.get("priority") instanceof Number pr) db.update("UPDATE human_tasks SET priority = ? WHERE id = ?", Math.max(0, Math.min(10, pr.intValue())), tid);   // run review Q20
+        // run review Q22/Q24: the step may forbid acting for others, and may turn off taking a shared task on open
+        if (Boolean.FALSE.equals(s.get("others_may_act"))) db.update("UPDATE human_tasks SET others_may_act = 0 WHERE id = ?", tid);
+        if (Boolean.FALSE.equals(s.get("take_on_open"))) db.update("UPDATE human_tasks SET take_on_open = 0 WHERE id = ?", tid);
         data.put("_task", tid);
         history(wf, h, sid, "task_created", Map.of("task_id", tid, "assignee", assignee));
         // Settings: the people the task is given to hear about it by e-mail, on their phone and in the Teams
@@ -594,7 +830,7 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         Object kids = data.remove("_children");
         db.update("UPDATE workflow_runs SET status = ?, stage = NULL, data = ?, history = ?, updated = ?, finished = ?, error = ?, wake_at = NULL WHERE id = ?",
                 status, JsonLite.write(data), JsonLite.write(h), now(), now(), error == null ? null : JsonLite.write(error), id);
-        db.update("UPDATE human_tasks SET status = 'cancelled' WHERE workflow_run_id = ? AND status IN ('open', 'claimed') AND kind <> 'notification'", id);
+        cancelTasks(id, "the workflow ended " + status);
         if (!status.equals("completed") && kids instanceof List<?> l) for (Object k : l) stopChild(String.valueOf(k), "the workflow it belongs to ended " + status);
         ctx.audit("workflow", "workflow." + status, "workflow", id, error, status.equals("completed") ? "ok" : "failed", null);
         Map<String, Object> wf = db.one("SELECT parent_id FROM workflow_runs WHERE id = ?", id);
@@ -615,8 +851,14 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         Object kids = data.remove("_children");
         db.update("UPDATE workflow_runs SET status = 'cancelled', stage = NULL, data = ?, history = ?, updated = ?, finished = ?, error = ?, wake_at = NULL WHERE id = ?",
                 JsonLite.write(data), JsonLite.write(h), now(), now(), JsonLite.write(Map.of("code", "WF.CANCELLED", "message", "Cancelled: " + why)), id);
-        db.update("UPDATE human_tasks SET status = 'cancelled' WHERE workflow_run_id = ? AND status IN ('open', 'claimed') AND kind <> 'notification'", id);
+        cancelTasks(id, "the workflow was cancelled: " + why);
         if (kids instanceof List<?> l) for (Object k : l) stopChild(String.valueOf(k), why);
+    }
+
+    /** Run review Q17: a workflow's open tasks are cancelled with when and why, so they show under Done in the inbox. */
+    private void cancelTasks(String wfId, String why) {
+        db.update("UPDATE human_tasks SET status = 'cancelled', outcome = 'cancelled', completed = ?, completed_by = 'workflow', task_comment = ? "
+                + "WHERE workflow_run_id = ? AND status IN ('open', 'claimed') AND kind <> 'notification'", now(), why.length() > 500 ? why.substring(0, 500) : why, wfId);
     }
 
     /** A branch or sub-workflow of this run ended: join when they all have (or fail at once, as the step says). */
@@ -714,13 +956,47 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
 
     /** The server clock: runs waiting for a runner are retried, Wait steps whose time has come go on, late tasks escalate. */
     public void tick() {
-        for (Map<String, Object> wf : db.query("SELECT id FROM workflow_runs WHERE status = 'running'")) {
-            try { advance((String) wf.get("id")); } catch (RuntimeException ignored) { }
+        for (Map<String, Object> wf : db.query("SELECT id, clock_error FROM workflow_runs WHERE status = 'running'")) {
+            String id = (String) wf.get("id");
+            try { advance(id); clockOk(id, wf.get("clock_error")); } catch (RuntimeException e) { clockFailed(id, e); }
         }
-        for (Map<String, Object> wf : db.query("SELECT id, stage FROM workflow_runs WHERE status = 'waiting' AND wake_at IS NOT NULL AND wake_at <= ?", now())) {
-            try { resume((String) wf.get("id"), String.valueOf(wf.get("stage")), null, "waited", null, null); } catch (RuntimeException ignored) { }
+        for (Map<String, Object> wf : db.query("SELECT id, stage, clock_error FROM workflow_runs WHERE status = 'waiting' AND wake_at IS NOT NULL AND wake_at <= ?", now())) {
+            String id = (String) wf.get("id");
+            try { resume(id, String.valueOf(wf.get("stage")), null, "waited", null, null); clockOk(id, wf.get("clock_error")); } catch (RuntimeException e) { clockFailed(id, e); }
         }
-        try { escalate(); } catch (RuntimeException ignored) { }
+        try { escalate(); } catch (RuntimeException e) { ctx.audit("workflow", "workflow.escalate", "workflow", "", Map.of("error", String.valueOf(e.getMessage())), "failed", null); }
+    }
+
+    /** W6: the clock moved the run on again: the error it had is cleared. */
+    private void clockOk(String wfId, Object hadError) {
+        if (hadError != null) db.update("UPDATE workflow_runs SET clock_error = NULL, clock_error_at = NULL WHERE id = ?", wfId);
+    }
+
+    /**
+     * W6: the clock could not move a run on. The error is kept on the run (the list shows it as stuck), and the first
+     * time (or when it changes) it is written to the audit trail and the person who started the run hears of it in the
+     * bell. The clock tries again on its next round.
+     */
+    void clockFailed(String wfId, RuntimeException e) {
+        String msg = (e instanceof OoaException o ? o.code() + ": " : e.getClass().getSimpleName() + ": ") + e.getMessage();
+        if (msg.length() > 1900) msg = msg.substring(0, 1900);
+        Map<String, Object> wf;
+        try { wf = db.one("SELECT id, path, reference, started_by, clock_error FROM workflow_runs WHERE id = ?", wfId); }
+        catch (RuntimeException again) { return; }
+        if (wf == null || msg.equals(wf.get("clock_error"))) return;
+        db.update("UPDATE workflow_runs SET clock_error = ?, clock_error_at = ? WHERE id = ?", msg, now(), wfId);
+        String name = String.valueOf(wf.get("path")).replaceAll("^.*/", "").replace(".process.json", "");
+        ctx.audit("workflow", "workflow.stuck", "workflow", wfId, Map.of("workflow", String.valueOf(wf.get("path")), "error", msg), "failed", null);
+        if (wf.get("started_by") == null) return;
+        Map<String, Object> ev = new LinkedHashMap<>();
+        ev.put("personal", true);
+        ev.put("to", List.of("user:" + wf.get("started_by")));
+        ev.put("rule", "Workflow run cannot go on");
+        ev.put("subject", wf.get("reference") != null ? name + " · " + wf.get("reference") : name);
+        ev.put("message", msg.length() > 300 ? msg.substring(0, 300) + "…" : msg);
+        ev.put("link", "#/workflows?run=" + wfId);
+        ev.put("severity", "critical");
+        try { ctx.emitEvent("alert.raised", ev); } catch (RuntimeException ignored) { /* a notice never stops the clock */ }
     }
 
     /**
@@ -730,11 +1006,18 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
     @SuppressWarnings("unchecked")
     void escalate() {
         for (Map<String, Object> t : db.query("SELECT * FROM human_tasks WHERE status IN ('open', 'claimed') AND workflow_run_id IS NOT NULL AND due IS NOT NULL AND due < ? AND escalated IS NULL", now())) {
+            try { escalate(t); } catch (RuntimeException e) { clockFailed(String.valueOf(t.get("workflow_run_id")), e); }   // W6: one task's error stops no other
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void escalate(Map<String, Object> t) {
+        {
             Map<String, Object> wf = db.one("SELECT * FROM workflow_runs WHERE id = ?", t.get("workflow_run_id"));
-            if (wf == null) continue;
+            if (wf == null) return;
             Map<String, Object> s = find(stages(definition(wf)), String.valueOf(t.get("stage")));
             db.update("UPDATE human_tasks SET escalated = ? WHERE id = ?", now(), t.get("id"));
-            if (s == null || !(s.get("escalate") instanceof Map<?, ?> raw)) continue;
+            if (s == null || !(s.get("escalate") instanceof Map<?, ?> raw)) return;
             Map<String, Object> esc = (Map<String, Object>) raw;
             List<Object> h = new ArrayList<>((List<Object>) JsonLite.parse((String) wf.get("history")));
             Map<String, Object> data = (Map<String, Object>) JsonLite.parse((String) wf.get("data"));
@@ -787,27 +1070,76 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
 
     // ===================== people acting on a run =====================
 
-    public Map<String, Object> cancel(User by, String wfId, String ip) {
+    static final int REASON_MAX = 500;
+
+    private static String reasonOf(String reason, String ask) {
+        if (reason == null || reason.isBlank()) throw new OoaException("CR.BAD_INPUT", ask, "Give a short reason; it is kept in the run's history and the audit trail.");
+        String r = reason.trim();
+        if (r.length() > REASON_MAX) throw new OoaException("CR.BAD_INPUT", "The reason has more than " + REASON_MAX + " characters", "Shorten the reason to " + REASON_MAX + " characters or fewer.");
+        return r;
+    }
+
+    private Map<String, Object> runRow(String wfId) {
         Map<String, Object> wf = db.one("SELECT * FROM workflow_runs WHERE id = ?", wfId);
         if (wf == null) throw notFound("Workflow run");
-        if (!by.username().equals(wf.get("started_by"))) ctx.require(by, "runs.stop", "cancel workflows");
-        if (!Set.of("running", "waiting").contains(String.valueOf(wf.get("status")))) throw new OoaException("CR.CONFLICT", "The workflow run has already ended", "Reload the page; the workflow run has ended.");
-        @SuppressWarnings("unchecked") Map<String, Object> data = (Map<String, Object>) JsonLite.parse((String) wf.get("data"));
+        return wf;
+    }
+
+    private static boolean isGoing(Map<String, Object> wf) { return Set.of("running", "waiting").contains(String.valueOf(wf.get("status"))); }
+
+    private static OoaException ended() { return new OoaException("CR.CONFLICT", "The workflow run has already ended", "Reload the page; the workflow run has ended."); }
+    private static OoaException moved() { return new OoaException("CR.CONFLICT", "The workflow run moved on while you acted", "Reload the run and try again on the step it is on now."); }
+
+    /**
+     * W7: takes the run for a change by a person only when it is still where they saw it (same status and step), so
+     * the clock moving it on meanwhile is not overwritten; false when it has moved.
+     */
+    private boolean claim(Map<String, Object> wf, String newStatus) {
+        return db.update("UPDATE workflow_runs SET status = ?, updated = ? WHERE id = ? AND status = ? AND COALESCE(stage, '') = ?",
+                newStatus, now(), wf.get("id"), wf.get("status"), wf.get("stage") == null ? "" : String.valueOf(wf.get("stage"))) == 1;
+    }
+
+    /** Cancel with no reason is refused (W5): kept for callers of the old form. */
+    public Map<String, Object> cancel(User by, String wfId, String ip) { return cancel(by, wfId, null, ip); }
+
+    /**
+     * Cancel (W5, W10): the person who started the run, or someone who may stop runs, in a folder they may run in (W1),
+     * with a reason kept in the run's history, its error and the audit trail. Guarded against the clock (W7).
+     */
+    @SuppressWarnings("unchecked")
+    public synchronized Map<String, Object> cancel(User by, String wfId, String reason, String ip) {
+        Map<String, Object> wf = runRow(wfId);
+        if (!by.username().equals(wf.get("started_by"))) requirePerm(by, "runs.stop", "cancel", wfId, "cancel workflows", ip);
+        requireFolder(by, wf, "run", "cancel", "cancel runs of this workflow", ip);
+        String why = reasonOf(reason, "Say why the run is cancelled");
+        if (!isGoing(wf)) throw ended();
+        if (!claim(wf, "cancelled")) throw moved();
+        Map<String, Object> data = (Map<String, Object>) JsonLite.parse((String) wf.get("data"));
         if (data.get("_run") instanceof String rid) db.update("UPDATE runs SET cancel_requested = TRUE WHERE id = ? AND status IN ('queued', 'running')", rid);
         db.update("UPDATE runs SET status = 'stopped', finished = ? WHERE source = ? AND status = 'queued'", now(), "workflow:" + wfId);
-        @SuppressWarnings("unchecked") List<Object> h = new ArrayList<>((List<Object>) JsonLite.parse((String) wf.get("history")));
-        history(wf, h, String.valueOf(wf.get("stage")), "cancelled", Map.of("by", by.username()));
-        finish(wfId, "cancelled", data, h, Map.of("code", "WF.CANCELLED", "message", "Cancelled by " + by.username()));
-        ctx.audit(by.username(), "workflow.cancel", "workflow", wfId, null, "ok", ip);
+        List<Object> h = new ArrayList<>((List<Object>) JsonLite.parse((String) wf.get("history")));
+        history(wf, h, String.valueOf(wf.get("stage")), "cancelled", Map.of("by", by.username(), "reason", why));
+        finish(wfId, "cancelled", data, h, Map.of("code", "WF.CANCELLED", "message", "Cancelled by " + by.username() + ": " + why));
+        db.update("UPDATE workflow_runs SET clock_error = NULL, clock_error_at = NULL WHERE id = ?", wfId);
+        ctx.audit(by.username(), "workflow.cancel", "workflow", wfId, details(wf, Map.of("reason", why)), "ok", ip);
         return Map.of("ok", true);
     }
 
-    /** The run and its open tasks (its own and its branches'), for Remind, Reassign and Skip; operators only. */
-    private Map<String, Object> going(User by, String wfId, String what) {
-        ctx.require(by, "runs.stop", what);
-        Map<String, Object> wf = db.one("SELECT * FROM workflow_runs WHERE id = ?", wfId);
-        if (wf == null) throw notFound("Workflow run");
-        if (!Set.of("running", "waiting").contains(String.valueOf(wf.get("status")))) throw new OoaException("CR.CONFLICT", "The workflow run has already ended", "Reload the page; the workflow run has ended.");
+    /** The audit details of an action on a run: its workflow and reference, and what the action adds. */
+    private static Map<String, Object> details(Map<String, Object> wf, Map<String, Object> more) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("workflow", String.valueOf(wf.get("path")));
+        if (wf.get("reference") != null) m.put("reference", wf.get("reference"));
+        m.putAll(more);
+        return m;
+    }
+
+    /** The run, still going, for Remind, Reassign and Skip: people who may stop runs, in a folder they may run in. */
+    private Map<String, Object> going(User by, String wfId, String action, String what, String ip) {
+        Map<String, Object> wf = runRow(wfId);
+        requirePerm(by, "runs.stop", action, wfId, what, ip);
+        requireFolder(by, wf, "run", action, what, ip);
+        if (!isGoing(wf)) throw ended();
         return wf;
     }
 
@@ -818,50 +1150,163 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
     /** Remind (Run > Workflow runs, 26 Nov 2026): tells the people with the run's open tasks again. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> remind(User by, String wfId, String ip) {
-        going(by, wfId, "remind people of workflow tasks");
+        Map<String, Object> wf = going(by, wfId, "remind", "remind people of workflow tasks", ip);
         List<Map<String, Object>> tasks = openTasksOf(wfId);
         if (tasks.isEmpty()) throw new OoaException("CR.CONFLICT", "No one has an open task in this run", "Remind works while the run waits for a person.");
         for (Map<String, Object> t : tasks)
             ctx.notifyTaskCreated((String) t.get("id"), (String) t.get("kind"), "Reminder: " + t.get("title"), t.get("claimed_by") != null ? "user:" + t.get("claimed_by") : (String) t.get("assignee"), null,
                     t.get("data") == null ? Map.of() : (Map<String, Object>) JsonLite.parse((String) t.get("data")));
         record(wfId, "reminded", Map.of("by", by.username(), "tasks", tasks.size()));
-        ctx.audit(by.username(), "workflow.remind", "workflow", wfId, Map.of("tasks", tasks.size()), "ok", ip);
-        return Map.of("ok", true, "tasks", tasks.size());
-    }
-
-    /** Reassign: the run's open tasks go to someone else (user:, role:, a list), as if newly given. */
-    public Map<String, Object> reassign(User by, String wfId, String to, String ip) {
-        Map<String, Object> wf = going(by, wfId, "reassign workflow tasks");
-        if (to == null || to.isBlank()) throw new OoaException("CR.BAD_INPUT", "Choose who gets the task");
-        String who = resolveAssignee(to.trim(), wf);
-        List<Map<String, Object>> tasks = openTasksOf(wfId);
-        if (tasks.isEmpty()) throw new OoaException("CR.CONFLICT", "No one has an open task in this run", "Reassign works while the run waits for a person.");
-        for (Map<String, Object> t : tasks) {
-            db.update("UPDATE human_tasks SET assignee = ?, status = 'open', claimed_by = NULL WHERE id = ?", who, t.get("id"));
-            ctx.notifyTaskCreated((String) t.get("id"), (String) t.get("kind"), String.valueOf(t.get("title")), who, null, Map.of());
-        }
-        record(wfId, "reassigned", Map.of("by", by.username(), "to", who));
-        ctx.audit(by.username(), "workflow.reassign", "workflow", wfId, Map.of("to", who), "ok", ip);
+        ctx.audit(by.username(), "workflow.remind", "workflow", wfId, details(wf, Map.of("tasks", tasks.size())), "ok", ip);
         return Map.of("ok", true, "tasks", tasks.size());
     }
 
     /**
+     * W5: who a task is handed to must exist: user: an enabled person, role: a role, perm: a permission name, starter,
+     * or random:team:/random:role: with members. Anything else is refused.
+     */
+    void checkTarget(String to, Map<String, Object> wf) {
+        for (String a : to.split(",")) {
+            String t = a.trim();
+            if (t.isEmpty()) continue;
+            if (t.startsWith("user:")) {
+                if (db.one("SELECT username FROM users WHERE username = ? AND enabled = TRUE", t.substring(5)) == null)
+                    throw new OoaException("CR.BAD_INPUT", "No enabled person is called " + t.substring(5), "Choose a person from the list; disabled people cannot be given tasks.");
+            } else if (t.startsWith("role:")) {
+                if (!t.equals("role:*") && !ctx.roleExists(t.substring(5))) throw new OoaException("CR.BAD_INPUT", "There is no role " + t.substring(5), "Choose a role from the list.");
+            } else if (t.startsWith("perm:")) {
+                if (t.length() == 5) throw new OoaException("CR.BAD_INPUT", "Name the permission", "Write perm: followed by a permission, such as perm:runs.stop.");
+            } else if (t.startsWith(RANDOM)) {
+                resolveAssignee(t, wf);   // refuses a team or role with no one in it
+            } else if (!t.equals(STARTER)) {
+                throw new OoaException("CR.BAD_INPUT", "Tasks go to a person (user:), a role (role:) or a permission (perm:), not " + t, "Choose a person or a role from the list.");
+            }
+        }
+    }
+
+    /** Reassign: the run's open tasks go to someone else (user:, role:, a list), as if newly given; the target must exist (W5). */
+    public Map<String, Object> reassign(User by, String wfId, String to, String ip) { return reassign(by, wfId, to, null, ip); }
+
+    public Map<String, Object> reassign(User by, String wfId, String to, String reason, String ip) {
+        Map<String, Object> wf = going(by, wfId, "reassign", "reassign workflow tasks", ip);
+        if (to == null || to.isBlank()) throw new OoaException("CR.BAD_INPUT", "Choose who gets the task", "Pick a person or a role.");
+        checkTarget(to.trim(), wf);
+        String who = resolveAssignee(to.trim(), wf);
+        List<Map<String, Object>> tasks = openTasksOf(wfId);
+        if (tasks.isEmpty()) throw new OoaException("CR.CONFLICT", "No one has an open task in this run", "Reassign works while the run waits for a person.");
+        for (Map<String, Object> t : tasks) {
+            db.update("UPDATE human_tasks SET assignee = ?, status = 'open', claimed_by = NULL WHERE id = ? AND status IN ('open', 'claimed')", who, t.get("id"));
+            ctx.notifyTaskCreated((String) t.get("id"), (String) t.get("kind"), String.valueOf(t.get("title")), who, null, Map.of());
+        }
+        Map<String, Object> d = new LinkedHashMap<>(Map.of("by", by.username(), "to", who));
+        if (reason != null && !reason.isBlank()) d.put("reason", reasonOf(reason, ""));
+        record(wfId, "reassigned", d);
+        d.remove("by");
+        ctx.audit(by.username(), "workflow.reassign", "workflow", wfId, details(wf, d), "ok", ip);
+        return Map.of("ok", true, "tasks", tasks.size());
+    }
+
+    public Map<String, Object> skip(User by, String wfId, String reason, String ip) { return skip(by, wfId, reason, null, ip); }
+
+    /**
      * Skip step: the run leaves the step it waits on (its open tasks are withdrawn, its agent run stopped, its
-     * branches cancelled) and goes on to the next one, with the reason in its history and the audit trail.
+     * branches cancelled) and goes on to the next one, with the reason in its history and the audit trail. W7: only
+     * when the run is still on that step (the step the page showed, when given), else refused.
      */
     @SuppressWarnings("unchecked")
-    public Map<String, Object> skip(User by, String wfId, String reason, String ip) {
-        Map<String, Object> wf = going(by, wfId, "skip workflow steps");
-        if (reason == null || reason.isBlank()) throw new OoaException("CR.BAD_INPUT", "Say why the step is skipped");
+    public synchronized Map<String, Object> skip(User by, String wfId, String reason, String seenStage, String ip) {
+        Map<String, Object> wf = going(by, wfId, "skip", "skip workflow steps", ip);
+        String why = reasonOf(reason, "Say why the step is skipped");
+        String stage = String.valueOf(wf.get("stage"));
+        if (seenStage != null && !seenStage.isBlank() && !seenStage.equals(stage)) throw moved();
+        if (!claim(wf, "waiting")) throw moved();
         Map<String, Object> data = (Map<String, Object>) JsonLite.parse((String) wf.get("data"));
         if (data.get("_run") instanceof String rid) db.update("UPDATE runs SET cancel_requested = TRUE WHERE id = ? AND status IN ('queued', 'running')", rid);
-        db.update("UPDATE human_tasks SET status = 'cancelled' WHERE workflow_run_id = ? AND status IN ('open', 'claimed') AND kind <> 'notification'", wfId);
+        cancelTasks(wfId, "the step was skipped: " + why);
         if (data.get("_children") instanceof List<?> kids) for (Object k : kids) stopChild(String.valueOf(k), "the step was skipped");
-        String stage = String.valueOf(wf.get("stage"));
-        db.update("UPDATE workflow_runs SET status = 'waiting' WHERE id = ?", wfId);
-        resume(wfId, stage, null, "skipped", Map.of("by", by.username(), "reason", reason.trim()), null);
-        ctx.audit(by.username(), "workflow.skip", "workflow", wfId, Map.of("stage", stage, "reason", reason.trim()), "ok", ip);
+        db.update("UPDATE workflow_runs SET clock_error = NULL, clock_error_at = NULL WHERE id = ?", wfId);
+        resume(wfId, stage, null, "skipped", Map.of("by", by.username(), "reason", why), null);
+        ctx.audit(by.username(), "workflow.skip", "workflow", wfId, details(wf, Map.of("stage", stage, "reason", why)), "ok", ip);
         return Map.of("ok", true);
+    }
+
+    /**
+     * W8: Retry failed step. A failed run goes back to the step it failed at (a parallel step starts its branches again)
+     * and carries on with its data as it was; people who may stop runs, with a reason, in a folder they may run in.
+     */
+    @SuppressWarnings("unchecked")
+    public synchronized Map<String, Object> retry(User by, String wfId, String reason, String ip) {
+        Map<String, Object> wf = runRow(wfId);
+        requirePerm(by, "runs.stop", "retry", wfId, "retry workflow runs", ip);
+        requireFolder(by, wf, "run", "retry", "retry runs of this workflow", ip);
+        String why = reasonOf(reason, "Say why the step is tried again");
+        if (wf.get("parent_id") != null) throw new OoaException("CR.CONFLICT", "This is a branch of another run", "Retry the run it belongs to.");
+        if (!"failed".equals(wf.get("status"))) throw new OoaException("CR.CONFLICT", "Only a failed run can be retried", "Use Restart with same data for a run that ended another way.");
+        Map<String, Object> err = wf.get("error") == null ? Map.of() : (Map<String, Object>) JsonLite.parse((String) wf.get("error"));
+        String stage = err.get("stage") == null ? null : String.valueOf(err.get("stage"));
+        if (stage == null || find(stages(definition(wf)), stage) == null)
+            throw new OoaException("CR.CONFLICT", "The run has no failed step to try again", "Use Restart with same data to start the workflow again.");
+        Map<String, Object> data = (Map<String, Object>) JsonLite.parse((String) wf.get("data"));
+        if (data.get("_approvals") instanceof Map<?, ?> a) { Map<String, Object> ap = new LinkedHashMap<>((Map<String, Object>) a); ap.remove(stage); data.put("_approvals", ap); }
+        data.remove("end_message");
+        List<Object> h = new ArrayList<>((List<Object>) JsonLite.parse((String) wf.get("history")));
+        history(wf, h, stage, "retried", Map.of("by", by.username(), "reason", why));
+        if (db.update("UPDATE workflow_runs SET status = 'running', stage = ?, data = ?, history = ?, finished = NULL, error = NULL, clock_error = NULL, clock_error_at = NULL, "
+                + "wake_at = NULL, updated = ? WHERE id = ? AND status = 'failed'", stage, JsonLite.write(data), JsonLite.write(h), now(), wfId) != 1) throw moved();
+        ctx.audit(by.username(), "workflow.retry", "workflow", wfId, details(wf, Map.of("stage", stage, "reason", why)), "ok", ip);
+        advance(wfId);
+        return Map.of("ok", true, "stage", stage);
+    }
+
+    /**
+     * W8: Restart with same data. A run that has ended starts again as a new run of the workflow's live version, with
+     * the data it was started with (runs from before this was kept: its data as it was when it ended) and its reference;
+     * the old run notes the new one. People who may stop runs, with a reason, in a folder they may run in.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> restart(User by, String wfId, String reason, String ip) {
+        Map<String, Object> wf = runRow(wfId);
+        requirePerm(by, "runs.stop", "restart", wfId, "restart workflow runs", ip);
+        requireFolder(by, wf, "run", "restart", "restart runs of this workflow", ip);
+        String why = reasonOf(reason, "Say why the run is started again");
+        if (wf.get("parent_id") != null) throw new OoaException("CR.CONFLICT", "This is a branch of another run", "Restart the run it belongs to.");
+        if (isGoing(wf)) throw new OoaException("CR.CONFLICT", "The run is still going", "Cancel it first, or wait for it to end.");
+        Map<String, Object> data = wf.get("start_data") instanceof String sd && !sd.isBlank() ? (Map<String, Object>) JsonLite.parse(sd)
+                : visible((Map<String, Object>) JsonLite.parse((String) wf.get("data")));
+        Map<String, Object> started = startNow(by, String.valueOf(wf.get("path")), data, (String) wf.get("reference"), ip, wfId);
+        record(wfId, "restarted", Map.of("by", by.username(), "reason", why, "run", started.get("id")));
+        ctx.audit(by.username(), "workflow.restart", "workflow", wfId, details(wf, Map.of("reason", why, "new_run", started.get("id"))), "ok", ip);
+        return started;
+    }
+
+    /**
+     * W9: Cancel, Remind or Reassign on several runs (up to 200) at once, each checked as on its own: a result per run
+     * ({id, reference, ok, error}) and how many were done.
+     */
+    public Map<String, Object> bulk(User by, List<String> ids, String action, String reason, String to, String ip) {
+        ctx.require(by, "runs.view", "act on workflow runs");
+        if (ids == null || ids.isEmpty() || ids.size() > 200) throw new OoaException("CR.BAD_INPUT", "Choose 1 to 200 workflow runs", "Select fewer runs, or act on them in parts.");
+        if (!List.of("cancel", "remind", "reassign").contains(action)) throw new OoaException("CR.BAD_INPUT", "The action is cancel, remind or reassign", "Choose Cancel, Remind or Reassign.");
+        if (action.equals("cancel")) reasonOf(reason, "Say why the runs are cancelled");
+        if (action.equals("reassign") && (to == null || to.isBlank())) throw new OoaException("CR.BAD_INPUT", "Choose who gets the tasks", "Pick a person or a role.");
+        List<Map<String, Object>> results = new ArrayList<>();
+        int n = 0;
+        for (String id : new LinkedHashSet<>(ids)) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("id", id);
+            try {
+                Map<String, Object> row = db.one("SELECT reference FROM workflow_runs WHERE id = ?", id);
+                if (row != null && row.get("reference") != null) r.put("reference", row.get("reference"));
+                switch (action) {
+                    case "cancel" -> cancel(by, id, reason, ip);
+                    case "remind" -> remind(by, id, ip);
+                    default -> reassign(by, id, to, reason, ip);
+                }
+                r.put("ok", true); n++;
+            } catch (OoaException e) { r.put("ok", false); r.put("error", e.getMessage()); }
+            results.add(r);
+        }
+        return Map.of("done", n, "results", results);
     }
 
     @SuppressWarnings("unchecked")

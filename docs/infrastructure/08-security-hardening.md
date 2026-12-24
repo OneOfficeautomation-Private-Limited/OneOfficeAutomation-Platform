@@ -176,7 +176,7 @@ Single sign-on users follow the identity provider's MFA policy; enforce it there
 - Every sign-in, change, run, credential use, task and workflow event is recorded and chained with HMAC-SHA-256.
 - Every hour (on the leader) a checkpoint line, `<time> <sequence> <hash>`, is appended to
   `DATA\audit-checkpoints.log`. **Copy it to write-once storage or your log collector**; the product does not do
-  this itself. Audit Trail > Verify integrity compares the database with it, so deleting the newest records is
+  this itself. Audit trail > Verify integrity compares the database with it, so deleting the newest records is
   detected.
 - **SIEM**: set `syslog_target` (`host:port`) and `syslog_protocol` (`udp` default, or `tcp` with octet counting).
   Every audit entry is sent as RFC 5424 syslog, facility 13 (log audit), severity notice for success and warning

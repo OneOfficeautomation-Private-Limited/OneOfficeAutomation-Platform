@@ -56,6 +56,19 @@ class DataStoreTest {
         return f;
     }
 
+    @Test void anAgentInALongFolderCanSaveRecords() throws Exception {
+        String path = "Shared services/Accounts payable and receivable/Month end closing/Supplier statement reconciliation.flow.json";
+        cr.checkin(admin, path, LicensingAndChecksTest.agent("reconcile"), "v1", true, null);
+        cr.modules.service(DataStore.class).saveEntity(admin, null, Map.of("name", "Statements", "fields", List.of(field("name", "text", true, false))), null);
+        String run = running(path);
+        String by = String.valueOf(ask(run, "op", "create", "entity", "Statements", "data", Map.of("name", "July")).get("created_by"));
+        assertEquals(80, by.length());
+        assertTrue(by.startsWith("agent:\u2026") && by.endsWith("Supplier statement reconciliation.flow.json for admin"), by);
+        cr.audit.record("agent:" + "Long runner name ".repeat(10) + "for ann", "test.long", "run", "r1", null, "ok", null);
+        String actor = String.valueOf(db.one("SELECT actor FROM audit WHERE action = 'test.long'").get("actor"));
+        assertTrue(actor.length() == 120 && actor.startsWith("agent:\u2026") && actor.endsWith("for ann"), actor);
+    }
+
     @Test @SuppressWarnings("unchecked")
     void recordsAreCheckedQueriedAndKeptForTheirFolder() {
         Map<String, Object> e = cr.modules.service(DataStore.class).saveEntity(admin, null, Map.of("name", "Suppliers", "folder", "Finance", "fields", List.of(

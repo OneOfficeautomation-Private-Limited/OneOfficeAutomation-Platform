@@ -29,7 +29,14 @@ public final class PackageSigning {
         public Map<String, Object> toMap() { return Map.of("publisher", publisher, "digest", digest, "signature", signature); }
     }
 
-    public static String digest(Class<?> cls) {
+    /** The digest of a loaded class is worked out once per program (signing and checking both ask for it). */
+    private static final ClassValue<String> DIGESTS = new ClassValue<>() {
+        @Override protected String computeValue(Class<?> cls) { return compute(cls); }
+    };
+
+    public static String digest(Class<?> cls) { return DIGESTS.get(cls); }
+
+    private static String compute(Class<?> cls) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             md.update(JsonLite.canonical(PackageIntrospector.manifest(cls)).getBytes(StandardCharsets.UTF_8));

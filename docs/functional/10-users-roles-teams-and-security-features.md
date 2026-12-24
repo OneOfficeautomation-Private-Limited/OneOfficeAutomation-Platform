@@ -31,7 +31,7 @@ session tokens, address allow-lists and the other security settings.
 | User name | 3-80 characters: letters, digits, `.`, `_`, `@`, `-` |
 | Display name, first and last name | Up to 100 characters each |
 | Description | Up to 500 characters |
-| E-mail | Used for single sign-on linking and licence reminders |
+| E-mail | Used for single sign-on linking and license reminders |
 | Main role | One role; further roles optional (section 4) |
 | Enabled | Disabled accounts cannot sign in, and their schedules and triggers do not start runs |
 | Default runner | Optional ([document 03](03-runs-runners-and-devices.md)) |
@@ -68,7 +68,7 @@ Permissions marked "admin only" belong to administrators unless a custom role gr
 | `repo.view` | See the agent repository, versions, toolkits, templates, production requests; analyse agents |
 | `repo.checkin` | Check out and check in, label versions, create folders, move agents and folders, upload repository files, ask for production, update agents' toolkit ranges |
 | `repo.delete` | Delete and recover agents, delete folders and repository files, see deleted agents |
-| `repo.production` (admin only) | Set the live production version, set minutes saved, undo other people's check-outs |
+| `repo.production` (admin only) | Set the live production version (also at check-in and import, when one is live already), set minutes saved, undo other people's check-outs |
 | `repo.approve` (admin only) | Approve or reject production requests |
 | `repo.permissions` (admin only) | Set folder permissions; see every folder |
 | `lifecycle.export` (admin only) | Export and promote agents; share templates |
@@ -96,15 +96,15 @@ Permissions marked "admin only" belong to administrators unless a custom role gr
 | `insights.design` (admin only) | Make, change, share, copy and e-mail dashboards |
 | `insights.admin` (admin only) | Savings per agent and work queue, and the yearly goal (Business > Value) |
 | `apitasks.manage` | Manage Agent APIs |
-| `skills.view` | See and use Prompt Skills |
-| `skills.manage` | Create and change own Prompt Skills |
-| `skills.all` (admin only) | Change anyone's Prompt Skills |
-| `connections.manage` (admin only) | Manage and test Model Connections |
+| `skills.view` | See and use Prompt skills |
+| `skills.manage` | Create and change own Prompt skills |
+| `skills.all` (admin only) | Change anyone's Prompt skills |
+| `connections.manage` (admin only) | Manage and test Model connections |
 | `toolkits.manage` (admin only) | Switch toolkits on and off, upload own toolkits, trusted publishers |
-| `users.manage` (admin only) | Manage users and roles, default runners, licence seats, act on any task |
+| `users.manage` (admin only) | Manage users and roles, default runners, license seats, act on any task |
 | `teams.manage` (admin only) | Create teams and change any team |
-| `audit.view` (admin only) | Audit Trail and AI governance |
-| `settings.manage` (admin only) | Settings, licences, backups, retention, Git sync, code analysis policy, template catalogue, nodes |
+| `audit.view` (admin only) | Audit trail and AI governance |
+| `settings.manage` (admin only) | Settings, licenses, backups, retention, Git sync, code analysis policy, template catalogue, nodes |
 
 Every API call checks one permission; the console hides pages and buttons a person cannot use. A refused call answers
 `CR.FORBIDDEN` ("You do not have permission to …").
@@ -149,7 +149,7 @@ A principal that does not exist is refused when a rule is saved.
   (Settings > Sign-in and security; see the user guide for administrators, section 5).
 - A disabled account is refused (`CR.USER_DISABLED`).
 - A person whose password is temporary or has expired must choose a new one before doing anything else.
-- After the licence's grace period only administrators can sign in ([document 13](13-licensing-and-editions.md)).
+- After the license's grace period only administrators can sign in ([document 13](13-licensing-and-editions.md)).
 
 ## 8. Password rules
 
@@ -280,7 +280,7 @@ re-enables and unlocks the account, clears two-step sign-in, ends its sessions a
 Users, roles and default runners need `users.manage`; teams `teams.manage` (or being a lead: the **Teams** page shows
 for people who lead a team, where they change their own team's members; `GET /api/auth/me` returns `leads_team`);
 security settings `settings.manage`. The **Licenses** page shows for `users.manage` or `settings.manage`; installing a
-licence needs `settings.manage`, giving out seats `users.manage`. Audited: sign-ins and failures (`auth.login`, `auth.sso`, `auth.token`), password changes, two-step
+license needs `settings.manage`, giving out seats `users.manage`. Audited: sign-ins and failures (`auth.login`, `auth.sso`, `auth.token`), password changes, two-step
 changes, user and role changes, team changes, API key creation and revocation, and resets.
 
 ## Related documents

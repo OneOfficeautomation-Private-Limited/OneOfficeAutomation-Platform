@@ -26,6 +26,14 @@ public final class AssistantSettings {
         m.put("en", "English"); m.put("de", "German"); m.put("fr", "French"); m.put("es", "Spanish"); m.put("ja", "Japanese");
         LANGUAGES = Collections.unmodifiableMap(m);
     }
+    /** G4: any other language, by its name ("Portuguese", "Bahasa Indonesia"): letters, spaces, brackets and dashes. */
+    static final java.util.regex.Pattern OTHER_LANGUAGE = java.util.regex.Pattern.compile("[\\p{L}][\\p{L} ()'\\-]{1,39}");
+
+    /** Whether a value is a language: one of the list's keys, or another language's name (G4: "Other"). */
+    public static boolean isLanguage(String v) { return LANGUAGES.containsKey(v) || (v != null && OTHER_LANGUAGE.matcher(v).matches()); }
+
+    /** A language's name for the model: the list's name for a key, else the name itself (another language). */
+    public static String languageName(String v) { return v == null ? null : LANGUAGES.getOrDefault(v, v); }
     /** The longest instructions, company or personal (the settings store keeps texts of up to 2,000 characters). */
     static final int MAX_TEXT = 2000;
 
@@ -59,8 +67,8 @@ public final class AssistantSettings {
                 if (n < 100 || n > 8000) throw new OoaException("CR.BAD_INPUT", "The longest answer is from 100 to 8000 tokens");
             });
             ctx.defineSetting(p + "language", "", (v, saas) -> {
-                if (!v.isEmpty() && !LANGUAGES.containsKey(v))
-                    throw new OoaException("CR.BAD_INPUT", "The answer language is empty (the person's console language) or one of " + String.join(", ", LANGUAGES.keySet()));
+                if (!v.isEmpty() && !isLanguage(v))
+                    throw new OoaException("CR.BAD_INPUT", "The answer language is empty (the person's console language), one of " + String.join(", ", LANGUAGES.keySet()) + ", or another language's name");
             });
             ctx.defineSetting(p + "instructions", "", (v, saas) -> {
                 if (v.length() > MAX_TEXT) throw new OoaException("CR.BAD_INPUT", "Company instructions are at most " + MAX_TEXT + " characters");
@@ -75,7 +83,8 @@ public final class AssistantSettings {
         ctx.defineSetting("chat_memory", "chat", (v, saas) -> {
             if (!MEMORY.contains(v)) throw new OoaException("CR.BAD_INPUT", "One Chat's memory is chat, off or across");
         });
-        ctx.defineSetting("chat_keep_hours", 8, (v, saas) -> range(v, 1, 2160, "Keep chats for is from 1 to 2160 hours (90 days)"));
+        // run review C7: the retention policy, from an hour to a year (8760 hours)
+        ctx.defineSetting("chat_keep_hours", 8, (v, saas) -> range(v, 1, 8760, "Keep chats for is from 1 to 8760 hours (365 days)"));
         ctx.defineSetting("chat_timeout_seconds", 90, (v, saas) -> range(v, 10, 300, "One Chat waits from 10 to 300 seconds for an answer"));
         ctx.defineSetting("studio_timeout_seconds", 300, (v, saas) -> range(v, 30, 600, "Studio's assistant waits from 30 to 600 seconds for an answer"));
         ctx.defineSetting("chat_mask_pii", 1, (v, saas) -> range(v, 0, 1, "Setting 'chat_mask_pii' must be 0 or 1"));
@@ -189,14 +198,14 @@ public final class AssistantSettings {
         List<String> names = list ? names(v) : List.of(v.trim());
         for (String n : names)
             if (ctx.db().one("SELECT name FROM model_connections WHERE name = ?", n) == null)
-                throw new OoaException("CR.BAD_INPUT", "There is no One Model Connection called " + n, "Add it in AI > One Model Connections first, or choose another.");
+                throw new OoaException("CR.BAD_INPUT", "There is no One Model Connection called " + n, "Add it in AI > One Model connections first, or choose another.");
     }
 
-    /** Prompt Skills named in a setting must exist and be shared (a private skill or a template cannot be given to everyone). */
+    /** Prompt skills named in a setting must exist and be shared (a private skill or a template cannot be given to everyone). */
     private static void checkSkills(ModuleContext ctx, String v) {
         for (String n : names(v))
             if (ctx.db().one("SELECT name FROM prompt_skills WHERE name = ? AND shared = ? AND template = ?", n, true, false) == null)
-                throw new OoaException("CR.BAD_INPUT", "There is no shared Prompt Skill called " + n, "Share it in Build > Prompt Skills first, or choose another.");
+                throw new OoaException("CR.BAD_INPUT", "There is no shared Prompt Skill called " + n, "Share it in Build > Prompt skills first, or choose another.");
     }
 
     /** A comma-separated list, trimmed, without empty entries or repeats. */
@@ -221,7 +230,7 @@ public final class AssistantSettings {
     /**
      * Saves the person's own choices for an area, within what the administrator allows: a model from the allowed list
      * that the person may use, a language only while the company has not fixed one, and own instructions only while
-     * they are allowed. The change is in the Audit Trail; the instructions' text is not.
+     * they are allowed. The change is in the Audit trail; the instructions' text is not.
      */
     public Map<String, Object> savePrefs(User u, String area, Map<String, Object> body, String ip) {
         if (!AREAS.contains(area)) throw notFound("The assistant " + area);
@@ -231,7 +240,7 @@ public final class AssistantSettings {
         if (!model.isEmpty() && !modelsFor(u, area).contains(model))
             throw new OoaException("CR.BAD_INPUT", "You may not choose the model " + model, "Choose one your administrator allows in Settings > AI assistants.");
         if (!language.isEmpty()) {
-            if (!LANGUAGES.containsKey(language)) throw new OoaException("CR.BAD_INPUT", "The answer language is one of " + String.join(", ", LANGUAGES.keySet()));
+            if (!isLanguage(language)) throw new OoaException("CR.BAD_INPUT", "The answer language is one of " + String.join(", ", LANGUAGES.keySet()) + ", or another language's name (letters only)");
             if (!setting(area + "_language").isEmpty()) throw new OoaException("CR.BAD_INPUT", "Your administrator has set the answer language", "Leave it as it is.");
         }
         if (instructions.length() > MAX_TEXT) throw new OoaException("CR.BAD_INPUT", "Your instructions are at most " + MAX_TEXT + " characters");
@@ -304,12 +313,12 @@ public final class AssistantSettings {
         String fixed = setting(area + "_language");
         if (!fixed.isEmpty()) return fixed;
         String mine = prefs(u.username(), area).get("language");
-        return LANGUAGES.containsKey(mine) ? mine : null;
+        return isLanguage(mine) ? mine : null;
     }
 
     /**
      * The settings an area's assistant uses for this person. Model: theirs when it is on the allowed list and they may
-     * use it, else the administrator's default. Instructions: the company's, then the allowed Prompt Skills, then the
+     * use it, else the administrator's default. Instructions: the company's, then the allowed Prompt skills, then the
      * person's own when allowed; the company's always come first and the person's never replace them.
      */
     public Effective effective(User u, String area) {

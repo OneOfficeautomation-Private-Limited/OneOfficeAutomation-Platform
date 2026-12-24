@@ -4,7 +4,7 @@ import { Button, is, Select, TextInput, withKey } from "../components";
 import { parseLoose, setArg, setOut, showValue } from "./flowEdit";
 import { AgentFinder, agentPlace, applyQuickMap, planQuickMap, QuickMapDialog } from "./RunAgentParts";
 import { TypeBadge, useVars, VarPicker } from "./VariablesPanel";
-import { holdsType, isInput, isOutput, isRef, refName, varRef } from "./variables";
+import { holdsType, isInput, isOutput, isRef, refName, typeWord, varRef } from "./variables";
 
 /**
  * A text field that reports its value when it loses focus or on Enter, not on every key. Callers key it on the value,
@@ -70,9 +70,9 @@ export function OutputChooser({ step, output, type, label }: { step: FlowStep; o
   const fit = byType(all.filter((v) => holdsType(v.type, type) || converts(v)));
   // 3d: a long list is searchable, the variables under their type
   const opts: { value: string; label: string; group?: string }[] = [{ value: "", label: "(do not keep)" },
-    ...fit.map((v) => ({ value: v.name, label: varRef(v.name) + " (" + v.type + (converts(v) ? ", converted from text" : "") + ")", group: v.type + " variables" }))];
+    ...fit.map((v) => ({ value: v.name, label: varRef(v.name) + " (" + typeWord(v.type) + (converts(v) ? ", converted from text" : "") + ")", group: typeWord(v.type) + " variables" }))];
   const wrong = cur && !fit.some((v) => v.name === cur) ? all.find((v) => v.name === cur) : undefined;
-  if (wrong) opts.push({ value: wrong.name, label: varRef(wrong.name) + " (" + wrong.type + ": does not match " + type + ")", group: "Other" });
+  if (wrong) opts.push({ value: wrong.name, label: varRef(wrong.name) + " (" + typeWord(wrong.type) + ": does not match " + typeWord(type ?? "Any") + ")", group: "Other" });
   else if (cur && !all.some((v) => v.name === cur)) opts.push({ value: cur, label: varRef(cur) + " (not a variable of this agent)", group: "Other" });
   opts.push({ value: NEW, label: "+ New " + (type && type !== "Any" ? type + " " : "") + "variable", group: "New" });
   return <Select aria-label={label} value={cur} kind="variables" noun="variables" onChange={(e) => {
@@ -95,11 +95,11 @@ export function VariableChooser({ value, type, label, nameHint, onPick }: { valu
   const all = vars.flow.variables ?? [];
   const fit = byType(all.filter((v) => holdsType(v.type, type) || v.type === "Any"));
   const opts: { value: string; label: string; group?: string }[] = [{ value: "", label: "(not kept)" },
-    ...fit.map((v) => ({ value: v.name, label: varRef(v.name) + " (" + v.type + ")", group: v.type + " variables" }))];
+    ...fit.map((v) => ({ value: v.name, label: varRef(v.name) + " (" + typeWord(v.type) + ")", group: typeWord(v.type) + " variables" }))];
   const other = cur && !fit.some((v) => v.name === cur) ? all.find((v) => v.name === cur) : undefined;
-  if (other) opts.push({ value: other.name, label: varRef(other.name) + " (" + other.type + ": does not hold " + type + ")", group: "Other" });
+  if (other) opts.push({ value: other.name, label: varRef(other.name) + " (" + typeWord(other.type) + ": does not hold " + typeWord(type) + ")", group: "Other" });
   else if (cur && !all.some((v) => v.name === cur)) opts.push({ value: cur, label: varRef(cur) + " (not a variable of this agent)", group: "Other" });
-  opts.push({ value: NEW, label: "+ New " + type + " variable", group: "New" });
+  opts.push({ value: NEW, label: "+ New " + typeWord(type) + " variable", group: "New" });
   return <Select aria-label={label} value={cur} kind="variables" noun="variables" onChange={(e) => {
     const v = e.target.value;
     if (v === NEW) vars.newVariable({ type, name: nameHint, then: (n, f) => onPick(f, n) });
@@ -146,7 +146,7 @@ export function TextSource({ step, name, onlyCredential }: { step: FlowStep; nam
             <Select aria-label={mode === "credential" ? "Credential variable" : "Variable"} value={list.some((v) => v.name === vname) ? vname : ""}
               onChange={(e) => set(e.target.value ? varRef(e.target.value) : undefined)}
               options={[{ value: "", label: mode === "credential" ? "Choose a credential variable…" : "Choose a variable…" },
-                ...list.map((v) => ({ value: v.name, label: varRef(v.name) + " (" + v.type + ")" }))]} />
+                ...list.map((v) => ({ value: v.name, label: varRef(v.name) + " (" + typeWord(v.type) + ")" }))]} />
             <Button kind="secondary" icon="plus" title={mode === "credential" ? "A Credential variable: its value comes from the vault when the agent runs" : "A new variable"}
               onClick={() => vars.newVariable(mode === "credential"
                 ? { type: "Credential", name: "password", direction: "input", description: "From the vault: map it to a credential when running.", then: (n, f) => setArg(f, step.id, name, varRef(n)) }
@@ -267,7 +267,7 @@ export function AssignmentsEditor({ step }: { step: FlowStep }) {
         const known = !r.variable || !!target;
         return <div key={i} className="st-assignment" role="group" aria-label={"Assignment " + (i + 1)}>
           <Select aria-label={"Variable " + (i + 1)} value={r.variable ?? ""} onChange={(e) => change(i, { ...r, variable: e.target.value || undefined })}
-            options={[{ value: "", label: "Variable…" }, ...all.map((v) => ({ value: v.name, label: varRef(v.name) + " (" + v.type + ")" })),
+            options={[{ value: "", label: "Variable…" }, ...all.map((v) => ({ value: v.name, label: varRef(v.name) + " (" + typeWord(v.type) + ")" })),
               ...(known ? [] : [{ value: r.variable!, label: varRef(r.variable ?? "") + " (not a variable of this agent)" }])]} />
           {target?.type === "Credential"
             ? <Select aria-label={"Value " + (i + 1)} value={typeof r.value === "string" ? r.value.replace(/^\$/, "") : ""}

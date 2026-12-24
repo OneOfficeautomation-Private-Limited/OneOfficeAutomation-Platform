@@ -40,6 +40,7 @@ export function EndRow({ label, line, depth, blockSelected, onSelectBlock }:
         aria-label={label + ": the end of the block on line " + line + ". Selects the block."} title={"The end of the block on line " + line + ": click to select the block"}
         onClick={onSelectBlock}>
         <span className="st-step-end-n" aria-hidden="true" />
+        <span className="st-fold-slot" aria-hidden="true" />
         <span className="st-guides" style={{ width: `calc(${depth} * var(--st-indent))` }} />
         <span className="st-step-end-mark" aria-hidden="true" />
         <span className="st-step-end-label">{label}</span>

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrTeam, CrUser, GlobalValue } from "../api/cr";
-import { Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, PageError } from "../components";
+import { readTextFile } from "../components/textFile";
+import { useCallback, useEffect, useState } from "react";
+import { CrFailure, type CrApi, type CrTeam, type CrUser, type GlobalValue, type GlobalsImport } from "../api/cr";
+import { Button, Dialog, Field, HelpButton, Pager, Select, TextArea, TextInput, type HelpTopic, PageError, useListState, useRowsPerPage } from "../components";
+import { UsedByLine, VersionHistory } from "./VersionHistory";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { varRef } from "../studio/variables";
@@ -35,8 +37,11 @@ const HELP: HelpTopic = { title: "Shared Global values", about: "Values every ag
       + "When someone is in several teams with a value, the first team by name counts." },
     { name: "Set my own value", text: "Type your own value; Use the shared one goes back to the shared value." },
     { name: "Show", text: "Every value, only those people may change, or only those you set your own value of." },
-    { name: "Actions (⋯)", text: "Edit, set your own value, copy the name as $global.name to use in an agent, or delete. "
-      + "Deleting removes everyone's own values too, and agents reading it get nothing." },
+    { name: "Actions (⋯)", text: "Edit, set your own value, copy the name as $global.name to use in an agent, see earlier versions, or delete. "
+      + "A value agents read cannot be deleted until they stop reading it; deleting removes everyone's own values too." },
+    { name: "Earlier versions", text: "The last 50 values, who set them and when; Restore puts one back (also after a delete)." },
+    { name: "Changing the type", text: "Team and personal values that no longer fit are counted first, and removed only when you confirm." },
+    { name: "Export CSV and Import CSV", text: "Move shared values between environments: name, type, value, changeable, description. Import shows a preview first." },
   ] };
 
 /** The value typed in, read by its kind; throws with a reason when it does not fit. */
@@ -48,18 +53,30 @@ function read(kind: Kind, text: string): unknown {
   try { return JSON.parse(text); } catch { throw new Error("The value is not JSON (a list like [1, 2] or a record like {\"a\": 1})."); }
 }
 
+const COLS: [string, string][] = [["Name in agents", "name"], ["Type", "type"], ["Value", ""], ["People may change", ""], ["Your value", ""], ["Last modified", "updated"]];
+
 export function Globals({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   const [list, setList] = useState<GlobalValue[] | null>(null);
+  const [srv, setSrv] = useState<null | { total: number; all: number; changeable: number }>(null);
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [only, setOnly] = useState("");
-  const [dialog, setDialog] = useState<null | { kind: "edit"; g: GlobalValue | null } | { kind: "mine"; g: GlobalValue }>(null);
+  // manage review SD9: search, filters, sort and page in the address and on the server
+  const filters = useListState({ page: "globals", keys: ["q", "only", "type", "sort", "page"], text: ["q"] });
+  const f = filters.values;
+  const [size, setSize] = useRowsPerPage("globals", 50);
+  const [dialog, setDialog] = useState<null | { kind: "edit"; g: GlobalValue | null } | { kind: "mine"; g: GlobalValue } | { kind: "history"; g: GlobalValue } | { kind: "import" }>(null);
   const manage = user.permissions.includes("globals.manage");
   const [ask, setAsk] = useState<GlobalValue | null>(null);   // a value to delete, asked first
-  const load = useCallback(async () => { try { setList(await api.globals()); setError(null); } catch (e) { setError(message(e)); } }, [api]);
-  useEffect(() => { load(); }, [load]);
-  const shown = useMemo(() => (list ?? []).filter((g) => (!q.trim() || (g.name + " " + show(g.value)).toLowerCase().includes(q.trim().toLowerCase()))
-    && (!only || (only === "changeable" ? g.changeable : g.changeable && g.my_value !== undefined))), [list, q, only]);
+  const params = { q: (f.q ?? "").trim(), only: f.only ?? "", type: f.type ?? "", sort: f.sort ?? "", offset: String((filters.page - 1) * size), limit: String(size) };
+  const paramKey = JSON.stringify(params);
+  const load = useCallback(async () => {
+    try {
+      const r = await api.globalsPage(JSON.parse(paramKey));
+      setList(r.globals ?? []); setError(null);
+      setSrv(typeof r.total === "number" ? { total: r.total, all: r.all ?? r.total, changeable: r.changeable ?? 0 } : null);
+    } catch (e) { setError(message(e)); }
+  }, [api, paramKey]);
+  useEffect(() => { if (!params.q) { load(); return; } const t = setTimeout(load, 300); return () => clearTimeout(t); }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = list ?? [];
 
   const openOf = (g: GlobalValue) => manage ? { kind: "edit" as const, g } : g.changeable ? { kind: "mine" as const, g } : null;
   const copy = (g: GlobalValue) => (navigator.clipboard?.writeText(varRef("global." + g.name)) ?? Promise.reject(new Error("no clipboard")))
@@ -69,7 +86,8 @@ export function Globals({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
     ...(manage ? [{ key: "edit", label: "Edit", onSelect: () => setDialog({ kind: "edit", g }) }] : []),
     ...(g.changeable ? [{ key: "mine", label: "Set my own value", onSelect: () => setDialog({ kind: "mine", g }) }] : []),
     { key: "copy", label: "Copy the name", onSelect: () => { copy(g); } },
-    ...(manage ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setAsk(g) }] : []),
+    ...(manage ? [{ key: "history", label: "Earlier versions", onSelect: () => setDialog({ kind: "history", g }) },
+      { key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setAsk(g) }] : []),
   ];
 
   return (
@@ -77,46 +95,83 @@ export function Globals({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
       <header className="cc-list-head">
         <PageTitle id="cc-glob-title" name="Shared Global values" />
         <HelpButton topic={HELP} /><PageIntro k="page:globals" />
-        {list && <span className="cc-list-count">{list.length} shared value{list.length === 1 ? "" : "s"} · {list.filter((g) => g.changeable).length} people may change</span>}
+        {srv && <span className="cc-list-count">{srv.all} shared value{srv.all === 1 ? "" : "s"} · {srv.changeable} people may change</span>}
         <span className="ov-fill" />
         {manage && <Button kind="primary" onClick={() => setDialog({ kind: "edit", g: null })}>Create value</Button>}
       </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
       <div className="cc-list-filters" role="group" aria-label="Filters">
-        <span className="cc-list-search"><TextInput type="search" aria-label="Search shared values" placeholder="Search names and values" value={q} onChange={(e) => setQ(e.target.value)} /></span>
-        <span className="cc-chip"><Select aria-label="Show" value={only} onChange={(e) => setOnly(e.target.value)} options={[{ value: "", label: "Every value" }, { value: "changeable", label: "People may change" }, { value: "mine", label: "I set my own" }]} /></span>
+        <span className="cc-list-search"><TextInput type="search" aria-label="Search shared values" placeholder="Search names, values and descriptions" value={f.q ?? ""} onChange={(e) => filters.set({ q: e.target.value })} /></span>
+        <span className="cc-chip"><Select aria-label="Show" value={f.only ?? ""} onChange={(e) => filters.set({ only: e.target.value })} options={[{ value: "", label: "Every value" }, { value: "changeable", label: "People may change" }, { value: "mine", label: "I set my own" }]} /></span>
+        <span className="cc-chip"><Select aria-label="Type" value={f.type ?? ""} onChange={(e) => filters.set({ type: e.target.value })}
+          options={[{ value: "", label: "Every type" }, ...["text", "number", "boolean", "date", "list", "record", "any"].map((t) => ({ value: t, label: t === "boolean" ? "True/false" : t === "any" ? "Not typed" : t[0].toUpperCase() + t.slice(1) }))]} /></span>
       </div>
-      <div className="cc-list-right" role="toolbar" aria-label="List tools"><RefreshButton onClick={load} /></div>
+      <div className="cc-list-right" role="toolbar" aria-label="List tools">
+        <a className="ui-btn ui-btn-plain" href={api.globalsExportUrl()} download="shared-values.csv">Export CSV</a>
+        {manage && <Button kind="plain" onClick={() => setDialog({ kind: "import" })}>Import CSV</Button>}
+        <RefreshButton onClick={load} /></div>
       </div>
       <div className="cc-list-panel">
-        {ask && <div className="cc-list-bulk" role="alert"><span>Delete $global.{ask.name}? Everyone's own values of it go too; agents reading it get nothing.</span>
+        {ask && <div className="cc-list-bulk" role="alert"><span>Delete $global.{ask.name}? Everyone's own values of it go too.<UsedByLine noun="value" load={() => api.globalUsedBy(ask.name)} /></span>
           <Button kind="danger" onClick={() => del(ask)}>Delete</Button><Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
         <div className="cc-list-scroll">
         <table className="cc-list-table" aria-label="Shared values list">
-          <thead><tr><th scope="col">Name in agents</th><th scope="col">Type</th><th scope="col">Value</th><th scope="col">People may change</th><th scope="col">Your value</th><th scope="col">Last modified</th>
+          <thead><tr>{COLS.map(([label, k]) => { if (!k || !srv) return <th key={label} scope="col">{label}</th>;
+            const on = (f.sort ?? "").replace(/^-/, "") === k, desc = on && (f.sort ?? "").startsWith("-");
+            return <th key={label} scope="col" aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+              <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + label.toLowerCase()}
+                onClick={() => filters.set({ sort: on && !desc ? "-" + k : on ? "" : k })}>{label}</button></th>; })}
             <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
           <tbody>
-            {shown.map((g) => (
+            {rows.map((g) => (
               <tr key={g.name} className={openOf(g) ? undefined : "is-static"} onClick={rowClick(() => setDialog(openOf(g)))}>
-                <td className="ui-mono">$global.{g.name}</td><td>{KIND[kindOf(g.value, g.type)]}</td>
-                <td className="ui-mono cc-break">{show(g.value)}{g.team_values?.length ? <span className="cc-none"> · {g.team_values.length} team value{g.team_values.length === 1 ? "" : "s"}</span> : null}</td>
+                <td className="ui-mono" title={g.description || undefined}>$global.{g.name}</td><td>{KIND[kindOf(g.value, g.type)]}</td>
+                <td className="ui-mono cc-break">{show(g.value)}{(g.team_count ?? g.team_values?.length) ? <span className="cc-none"> · {g.team_count ?? g.team_values?.length} team value{(g.team_count ?? g.team_values?.length) === 1 ? "" : "s"}</span> : null}</td>
                 <td>{g.changeable ? "Yes" : "No"}</td>
                 <td className="cc-clip">{!g.changeable ? <span className="cc-none">–</span> : g.my_value === undefined ? <span className="cc-none">Uses the shared one</span> : <span className="ui-mono">{show(g.my_value)}</span>}</td>
                 <td>{when(g.updated)}{g.updated_by ? " by " + g.updated_by : ""}</td>
                 <td className="cc-list-menu"><RowMenu label={"Actions for $global." + g.name} items={rowMenu(g)} /></td>
               </tr>
             ))}
-            {list && !shown.length && <tr className="is-static"><td colSpan={7} className="cc-none">{list.length ? "No values match." : "No shared values yet. Press Create value to keep a setting (an address, a folder, a limit) that every agent reads as $global.name$."}</td></tr>}
+            {list && !rows.length && <tr className="is-static"><td colSpan={7} className="cc-none">{(srv?.all ?? 0) ? "No values match." : "No shared values yet. Press Create value to keep a setting (an address, a folder, a limit) that every agent reads as $global.name$."}</td></tr>}
             {!list && !error && <tr className="is-static"><td colSpan={7} className="cc-none" role="status">Loading…</td></tr>}
           </tbody>
         </table>
       </div>
-        {list && <div className="cc-list-pager"><span>{shown.length} of {list.length}</span></div>}</div>
+        {list && <Pager total={srv ? srv.total : rows.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}</div>
       {dialog?.kind === "edit" && <EditGlobal key={dialog.g?.name ?? "new"} api={api} g={dialog.g} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
       {dialog?.kind === "mine" && <MyValue api={api} g={dialog.g} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
+      {dialog?.kind === "history" && <Dialog open title={"Earlier versions of $global." + dialog.g.name} width={720} onClose={() => setDialog(null)} footer={<Button kind="plain" onClick={() => setDialog(null)}>Close</Button>}>
+        <VersionHistory load={() => api.globalHistory(dialog.g.name)} restore={(v) => api.restoreGlobal(dialog.g.name, v.id, true)} show={(v) => show((v as { value?: unknown } | null)?.value)}
+          onRestored={() => { onNotice("Restored $global." + dialog.g.name + "."); setDialog(null); load(); }} />
+      </Dialog>}
+      {dialog?.kind === "import" && <ImportGlobals api={api} onClose={() => setDialog(null)} onDone={(t) => { onNotice(t); setDialog(null); load(); }} />}
     </section>
   );
+}
+
+/** SD9: shared values from a CSV file (the export's columns): a preview row by row, then the rows without errors are saved. */
+function ImportGlobals({ api, onClose, onDone }: { api: CrApi; onClose: () => void; onDone: (t: string) => void }) {
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState<GlobalsImport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = (file?: File) => { if (file) readTextFile(file).then((t) => { setText(t); setPreview(null); }, (e) => setError(message(e))); };
+  const check = () => api.importGlobals(text, false).then((r) => { setPreview(r); setError(null); }, (e) => setError(message(e)));
+  const apply = () => api.importGlobals(text, true).then((r) => r.errors ? (setPreview(r), setError(r.errors + " row(s) were not saved; " + r.saved + " saved.")) : onDone("Imported " + r.saved + " shared value(s)."), (e) => setError(message(e)));
+  const good = preview ? preview.rows.filter((r) => !r.error).length : 0;
+  return <Dialog open title="Import shared values" width={680} onClose={onClose} footer={<>
+    <span className="st-bar-fill" /><Button kind="plain" onClick={onClose}>Cancel</Button>
+    <Button kind="secondary" disabled={!text.trim()} onClick={check}>Preview</Button>
+    <Button kind="primary" disabled={!preview || !good} onClick={apply}>Import {good} row{good === 1 ? "" : "s"}</Button></>}>
+    {error && <p className="st-alert" role="alert">{error}</p>}
+    <p className="cc-list-hint">Columns: name, type, value, changeable, description (as Export CSV writes them). A name that exists is changed; a new one is created.</p>
+    <Field label="CSV file">{(id) => <input id={id} type="file" accept=".csv,text/csv" onChange={(e) => read(e.target.files?.[0])} />}</Field>
+    <Field label="Or paste the CSV">{(id) => <TextArea id={id} rows={5} value={text} onChange={(e) => { setText(e.target.value); setPreview(null); }} />}</Field>
+    {preview && <table className="cc-list-table" aria-label="Import preview"><thead><tr><th scope="col">Row</th><th scope="col">Name</th><th scope="col">What happens</th></tr></thead>
+      <tbody>{preview.rows.map((r) => <tr key={r.row} className="is-static"><td>{r.row}</td><td className="ui-mono">{r.name}</td>
+        <td>{r.error ? <span className="cc-err">{r.error}</span> : r.action === "create" ? "Created" : "Changed"}</td></tr>)}</tbody></table>}
+  </Dialog>;
 }
 
 /** One value's input by its kind: text, number, true/false or JSON. */
@@ -132,16 +187,25 @@ function EditGlobal({ api, g, onClose, onSaved }: { api: CrApi; g: GlobalValue |
   const [kind, setKind] = useState<Kind>(g ? kindOf(g.value, g.type) : "text");
   const [text, setText] = useState(g ? (kindOf(g.value, g.type) === "json" ? JSON.stringify(g.value, null, 2) : show(g.value)) : "");
   const [changeable, setChangeable] = useState(g?.changeable ?? false);
+  const [description, setDescription] = useState(g?.description ?? "");
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const save = () => { try { const v = read(kind, text); api.saveGlobal(name.trim(), v, changeable, typeOf(kind, v)).then(() => onSaved("Saved $global." + name.trim() + "."), (e) => setError(message(e))); } catch (e) { setError(message(e)); } };
+  // SD3: a change that would remove team or personal values (a new type, or no own values any more) is confirmed first, with the server's count
+  const [drop, setDrop] = useState<string | null>(null);
+  const save = (confirmDrop = false) => { try {
+    const v = read(kind, text), b = { value: v, changeable, type: typeOf(kind, v), description: description.trim() };
+    (g ? api.updateGlobal(g.name, { ...b, confirm_drop: confirmDrop }) : api.createGlobal({ name: name.trim(), ...b }))
+      .then(() => onSaved("Saved $global." + name.trim() + "."), (e) => { if (e instanceof CrFailure && e.code === "CR.CONFIRM") { setDrop(e.error.message); setError(null); } else setError(message(e)); });
+  } catch (e) { setError(message(e)); } };
   return (
     <Dialog open title={g ? "Shared value " + g.name : "Create shared value"} width={560} onClose={onClose} footer={<>
       {g && <Button kind="danger" onClick={() => setConfirm(true)}>Delete</Button>}
       <span className="st-bar-fill" /><Button kind="plain" onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(name.trim())} onClick={save}>{g ? "Save changes" : "Create value"}</Button></>}>
+      <Button kind="primary" disabled={!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(name.trim())} onClick={() => save()}>{g ? "Save changes" : "Create value"}</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      {confirm && <div className="st-alert" role="alert"><span>Delete {g!.name}? Everyone's own values of it go too; agents reading it get nothing.</span>
+      {drop && <div className="st-alert" role="alert"><span>{drop}.</span>
+        <Button kind="danger" onClick={() => { setDrop(null); save(true); }}>Save and remove them</Button><Button kind="plain" onClick={() => setDrop(null)}>Keep them</Button></div>}
+      {confirm && <div className="st-alert" role="alert"><span>Delete {g!.name}? Everyone's own values of it go too.<UsedByLine noun="value" load={() => api.globalUsedBy(g!.name)} /></span>
         <Button kind="danger" onClick={() => api.deleteGlobal(g!.name).then(() => onSaved("Deleted $global." + g!.name + "."), (e) => setError(message(e)))}>Delete</Button>
         <Button kind="plain" onClick={() => setConfirm(false)}>Cancel</Button></div>}
       <div className="cc-grid2">
@@ -149,6 +213,7 @@ function EditGlobal({ api, g, onClose, onSaved }: { api: CrApi; g: GlobalValue |
         <Field label="Type">{(id) => <Select id={id} value={kind} onChange={(e) => { setKind(e.target.value as Kind); setText(e.target.value === "boolean" ? "false" : ""); }} options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} />}</Field>
       </div>
       <ValueInput kind={kind} text={text} onChange={setText} label="Value" />
+      <Field label="Description (what it is for)">{(id) => <TextInput id={id} value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} />}</Field>
       <label className="st-check-line"><input type="checkbox" checked={changeable} onChange={(e) => setChangeable(e.target.checked)} /> People may set their own value (their runs use it instead)</label>
       {g?.changeable && !changeable && <p className="st-muted">Turning this off removes everyone's own values.</p>}
       <p className="cc-list-hint">Agents read it as <code>$global.{name || "name"}</code>.</p>
@@ -161,6 +226,8 @@ function EditGlobal({ api, g, onClose, onSaved }: { api: CrApi; g: GlobalValue |
 function TeamValues({ api, g, kind, onError }: { api: CrApi; g: GlobalValue; kind: Kind; onError: (e: string | null) => void }) {
   const [teams, setTeams] = useState<CrTeam[]>([]);
   const [rows, setRows] = useState(g.team_values ?? []);
+  // SD9: the list counts team values; the dialog asks for them
+  useEffect(() => { if (!g.team_values) api.globalTeams(g.name).then(setRows, (e) => onError(message(e))); }, [api, g]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [team, setTeam] = useState("");
   const [text, setText] = useState(kind === "boolean" ? "false" : "");
   useEffect(() => { api.teams().then(setTeams, () => setTeams([])); }, [api]);

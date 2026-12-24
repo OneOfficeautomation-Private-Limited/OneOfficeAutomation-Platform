@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 /**
  * Turns the portable SQL One CommandCenter writes (H2 and PostgreSQL syntax) into Microsoft SQL Server syntax.
  * Statements: TRUE/FALSE become 1/0, a trailing LIMIT/OFFSET becomes OFFSET ... FETCH (or TOP without ORDER BY),
- * two-argument SUBSTRING gets a length and the reserved column name "external" is bracketed. Text inside quotes is
+ * two-argument SUBSTRING gets a length and the reserved column names "external" and "plan" are bracketed. Text in quotes is
  * never changed. Schema: Unicode text types, BIT, DATETIME2, ADD without COLUMN, composite keys non-clustered (a
  * clustered key may hold only 900 bytes).
  */
@@ -27,7 +27,7 @@ final class SqlServerDialect {
     private static final Pattern LIMIT = Pattern.compile("(?i)\\s+LIMIT\\s+(\\?|\\d+)(?:\\s+OFFSET\\s+(\\?|\\d+))?\\s*$");
     private static final Pattern SUBSTRING2 = Pattern.compile("(?i)SUBSTRING\\(([A-Za-z_][A-Za-z_0-9.]*),\\s*(\\?|\\d+)\\)");
     private static final Pattern BOOL = Pattern.compile("\\b(TRUE|FALSE)\\b");
-    private static final Pattern RESERVED = Pattern.compile("(?<![\\w\\[])(external)(?![\\w\\]])");
+    private static final Pattern RESERVED = Pattern.compile("(?<![\\w\\[])(external|plan)(?![\\w\\]])");
     private static final Pattern SELECT = Pattern.compile("(?i)^\\s*SELECT\\s+(DISTINCT\\s+)?");
     private static final Pattern ORDER_BY = Pattern.compile("(?i)\\bORDER\\s+BY\\b");
 

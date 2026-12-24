@@ -167,6 +167,7 @@ class RepositoryLifecycleTest {
         cr.setCredential(admin, "envs", "prod", "api_key", key, null);
         Map<String, Object> req = new LinkedHashMap<>(Map.of("paths", List.of("Sales/Report.flow.json"), "version", "UAT", "target_url", "http://127.0.0.1:" + server2.port(),
                 "api_key_ref", "envs/prod/api_key", "production", true));
+        cr.platform.updateSettings(admin, Map.of("promotion_targets", req.get("target_url")), null);
         Map<String, Object> p = cr.lifecycle.promote(admin, req, null);
         assertEquals(true, p.get("ok"), String.valueOf(p));
         assertEquals(1, cr2.content("Sales/Report.flow.json", "production").get("version"));
@@ -231,7 +232,7 @@ class RepositoryLifecycleTest {
         cr.platform.updateItem(admin, qid, b1id, Map.of("data", Map.of("invoice_no", "B1", "amount", 999), "priority", 9), null);
         assertEquals("999", String.valueOf(((Map<String, Object>) cr.platform.item(admin, qid, b1id).get("data")).get("amount")));
         String csv = cr.platform.exportCsv(admin, qid, null);
-        assertTrue(csv.startsWith("id,reference,priority,status,attempts,created,finished,invoice_no,amount,urgent,due\r\n"), csv);
+        assertTrue(csv.startsWith("id,reference,priority,status,attempts,created,finished,defer_until,run_id,device_id,tags,error_kind,error,moved_from,reason,invoice_no,amount,urgent,due\r\n"), csv);
         assertTrue(csv.contains(",B1,9,new,0,"), csv);
         assertEquals(1, cr.platform.deleteItems(admin, qid, List.of(b1id), null));
         // members: jane may add items but not process; bob is not a member

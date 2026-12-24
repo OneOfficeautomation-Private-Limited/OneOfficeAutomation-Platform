@@ -130,8 +130,8 @@ class TeamsVaultAuditAnalyticsTest {
         assertEquals("CR.VAULT_KEY", code(() -> cr.vaultAdmin.rekey(brought)), "the key in use is refused as the new key");
         // a folder with credentials is not deleted; whole-credential delete, then the folder
         assertEquals("CR.CONFLICT", code(() -> cr.vaultAdmin.deleteLocker(admin, "fin", null)));
-        assertEquals("CR.FORBIDDEN", code(() -> cr.vaultAdmin.deleteCredential(jane, "fin", "erp", null)));
-        cr.vaultAdmin.deleteCredential(bob, "fin", "erp", null);
+        assertEquals("CR.FORBIDDEN", code(() -> cr.vaultAdmin.deleteCredential(jane, "fin", "erp", "test", true, null)));
+        cr.vaultAdmin.deleteCredential(bob, "fin", "erp", "no longer used", true, null);
         assertEquals(0L, cr.count("SELECT COUNT(*) AS n FROM credential_user_values"));
         cr.vaultAdmin.deleteLocker(admin, "fin", null);
         assertTrue(cr.lockers(admin).isEmpty());
@@ -168,6 +168,7 @@ class TeamsVaultAuditAnalyticsTest {
     @SuppressWarnings("unchecked")
     void operationsAnalytics() {
         db.update("DELETE FROM runs");
+        db.update("DELETE FROM run_rollup");   // monitor review X1: the figures' rollup goes with the runs
         Instant t = Instant.now().minusSeconds(3600);
         Object[][] rows = { // bot, status, ms, error code
             {"Finance/Pay.flow.json", "success", 30_000L, null}, {"Finance/Pay.flow.json", "success", 90_000L, null}, {"Finance/Pay.flow.json", "failed", 20_000L, "WEB.TIMEOUT"},
@@ -182,7 +183,7 @@ class TeamsVaultAuditAnalyticsTest {
         }
         Map<String, Object> o = cr.modules.service(Analytics.class).overview(admin, Map.of());
         Map<String, Object> tot = (Map<String, Object>) o.get("totals");
-        assertEquals(7, tot.get("runs"));
+        assertEquals(7L, ((Number) tot.get("runs")).longValue());   // monitor review X1: counts are longs now (summed from the rollup)
         assertEquals(3L, tot.get("success"));
         assertEquals(50.0, tot.get("success_rate"));   // 3 of 6 finished (stopped not counted)
         List<Map<String, Object>> dist = (List<Map<String, Object>>) o.get("duration_distribution");
@@ -196,19 +197,19 @@ class TeamsVaultAuditAnalyticsTest {
         // failure reasons across all agents: the most common first, with the agent failing with it most
         List<Map<String, Object>> reasons = (List<Map<String, Object>>) o.get("failure_reasons");
         assertEquals(List.of("FILE.NOT_FOUND", "WEB.TIMEOUT"), reasons.stream().map(x -> x.get("code")).toList());
-        assertEquals(2, reasons.get(0).get("runs"));
+        assertEquals(2L, ((Number) reasons.get(0).get("runs")).longValue());
         assertEquals("Ops/Backup.flow.json", reasons.get(0).get("agent"));
         // when runs start, per weekday and hour; and the period before, for comparison (empty here)
         Map<String, Object> heat = (Map<String, Object>) o.get("by_hour");
         assertEquals(7L, ((List<List<Long>>) heat.get("runs")).stream().flatMap(List::stream).mapToLong(Long::longValue).sum());
         assertEquals(3L, ((List<List<Long>>) heat.get("failed")).stream().flatMap(List::stream).mapToLong(Long::longValue).sum());
         assertEquals("Asia/Kolkata", ((Map<String, Object>) cr.modules.service(Analytics.class).overview(admin, Map.of("tz", "Asia/Kolkata")).get("by_hour")).get("time_zone"));
-        assertEquals(0, ((Map<String, Object>) o.get("previous")).get("runs"));
+        assertEquals(0L, ((Number) ((Map<String, Object>) o.get("previous")).get("runs")).longValue());
         assertEquals(List.of("manual", "schedule"), ((List<Map<String, Object>>) o.get("by_source")).stream().map(x -> x.get("source")).toList());
         // carl may not see Finance: its runs are not counted for him
-        assertEquals(3, ((Map<String, Object>) cr.modules.service(Analytics.class).overview(carl, Map.of()).get("totals")).get("runs"));
+        assertEquals(3L, ((Number) ((Map<String, Object>) cr.modules.service(Analytics.class).overview(carl, Map.of()).get("totals")).get("runs")).longValue());
         Map<String, Object> pay = cr.modules.service(Analytics.class).agent(admin, "Finance/Pay.flow.json", Map.of());
-        assertEquals(3, ((Map<String, Object>) pay.get("totals")).get("runs"));
+        assertEquals(3L, ((Number) ((Map<String, Object>) pay.get("totals")).get("runs")).longValue());
         assertEquals("WEB.TIMEOUT", ((List<Map<String, Object>>) pay.get("errors")).get(0).get("code"));
         String csv = cr.modules.service(Analytics.class).csv(admin, "most_failed", Map.of());
         assertTrue(csv.startsWith("agent,runs,success,failed,stopped,success_rate,total_ms,avg_ms,p95_ms,max_ms,failure_rate,top_errors\r\n"), csv);
@@ -221,6 +222,7 @@ class TeamsVaultAuditAnalyticsTest {
     @SuppressWarnings("unchecked")
     void runnerCapacity() {
         db.update("DELETE FROM runs");
+        db.update("DELETE FROM run_rollup");   // monitor review X1: the figures' rollup goes with the runs
         Instant now = Instant.now();
         // an hour's run that waited 10 minutes to start, and one running for 30 minutes so far
         db.update("INSERT INTO runs (id, bot_path, version, device_id, status, inputs, requested_by, source, created, started, finished, cancel_requested, pause_requested, duration_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -275,6 +277,7 @@ class TeamsVaultAuditAnalyticsTest {
     @SuppressWarnings("unchecked")
     void valueSaved() {
         db.update("DELETE FROM runs");
+        db.update("DELETE FROM run_rollup");   // monitor review X1: the figures' rollup goes with the runs
         assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("currency", "rupees"), null)));
         cr.platform.updateSettings(admin, Map.of("default_minutes_saved", 10, "hourly_cost", 600, "currency", "INR"), null);
         cr.platform.setMinutesSaved(admin, "Finance/Pay.flow.json", 30, null);

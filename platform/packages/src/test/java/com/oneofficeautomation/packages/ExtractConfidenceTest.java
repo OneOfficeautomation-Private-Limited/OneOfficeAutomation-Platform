@@ -32,11 +32,21 @@ class ExtractConfidenceTest {
             Map<String, Object> v = (Map<String, Object>) r.get("validation");
             assertEquals("INV-77", ((Map<String, Object>) v.get("fields")).get("invoice_no"));
 
-            // without min_confidence: just the values, as before
+            // without min_confidence: the values, and (RU-015) every other listed output, empty, so a step may store any of them
             f.on("POST /v1/chat/completions", c -> ok("{\"choices\":[{\"message\":{\"content\":\"{\\\"invoice_no\\\":\\\"INV-77\\\",\\\"total\\\":\\\"100\\\",\\\"po\\\":null}\"}}],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":9}}"));
             Map<String, Object> plain = new GenAiPackage().extract(ctx, "Invoice INV-77", fields, "openai", null, "gpt-test", KEY, f.url() + "/v1", false, null, null);
-            assertEquals(Set.of("fields"), plain.keySet());
+            assertEquals(Set.of("fields", "confidence", "needs_review", "validation"), plain.keySet());
             assertEquals("100", ((Map<String, Object>) plain.get("fields")).get("total"));
+            assertEquals(false, plain.get("needs_review"));
+            assertNull(plain.get("validation"));
+
+            // with min_confidence and every field sure enough: validation is there, empty (RU-015)
+            String sure = "{\\\"values\\\":{\\\"invoice_no\\\":\\\"INV-77\\\",\\\"total\\\":\\\"100\\\",\\\"po\\\":\\\"P1\\\"},\\\"confidence\\\":{\\\"invoice_no\\\":0.99,\\\"total\\\":0.99,\\\"po\\\":0.99}}";
+            f.on("POST /v1/chat/completions", c -> ok("{\"choices\":[{\"message\":{\"content\":\"" + sure + "\"}}],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":9}}"));
+            Map<String, Object> allSure = new GenAiPackage().extract(ctx, "Invoice INV-77", fields, "openai", null, "gpt-test", KEY, f.url() + "/v1", false, null, null, 0.8);
+            assertEquals(Set.of("fields", "confidence", "needs_review", "validation"), allSure.keySet());
+            assertEquals(false, allSure.get("needs_review"));
+            assertNull(allSure.get("validation"));
         }
     }
 }

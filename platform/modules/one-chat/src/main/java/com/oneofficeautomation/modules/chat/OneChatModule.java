@@ -3,6 +3,7 @@ package com.oneofficeautomation.modules.chat;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 import com.oneofficeautomation.controlroom.module.CommandCenterModule;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
+import com.oneofficeautomation.conversation.Conversation;
 import com.oneofficeautomation.sdk.OoaException;
 
 import java.time.Duration;
@@ -75,8 +76,19 @@ public final class OneChatModule implements CommandCenterModule {
             }
         });
 
+        // run review C6: who may chat (every built-in role, as before; custom roles that could run or see runs get it in
+        // schema 58), and a switch for the whole module; C2: how long an approval request waits; C10: actions per hour
+        ctx.permission(USE, "viewer", "bot_runner", "bot_creator");
+        ctx.defineSetting("chat_enabled", 1, (v, saas) -> {
+            if (!v.equals("0") && !v.equals("1")) throw new OoaException("CR.BAD_INPUT", "Setting 'chat_enabled' must be 0 or 1", "Use 1 to switch One Chat on, 0 to switch it off.");
+        });
+        ctx.defineSetting("chat_approval_hours", 24, (v, saas) -> intRange(v, 1, 720, "Approvals expire after 1 to 720 hours (30 days)"));
+        ctx.defineSetting("chat_actions_per_hour", 30, (v, saas) -> intRange(v, 0, 1000, "Actions per hour is from 0 (no limit) to 1000"));
+
         Chat chat = new Chat(ctx, ctx.dataDir());
         ctx.provide(Chat.class, chat);
+        // run review C2: approval requests past their expiry are closed, and the person who asked is told
+        ctx.every(Duration.ofMinutes(1), Duration.ofMinutes(5), chat::closeExpired);
         // S5: the OneChat service, when Settings > AI assistants > One Chat > Engine chooses it
         OneChatService.define(ctx);
         OneChatService.defineFallback(ctx);
@@ -90,38 +102,72 @@ public final class OneChatModule implements CommandCenterModule {
         ChatStream stream = new ChatStream(ctx, callbacks);
         ctx.route("chat", (ex, u, m, route, ip) -> {
             // S5c: GET /api/chat/stream, server-sent events for the One Chat page (contract section 6)
+            mayChat(ctx, u);
             if (m.equals("GET") && route.equals("stream")) { stream.serve(ex, u); return; }
             boolean viaService = service.chosen();
             if (m.equals("POST") && route.isEmpty()) {
                 Map<String, Object> b = ctx.jsonBody(ex);
-                if (!viaService) {
-                    ctx.sendJson(ex, 200, chat.message(u, (String) b.get("session_id"), (String) b.get("message"), (String) b.get("lang"), ip));
-                    return;
-                }
+                // run review C10: one limit for every engine
                 String text = b.get("message") == null ? "" : String.valueOf(b.get("message")).trim();
                 if (text.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Type a message", "Type what you want in a sentence.");
-                if (text.length() > 4000) throw new OoaException("CR.BAD_INPUT", "The message is too long (at most 4,000 characters)", "Shorten the message.");
+                if (text.length() > Conversation.MAX_MESSAGE)
+                    throw new OoaException("CR.BAD_INPUT", "The message is too long (at most " + String.format(java.util.Locale.ROOT, "%,d", Conversation.MAX_MESSAGE) + " characters)", "Shorten the message.");
+                Conversation.Answer bound = answer(b);
+                if (!viaService) {
+                    ctx.sendJson(ex, 200, chat.message(u, b.get("session_id") instanceof String s0 && !s0.isBlank() ? s0 : null, text, b.get("lang") instanceof String l0 ? l0 : null, bound, ip));
+                    return;
+                }
                 String answerIn = chat.settings().language(u, "chat");
+                String sid = b.get("session_id") instanceof String x && !x.isBlank() ? x : null;
                 try {
-                    ctx.sendJson(ex, 200, service.message(u, (String) b.get("session_id"), text, answerIn != null ? answerIn : (String) b.get("lang"), ip));
+                    ctx.sendJson(ex, 200, service.message(u, sid, text, answerIn != null ? answerIn : b.get("lang") instanceof String l1 ? l1 : null, ip));
                 } catch (OoaException e) {
-                    // S6: the service cannot answer now; the built-in engine answers, with a notice (never silently)
+                    // S6: the service cannot answer now; the built-in engine answers, with a notice (never silently).
+                    // Run review C4: one built-in chat per service chat, so the conversation carries on while the service is down
                     if (!OneChatService.unavailable(e)) throw e;
-                    Map<String, Object> r = new java.util.LinkedHashMap<>(chat.message(u, null, text, (String) b.get("lang"), ip));
+                    String fallback = sid == null ? null : fallbacks.get(u.username() + "|" + sid);   // a new chat starts fresh
+                    boolean first = fallback == null;
+                    Map<String, Object> r;
+                    try { r = new java.util.LinkedHashMap<>(chat.message(u, fallback, text, (String) b.get("lang"), bound, ip)); }
+                    catch (OoaException gone) {
+                        if (!"CR.NOT_FOUND".equals(gone.code())) throw gone;
+                        first = true;
+                        r = new java.util.LinkedHashMap<>(chat.message(u, null, text, (String) b.get("lang"), bound, ip));
+                    }
+                    String builtinId = String.valueOf(r.get("session_id"));
+                    if (fallbacks.size() > 10_000) fallbacks.clear();
+                    if (sid != null) fallbacks.put(u.username() + "|" + sid, builtinId);
+                    fallbacks.put(u.username() + "|" + builtinId, builtinId);
+                    if (sid != null) r.put("session_id", sid);   // the page keeps the service's chat id; it maps to the built-in one here
                     r.put("engine", "builtin");
-                    r.put("notice", service.fallbackNotice());
+                    r.put("notice", service.fallbackNotice() + (first && sid != null
+                            ? " Anything waiting for your yes or an answer in the service's chat was not carried over: ask again if you still need it." : ""));
                     ctx.sendJson(ex, 200, r);
                 }
             } else if (m.equals("GET") && route.isEmpty()) {
-                // S4: the person's chats, newest first, for One Chat's Your chats
-                ctx.sendJson(ex, 200, Map.of("chats", viaService ? orBuiltin(service, () -> service.chats(u), () -> chat.chats(u)) : chat.chats(u)));
+                // S4: the person's chats, newest first, for One Chat's Your chats; run review C9: paged and searched on the server
+                Map<String, String> q = ctx.query(ex);
+                int offset = intOr(q.get("offset"), 0), limit = intOr(q.get("limit"), 20);
+                String find = q.get("q");
+                if (!viaService) { ctx.sendJson(ex, 200, chat.chatsPage(u, find, offset, limit)); return; }
+                java.util.List<Map<String, Object>> all = orBuiltin(service, () -> service.chats(u), () -> chat.chats(u));
+                ctx.sendJson(ex, 200, pageOf(all, find, offset, limit));
             } else if (m.equals("GET") && !route.isEmpty() && !route.contains("/")) {
+                String builtinId = fallbacks.getOrDefault(u.username() + "|" + route, route);
                 ctx.sendJson(ex, 200, Map.of("session_id", route, "messages",
-                        viaService ? orBuiltin(service, () -> service.history(u, route), () -> chat.history(u, route)) : chat.history(u, route)));
+                        viaService ? orBuiltin(service, () -> service.history(u, route), () -> chat.history(u, builtinId)) : chat.history(u, route)));
+            } else if (m.equals("DELETE") && !route.isEmpty() && !route.contains("/")) {
+                // run review C7: Delete this chat (the person's own; built-in chats, and the built-in copy kept while the service was down)
+                String builtinId = fallbacks.getOrDefault(u.username() + "|" + route, route);
+                if (viaService && builtinId.equals(route) && !fallbacks.containsKey(u.username() + "|" + route))
+                    throw new OoaException("CR.BAD_INPUT", "Chats kept by the OneChat service are deleted by the service", "They go after the time Settings > AI assistants keeps chats; ask an administrator to remove one sooner.");
+                chat.delete(u, builtinId, ip);
+                fallbacks.values().removeIf(builtinId::equals);
+                ctx.sendJson(ex, 200, Map.of("ok", true, "deleted", route));
             } else throw ModuleContext.notFound("The route /api/chat/" + route);
         });
         // GET /api/onechat/version: the OneChat service's version and whether it works with this release (Settings)
-        // GET /api/onechat/model-check: whether OneChat model servers behind Model Connections fit this release (S6)
+        // GET /api/onechat/model-check: whether OneChat model servers behind Model connections fit this release (S6)
         OneChatModelCheck.define(ctx);
         OneChatModelCheck modelCheck = new OneChatModelCheck(ctx);
         ctx.route("onechat", (ex, u, m, route, ip) -> {
@@ -203,6 +249,8 @@ public final class OneChatModule implements CommandCenterModule {
             public void checkComplete(User u, Map<String, Object> task) {
                 if (u.username().equals(Chat.requester(task)))
                     throw new OoaException("CR.FORBIDDEN", "You cannot approve your own request", "Someone else among the approvers decides it.");
+                // run review C1/C2: a disabled requester, an expired request or changed inputs: refused with why, and closed
+                chat.checkDecision(u, task);
             }
             public String decided(Map<String, Object> task, User u, String outcome, String comment, String ip) {
                 // S5: a request the OneChat service made is done here, and the service hears the decision as an event
@@ -212,6 +260,51 @@ public final class OneChatModule implements CommandCenterModule {
                 return chat.decided(task, u, outcome, comment, ip);
             }
         });
+    }
+
+    /** Run review C6: the permission to use One Chat. */
+    public static final String USE = "chat.use";
+
+    /** Run review C4: the built-in chat that stands in for each service chat while the service is down (person|service id). */
+    private final Map<String, String> fallbacks = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Run review C6: refuses when One Chat is switched off, or the person's roles do not include chat.use. */
+    static void mayChat(ModuleContext ctx, User u) {
+        if (ctx.intSetting("chat_enabled") == 0)
+            throw new OoaException("CR.FORBIDDEN", "One Chat is switched off", "An administrator switches it on in Settings > AI assistants > One Chat.");
+        if (!ctx.can(u, USE))
+            throw new OoaException("CR.FORBIDDEN", "Your role does not include using One Chat", "Ask an administrator to add 'Use One Chat' to one of your roles in Roles.");
+    }
+
+    /** What the page bound its answer to (run review C3): the card's id and input hash, and the card it showed last. */
+    static Conversation.Answer answer(Map<String, Object> b) {
+        String card = b.get("confirmation") instanceof String c && !c.isBlank() ? c : null;
+        String hash = b.get("input_hash") instanceof String h && !h.isBlank() ? h : null;
+        if (card == null && !b.containsKey("shown")) return null;
+        return new Conversation.Answer(card, hash, b.get("shown") instanceof String s && !s.isBlank() ? s : null);
+    }
+
+    /** One page of chats listed by the OneChat service, filtered by title (run review C9). */
+    static Map<String, Object> pageOf(java.util.List<Map<String, Object>> all, String q, int offset, int limit) {
+        String f = q == null ? "" : q.trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.List<Map<String, Object>> hits = all.stream().filter(c -> f.isEmpty() || String.valueOf(c.get("title")).toLowerCase(java.util.Locale.ROOT).contains(f)).toList();
+        int lim = Math.max(1, Math.min(100, limit)), off = Math.max(0, Math.min(offset, hits.size()));
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("chats", hits.subList(off, Math.min(hits.size(), off + lim)));
+        out.put("total", hits.size());
+        out.put("offset", off);
+        out.put("limit", lim);
+        return out;
+    }
+
+    private static int intOr(String v, int or) {
+        try { return v == null || v.isBlank() ? or : Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return or; }
+    }
+
+    private static void intRange(String v, int min, int max, String message) {
+        int n;
+        try { n = Integer.parseInt(v.trim()); } catch (NumberFormatException e) { throw new OoaException("CR.BAD_INPUT", message, "Type a whole number."); }
+        if (n < min || n > max) throw new OoaException("CR.BAD_INPUT", message, "Type a number in that range.");
     }
 
     /**

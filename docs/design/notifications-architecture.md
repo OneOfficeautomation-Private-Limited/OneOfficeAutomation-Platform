@@ -85,6 +85,23 @@ at once, e-mail summary) -> read state per person.** Custom thresholds are a sep
    on when any role turns it on) -> the person, unless a lock stops it. API: GET/PUT `/api/notifications/preferences`,
    and for `settings.manage` GET/PUT `/api/notifications/preferences/defaults` (audited). The bell leaves out the
    events a person turned off in the app; the e-mail channels are used from N3.
+   N3 built 16 Dec 2026 (module 1.2.0, its schema version 3: table `notification_mail`, each person's summary choice).
+   E-mail goes through one of the workspace's mail accounts, picked in Settings > General > Notification e-mails
+   (`notification_mail_account`); none picked, nothing is sent. Mail accounts send: a password or app password account
+   through its vendor's outgoing (SMTP) server from the catalogue (`providers.json` smtp, per region too) or its own;
+   a Microsoft app through Graph sendMail (needs Mail.Send); a person's Microsoft sign-in sends through Graph /me/sendMail when the mail account allows sending (its sign-in then asks for Mail.Send; 17 Dec 2026). Kernel contract:
+   `ModuleContext.mailSenders()` and `sendMailFrom(...)`. "E-mail at once" goes on its own thread, one e-mail per
+   person; summaries every hour or daily at `notification_summary_hour` (default for people who have not chosen:
+   `notification_summary_default`). Five events found by looking every 15 minutes (Checks), each said once per subject
+   and each with a setting (0 = off): licence expiring (admins), saved credential expiring (vault managers), run
+   waiting for a runner, schedule did not start (both: the agent's viewers), queue items overdue (queue viewers, once a
+   day per queue).
 3. **N3 E-mail summary** (daily or hourly) and new events: licence and saved-credential expiry, job stuck pending,
    trigger switched off by failures.
 4. **N4 Move Notify me** into subscriptions and alerts out of the Task inbox (with a one-time move of existing ones).
+   Built 16 Dec 2026 (module 1.3.0, its schema version 4: `notifications.recipients`). While the bell's list is on, an
+   alert rule's `user:` and `role:` recipients and every Notify me notice reach the bell instead of a Task inbox task
+   (the insights module reads `notifications_on`; it never calls this module). A rule's alert names its people, who see
+   it besides the people who may see its agent or Monitor; a Notify me notice is event `notice.mine`, for its owner
+   only. Alert tasks already in Task inboxes move to the bell for the same people (the tasks are completed with outcome
+   `moved_to_bell`); workflow and chat notification tasks stay. With the list off, the Task inbox is used as before.

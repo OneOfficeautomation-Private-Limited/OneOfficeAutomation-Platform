@@ -4,7 +4,7 @@
 
 This document describes how ONEOFFICEAUTOMATION uses language models: the provider-neutral model client, model
 connections and where they come from, governance (allowed roles, budgets and limits, masking of personal data, content
-checks, records of every call), the AI toolkits (Generative AI, Prompt Skills, AI agents, the web goal agent, Knowledge
+checks, records of every call), the AI toolkits (Generative AI, Prompt skills, AI agents, the web goal agent, Knowledge
 Q&A), Studio's AI assistant, and the MCP server through which outside AI assistants run agents. It is for architects,
 risk and compliance reviewers, and developers adding providers or AI features.
 
@@ -15,7 +15,7 @@ risk and compliance reviewers, and developers adding providers or AI features.
 3. [Model connections](#3-model-connections)
 4. [Governance](#4-governance)
 5. [Generative AI actions](#5-generative-ai-actions)
-6. [Prompt Skills](#6-prompt-skills)
+6. [Prompt skills](#6-prompt-skills)
 7. [AI agents](#7-ai-agents)
 8. [Web goal agent](#8-web-goal-agent)
 9. [Knowledge Q&A](#9-knowledge-qa)
@@ -73,12 +73,12 @@ the run sends back.
 
 ## 3. Model connections
 
-A **model connection** is a named set of provider, model, endpoint and key reference that AI actions, Prompt Skills
+A **model connection** is a named set of provider, model, endpoint and key reference that AI actions, Prompt skills
 and AI agents use by name (`ModelConnections`).
 
 | Source | Where | Notes |
 | --- | --- | --- |
-| One CommandCenter | `model_connections` table; Manage > Model Connections; `GET/PUT/DELETE /api/connections`, `POST /api/connections/test` | Key as a vault reference (`key_ref`); `allowed_roles`; `model_type`; budgets and limits; PII analyzer; content check |
+| One CommandCenter | `model_connections` table; Manage > Model connections; `GET/PUT/DELETE /api/connections`, `POST /api/connections/test` | Key as a vault reference (`key_ref`); `allowed_roles`; `model_type`; budgets and limits; PII analyzer; content check |
 | Workspace (Studio, local runs) | `model-connections.json` | `{"default": "gpt", "connections": [{name, provider, model, api_key_env}]}` or `api_key: {"$credential": ...}`; keys are never stored in the file |
 
 When a run is claimed, One CommandCenter sends only the connections that the run user's roles may use
@@ -96,8 +96,8 @@ through it fail with the reason. Values set directly on an action win over the n
 | Personal data masking | Runner (`LlmClient`) | Before every call (unless switched off on the action): built-in patterns for e-mail addresses, IBANs, credit card numbers, US social security numbers, IP addresses and phone numbers are replaced by typed tokens and restored in the answer. With `pii_analyzer_url` set, a Microsoft Presidio analyzer inside the company also finds names, places and IDs in many languages |
 | Content check | Runner | `content_check: moderation` runs the provider's moderation check on answers (OpenAI and OpenAI-compatible endpoints); a flagged answer fails the step |
 | Records of every call | Runner → One CommandCenter | Who, which run and agent, purpose, provider, model, connection, input and output tokens, latency, what was masked, which tools were called, and a SHA-256 fingerprint of the prompt. **Never the prompt or answer text.** Studio writes the same records to `ai-governance.jsonl` in the workspace; runners send them with the run result and One CommandCenter stores them in `ai_calls` before marking the run finished |
-| Review | One CommandCenter | AI governance page (`GET /api/governance?days=30`) and per-run AI calls (`GET /api/runs/{id}/ai-calls`); retention `ai_call_retention_days` |
-| AI agents overview | One CommandCenter (governance module) | Monitor > AI agents (`GET /api/ai-agents?days=30`, one agent with `&path=`): figures per live agent and per AI agent step, from the module's `ai_agent_steps` index (written at check-in; live versions without one are filled at start and hourly on the leader), `runs`, `ai_calls`, `ai_feedback` and `code_analysis`; agent files are never read |
+| Review | One CommandCenter | AI governance page (`GET /api/governance?days=30`: figures, outcomes, guardrails, budget in UTC months, logging state; `GET /api/governance/calls` paged with filters and sort; `GET /api/governance/export` CSV with `audit.export`; `GET /api/governance/calls/{id}/content` with `ai_prompts.view`), all limited to the person's folders (calls outside runs only for all-folder viewers), and per-run AI calls (`GET /api/runs/{id}/ai-calls`); each call keeps its cost currency, outcome, error code and attempt; retention `ai_call_retention_days`, logged prompts `ai_content_retention_days` (30) and with their run |
+| AI agents overview | One CommandCenter (governance module) | Monitor > AI agents (`GET /api/ai-agents?days=30` with `q`, `sort`, `limit`, `offset`; CSV at `/api/ai-agents/export`; one agent with `&path=`, step figures for the live version's ended runs): figures per live agent and per AI agent step, from the module's `ai_agent_steps` index (written at check-in; live versions without one are filled at start and hourly on the leader), `runs`, `ai_calls`, `ai_feedback` and `code_analysis`; agent files are never read |
 | Feedback on answers | One CommandCenter | `POST /api/ai/feedback` (Studio through its own `ai/feedback`): thumbs and comment in `ai_feedback` with a masked snapshot of the question and answer, one per person and answer; retention `ai_feedback_retention_days` (365 days) |
 | Approval of sensitive tools | Runner | See AI agents |
 
@@ -111,7 +111,7 @@ through it fail with the reason. Values set directly on an action win over the n
 Each takes a connection name (or provider settings), optional sampling options and a masking switch, and returns text
 or structured values plus token counts.
 
-## 6. Prompt Skills
+## 6. Prompt skills
 
 A Prompt Skill is a reviewed, reusable prompt template: `{system, prompt, connection, output, temperature, inputs}`.
 
@@ -199,7 +199,7 @@ manifests, new toolkits are known to the assistant without code changes.
   identity provider. For OAuth One CommandCenter publishes `/.well-known/oauth-protected-resource` (RFC 9728) with
   `mcp_oauth_audience` and `mcp_oauth_scope`, and a 401 on `/api/mcp` carries a `WWW-Authenticate` header pointing
   there.
-- Every call uses the user's role, folder permissions and vault access, appears in Agent Activity and is audited.
+- Every call uses the user's role, folder permissions and vault access, appears in Agent activity and is audited.
 - MCP calls share the "calls" rate-limit group (1,200 per minute per address).
 
 ## 12. Human review of AI output
@@ -250,8 +250,8 @@ through One CommandCenter instead of keeping their own keys and vendor code. The
   OpenAI-compatible at an address on this server or a private network.
 - **Errors** map to HTTP: 401 and 403 (caller refused, AI off), 413 (too large), 429 (budget, call limit, provider
   busy), 502 (the provider failing).
-- **Console** (1 Dec 2026, boards "DDI · Model Connections A" and "Model names A"): Manage > Connections >
-  Model Connections shows Runs (Local or Cloud, with the region), prices per million tokens (stored per 1,000), the
+- **Console** (1 Dec 2026, boards "DDI · Model connections A" and "Model names A"): Manage > Connections >
+  Model connections shows Runs (Local or Cloud, with the region), prices per million tokens (stored per 1,000), the
   retirement date and a strip naming the models retiring soon and the model names that use them; Roles, Key and Last
   modified are under Columns; the form has a section "Where it runs and what it costs". Manage > Connections >
   Model names (`#/aliases`, `connections.manage`) lists each name with its first choice and fallbacks, where they

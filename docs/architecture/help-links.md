@@ -55,15 +55,28 @@ unchanged (it already has What's new).
 
 | Item | Address | Setting (empty: the default; `off`: the item is hidden) |
 | --- | --- | --- |
-| User guide | as above, key `page:user-guide` | `help_docs_base` |
-| Release notes | `https://downloads.oneofficeautomation.com/releases/index.html#v<version>` (the downloads portal's release page, at this version's entry) | `help_release_notes_url` |
-| Get support | `https://support.oneofficeautomation.com/` | `help_support_url` |
-| Send feedback | `https://support.oneofficeautomation.com/tickets/new` (the support portal's request form; it asks to sign in) | `help_feedback_url` |
+| User guide | the link service's `menu:user-guide` (direct links: key `page:user-guide`) | `help_docs_base` |
+| Release notes | the link service's `menu:release-notes`: the downloads portal's release page at this version's entry (direct links: `https://downloads.oneofficeautomation.com/releases/index.html#v<version>`) | `help_release_notes_url` |
+| Get support | the link service's `menu:support` (direct links: `https://support.oneofficeautomation.com/`) | `help_support_url` |
+| Send feedback | the form below when the server has the support portal's key; else the link service's `menu:feedback` (direct links: `https://support.oneofficeautomation.com/tickets/new`, the support portal's request form) | `help_feedback_url` |
+
+G3 (16 Dec 2026): with `help_link_mode` `service` (the default) an empty address is
+`<help_docs_base>go?k=menu:...&v=<version>&kind=doc`, so where the Help menu goes changes in the Docs repo
+(`apps/docs/links/links.json`, keys `menu:*`) without a release. An address there may hold `{v}`, the version.
+
+**Send feedback as a form** (module `feedback`, G3): when the server has the support portal's API key, Help > Send
+feedback opens a short form (what it is about, a few words) and the server files it as a request on the support
+portal, with the version, the page and the workspace. The key is the server's, never a workspace's: environment
+settings `OOA_FEEDBACK_KEY` (a support portal API key) and `OOA_FEEDBACK_ORG` (the portal organisation number the
+requests are filed under), `OOA_FEEDBACK_API` for another portal (default `https://support.oneofficeautomation.com/api/v1`).
+On the cloud they go in `/etc/ooa-cloud/<ENV>/ooa.env`, then the workspaces restart. At most 5 a person an hour;
+each is audited (`feedback.send`) and kept in `feedback_sent`. Setting `feedback_form_on` (1) set to 0 turns the form
+off; `GET /api/feedback` says whether it is offered.
 
 The three settings are in **Settings > General > Help links**. Each is empty, `off` (any case; saved as `off`), or an
 http(s) address. `GET /api/help-links` (signed in) returns them as `release_notes_url`, `support_url` and
 `feedback_url` with the defaults filled in, so the UI shows what the server says. An older server sends none and the UI
-uses the same defaults (`DEFAULT_RELEASE_NOTES`, `DEFAULT_SUPPORT`, `DEFAULT_FEEDBACK` in `helpCatalogue.ts`).
+uses the link service (or, with direct links, `DEFAULT_RELEASE_NOTES`, `DEFAULT_SUPPORT`, `DEFAULT_FEEDBACK` in `helpCatalogue.ts`).
 
 **What's new** reads `GET /api/whats-new` (signed in): the entries of `control-room/src/main/resources/console/whats-new.json`,
 in the format of Studio's list (`{date, title, text, doc}`; `doc` is a docs path, opened by the docs rule). Add entries

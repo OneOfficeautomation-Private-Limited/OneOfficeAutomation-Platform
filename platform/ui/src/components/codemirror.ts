@@ -1,5 +1,5 @@
 /**
- * The code editor's engine (Phase 2.10, decision P3): CodeMirror 6 (MIT licence), bundled, working offline. This module
+ * The code editor's engine (Phase 2.10, decision P3): CodeMirror 6 (MIT license), bundled, working offline. This module
  * is only ever imported with import() from CodeEditor.tsx, so it and CodeMirror form their own chunk, loaded the first
  * time a code field opens; Studio's first load does not grow.
  */

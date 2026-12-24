@@ -49,7 +49,7 @@ example "a Catch block that does nothing" or "the agent has no description".
 - Not signed in, it uses the built-in rules and says "Default rules: not signed in".
 
 Each problem is marked **ERROR**, **WARNING** or **NOTE**. Problems found by a rule show the rule's name (for example
-`empty_catch`); click it to read what the rule checks. Above the list are the counts per severity, a **severity** list,
+**Empty catch**); click it to read what the rule checks. Above the list are the counts per severity, a **severity** list,
 a **rule** list and a search box to narrow the list. The status bar counts errors and warnings apart, for example
 "1 error, 2 warnings".
 
@@ -165,7 +165,7 @@ When the run ends:
 
 > **Tip:** Use **Log message** steps (with `${…}` text) to write what the agent is doing; they appear in the Run log here
 > and in One CommandCenter's run details. **Add log fields** (Log toolkit) attaches values such as the invoice number or
-> customer to every following log line, shown as `[invoice=INV-7, customer=Acme]` and searchable in Agent Activity,
+> customer to every following log line, shown as `[invoice=INV-7, customer=Acme]` and searchable in Agent activity,
 > until **Remove log fields**.
 
 ## 6. Debug with breakpoints
@@ -304,6 +304,18 @@ Workspace triggers start the open agent automatically while Studio is running, f
      the secret in the header `X-OOA-Secret`.
 3. Click **Add trigger**.
 4. Each trigger's **⋯** menu has **Run now** (test it), **Switch off** / **Switch on** and **Delete…** (asks first).
+
+**When a trigger cannot work.** If its agent or folder is gone, the trigger stays in the list, does not start anything,
+and says why. The other triggers go on. It works again by itself, within about 20 seconds, when the agent or folder is
+back.
+
+- Rename or move an agent or folder in Studio, and its triggers follow.
+- Before you delete an agent or folder, Studio lists the triggers that start it.
+- If the agent of a trigger is gone, open any other agent: under **Triggers of other agents that do not work**, its **⋯**
+  menu has **Start this agent instead** and **Delete…**.
+
+The triggers are kept in `triggers.json` in the workspace. If someone edits that file by hand and it cannot be read,
+Studio keeps a copy named `triggers-unreadable-….json` before it writes a new one.
 
 ### Triggers in the Actions panel
 

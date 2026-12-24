@@ -113,11 +113,16 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
   const [port, setPort] = useState(String(s.port ?? ""));
   const [ssl, setSsl] = useState(s.ssl !== false);
   const [user, setUser] = useState(String(s.user ?? ""));
+  // N3: the outgoing server, when the vendor's is not the one (notification e-mails go out through it)
+  const [smtpHost, setSmtpHost] = useState(String(s.smtp_host ?? ""));
+  const [smtpPort, setSmtpPort] = useState(String(s.smtp_port ?? ""));
+  const [smtpSecurity, setSmtpSecurity] = useState(String(s.smtp_security ?? ""));
   const [secret, setSecret] = useState<string | null>(account?.secret_ref ?? null);
   const [refs, setRefs] = useState<VaultRef[] | null | undefined>(undefined);
   const [ms, setMs] = useState<{ id: string; account: string } | null>(account?.ms_signin ? { id: account.ms_signin, account: account.signed_in_as ?? account.address } : null);
   const [signing, setSigning] = useState(false);
   const [write, setWrite] = useState(!!account?.can_write && account?.sign_in === "microsoft");
+  const [send, setSend] = useState(!!account?.can_send && account?.sign_in === "microsoft");
   const [msReady, setMsReady] = useState<boolean | null>(null);
   useEffect(() => { api.mailSignInReady().then(setMsReady, () => setMsReady(false)); }, [api]);
   const [shared, setShared] = useState(String(s.mailbox && s.mailbox !== account?.address ? s.mailbox : ""));
@@ -146,6 +151,7 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
   }, [address, api, account]);
   const imapHost = p?.regions?.find((r) => r.id === region)?.host ?? p?.imap?.host ?? "";
   const needsHost = p?.kind === "imap" && !imapHost;
+  const smtpDefault = p?.regions?.find((r) => r.id === region)?.smtp ?? p?.smtp?.host ?? "";
   const valid = !!p && !!name.trim() && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address.trim())
     && (method === "microsoft" ? !!ms : method === "microsoft_app" ? !!tenant.trim() && !!client.trim() && !!secret : !!secret && (!needsHost || !!host.trim()));
   const save = async () => {
@@ -153,7 +159,8 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
     const b: Record<string, unknown> = { name: name.trim(), provider: p.id, address: address.trim(), sign_in: method, allowed };
     if (method === "microsoft") { b.ms_signin = ms?.id; b.mailbox = shared.trim(); }
     else if (method === "microsoft_app") { b.tenant_id = tenant.trim(); b.client_id = client.trim(); b.secret_ref = secret; }
-    else { b.secret_ref = secret; b.region = region || null; b.host = host.trim() || null; b.port = port.trim() ? Number(port) : null; b.ssl = ssl; b.user = user.trim() || null; }
+    else { b.secret_ref = secret; b.region = region || null; b.host = host.trim() || null; b.port = port.trim() ? Number(port) : null; b.ssl = ssl; b.user = user.trim() || null;
+      b.smtp_host = smtpHost.trim() || null; b.smtp_port = smtpPort.trim() ? Number(smtpPort) : null; b.smtp_security = smtpSecurity || null; }
     setSaving(true);
     try { const a = await api.saveMailAccount(account?.id ?? null, b); onSaved(a, (account ? "Saved the mail account " : "Added the mail account ") + a.name + "."); }
     catch (e) { setError(message(e)); } finally { setSaving(false); }
@@ -180,6 +187,7 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
           <div className="cc-inline">{ms ? <><span className="cc-pill is-success">Signed in as {ms.account}</span><button type="button" className="st-link" onClick={() => setSigning(true)}>Sign in again</button></>
             : <Button kind="primary" disabled={msReady === false} onClick={() => setSigning(true)}>Sign in with Microsoft</Button>}</div>
           <label className="st-check-line"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} /> Allow mail rules to mark emails read and move them (Microsoft asks for permission to change the mailbox; sign in again after changing this)</label>
+          <label className="st-check-line"><input type="checkbox" checked={send} onChange={(e) => setSend(e.target.checked)} /> Allow sending e-mail, for notification e-mails (Microsoft asks for permission to send as this account; sign in again after changing this)</label>
           {p.audience !== "consumers" && <Field label="A shared mailbox (optional)" hint="Leave empty to read the signed-in account's own mailbox.">{(id) => <TextInput id={id} value={shared} placeholder="accounts@example.com" onChange={(e) => setShared(e.target.value)} />}</Field>}
         </>}
         {method === "microsoft_app" && <div className="cc-grid2">
@@ -197,12 +205,16 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
             <Field label="Port">{(id) => <TextInput id={id} type="number" value={port} placeholder={String(p.imap?.port ?? 993)} onChange={(e) => setPort(e.target.value)} />}</Field>
             <Field label="User name">{(id) => <TextInput id={id} value={user} placeholder={address || "the address"} onChange={(e) => setUser(e.target.value)} />}</Field>
             <label className="st-check-line"><input type="checkbox" checked={ssl} onChange={(e) => setSsl(e.target.checked)} /> SSL/TLS (port 993); off only on a trusted network</label>
+            <Field label="Outgoing server (SMTP)" hint="For notification e-mails sent through this account.">{(id) => <TextInput id={id} value={smtpHost} placeholder={smtpDefault || "smtp.example.com"} onChange={(e) => setSmtpHost(e.target.value)} />}</Field>
+            <Field label="Outgoing port">{(id) => <TextInput id={id} type="number" value={smtpPort} placeholder={String(p.smtp?.port ?? 587)} onChange={(e) => setSmtpPort(e.target.value)} />}</Field>
+            <Field label="Outgoing security">{(id) => <Select id={id} value={smtpSecurity} onChange={(e) => setSmtpSecurity(e.target.value)}
+              options={[{ value: "", label: "As the vendor's (" + (p.smtp?.security ?? "starttls") + ")" }, { value: "starttls", label: "STARTTLS" }, { value: "ssl", label: "SSL/TLS" }, { value: "none", label: "None (trusted network only)" }]} />}</Field>
           </div> : <p className="st-muted">Server {imapHost}, port {p.imap?.port ?? 993}, SSL/TLS, user name {address || "the address"}. <button type="button" className="st-link" onClick={() => setAdvanced(true)}>Show advanced settings</button></p>}
         </>}
       </div>}
       <Field label="Who may use it" hint="They can choose it in processes, triggers and agents. Only you (the owner) and administrators change it.">
         {(id) => <PrincipalPicker id={id} value={allowed} onChange={setAllowed} source={who} />}</Field>
-      {signing && p && <MicrosoftSignInDialog start={() => api.mailSignInStart(p.audience ?? "organizations", write)} poll={(id) => api.mailSignInPoll(id)} onClose={() => setSigning(false)}
+      {signing && p && <MicrosoftSignInDialog start={() => api.mailSignInStart(p.audience ?? "organizations", write, send)} poll={(id) => api.mailSignInPoll(id)} onClose={() => setSigning(false)}
         onDone={(id, who2) => { setSigning(false); setMs({ id, account: who2 }); }} />}
     </Dialog>
   );

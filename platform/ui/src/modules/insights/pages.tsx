@@ -15,6 +15,6 @@ export const ui: UiModulePages = {
     "operations": (p) => <OperationsPage api={p.api} user={p.user} />,
     "business": (p) => <BusinessPage api={p.api} user={p.user} onNotice={p.onNotice} />,
     "runner-status": (p) => <RunnerStatus api={p.api} />,
-    "upcoming": (p) => <UpcomingRuns api={p.api} />,
+    "upcoming": (p) => <UpcomingRuns api={p.api} user={p.user} onNotice={p.onNotice} />,
   },
 };

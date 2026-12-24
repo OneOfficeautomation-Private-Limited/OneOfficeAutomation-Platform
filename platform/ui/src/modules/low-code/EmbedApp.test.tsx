@@ -32,7 +32,7 @@ describe("Apps embedded in other sites", () => {
     expect(await screen.findByText("Saved.")).toBeTruthy();
     expect(calls.map((c) => c.url)).toEqual(["/api/embed/emb_1/app", "/api/embed/emb_1/act"]);
     expect(calls.every((c) => c.key === "ooae_k" && c.credentials === "omit")).toBe(true);
-    expect(JSON.parse(calls[1].body!)).toEqual({ component: "save", fields: { caller: "+91 98450" } });
+    expect(JSON.parse(calls[1].body!)).toEqual({ request_id: expect.any(String), component: "save", fields: { caller: "+91 98450" } });
   });
 
   it("lets app makers make an embed link, shown once, with the sites that may show it", async () => {

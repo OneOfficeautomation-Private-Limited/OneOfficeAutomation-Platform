@@ -55,6 +55,32 @@ class DatabaseMoreOptionsTest {
         assertEquals(6, rows(db.query(ctx, "SELECT id FROM inv", null, 100, "db", 0)).size());
     }
 
+    /** RU-042: column_map maps a file's header names to the table's columns, as it does for a Data Table. */
+    @Test void bulkInsertFromFileUsesColumnMap() throws Exception {
+        ActionContext ctx = connect("jdbc:h2:mem:bulkmap;DB_CLOSE_DELAY=-1", null);
+        db.execute(ctx, "CREATE TABLE items (sku VARCHAR(20), price DECIMAL(10,2))", null, "db", 0);
+        Path f = tmp.resolve("items.csv");
+        Files.writeString(f, "SupplierSku,Note,UnitPrice\nA-1,ignored,9.50\nB-2,,\n", StandardCharsets.UTF_8);
+        Map<String, Object> map = new LinkedHashMap<>(Map.of("SupplierSku", "sku", "UnitPrice", "price"));
+        Map<String, Object> r = db.bulkInsert(ctx, "items", null, null, 500, "db", f.toString(), ",", 1, true, "utf-8", map, 0);
+        assertEquals(0, BigDecimal.valueOf(2).compareTo((BigDecimal) r.get("rows_inserted")));
+        List<List<Object>> got = rows(db.query(ctx, "SELECT sku, price FROM items ORDER BY sku", null, 100, "db", 0));
+        assertEquals("A-1", got.get(0).get(0));
+        assertEquals(0, new BigDecimal("9.50").compareTo((BigDecimal) got.get(0).get(1)));
+        assertNull(got.get(1).get(1), "an empty field is NULL");
+        ActionException e = assertThrows(ActionException.class, () -> db.bulkInsert(ctx, "items", null, null, 500, "db", f.toString(), ",", 1, true, "utf-8", Map.of("Sku", "sku"), 0));
+        assertEquals("DB.COLUMN_MISMATCH", e.code());
+        assertTrue(e.suggestedFix().contains("SupplierSku"), "the fix names the header's columns");
+        assertEquals("DB.BAD_INPUT", code(() -> db.bulkInsert(ctx, "items", null, null, 500, "db", f.toString(), ",", 1, false, "utf-8", map, 0)));
+        // a file saved with a byte order mark still finds its first column by name
+        Path bom = tmp.resolve("items-bom.csv");
+        Files.writeString(bom, "\uFEFFSupplierSku,UnitPrice\nC-3,1.25\n", StandardCharsets.UTF_8);
+        db.bulkInsert(ctx, "items", null, null, 500, "db", bom.toString(), ",", 1, true, "utf-8", map, 0);
+        assertEquals(3, rows(db.query(ctx, "SELECT sku FROM items", null, 100, "db", 0)).size());
+        assertEquals(List.of("sku"), DatabasePackage.fileColumnMap(Map.of("SupplierSku", "sku"), List.of("\uFEFFSupplierSku"), new ArrayList<>()));
+        assertEquals(List.of("sku"), DatabasePackage.fileColumnMap(Map.of(" SupplierSku ", "sku"), List.of("SupplierSku"), new ArrayList<>()), "map names are trimmed as the header's are");
+    }
+
     @Test void bulkInsertFromFileRejectsBadInputAndRollsBack() throws Exception {
         ActionContext ctx = connect("jdbc:h2:mem:bulkbad;DB_CLOSE_DELAY=-1", null);
         db.execute(ctx, "CREATE TABLE t (a INT, b VARCHAR(10))", null, "db", 0);

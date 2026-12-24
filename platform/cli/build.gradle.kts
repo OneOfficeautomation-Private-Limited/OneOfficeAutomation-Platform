@@ -32,6 +32,9 @@ dependencies {
     implementation(project(":integration"))
     implementation(project(":insights"))
     implementation(project(":notifications"))
+    implementation(project(":search"))
+    implementation(project(":preferences"))
+    implementation(project(":feedback"))
     implementation(project(":governance"))
     implementation(project(":one-chat"))
     implementation(project(":low-code"))
@@ -119,9 +122,11 @@ tasks.named<CreateStartScripts>("startScripts") {
 // the sample tasks run whole agents (browser, OCR on screen images, mail and directory servers) in the test JVM
 // 3g since the gap branches were merged (665 samples). The cases with child agents or credentials used to build their
 // own registry each, and about 100 stayed reachable until the class ended (MERGE-1); since 12 Nov 2026 every case
-// shares one registry (CommandSamplesTest.registry()), as the mail samples of batch 7 took the JVM past 3g
+// shares one registry (CommandSamplesTest.registry()), as the mail samples of batch 7 took the JVM past 3g.
+// A9 (16 Dec 2026): -Pooa.test.heap=... sets it for one run (a smaller machine, or to look for a leak); the samples
+// alone pass in 1g, but the whole suite runs out of memory there (one JVM for every test class), so 3g stays.
 tasks.named<Test>("test") {
-    maxHeapSize = "3g"
+    maxHeapSize = (project.findProperty("ooa.test.heap") as String?) ?: "3g"
     // the whole-product tests read the repository itself (module map, every module's sources, docs, installer, CI
     // workflow): all of it is an input, so a cached result is never reused after any of it changes (phase 7)
     inputs.files(fileTree(rootProject.file("..")) {

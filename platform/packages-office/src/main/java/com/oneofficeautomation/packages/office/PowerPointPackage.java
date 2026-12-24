@@ -116,7 +116,7 @@ public final class PowerPointPackage {
             try (InputStream in = Files.newInputStream(tmp)) { return new XMLSlideShow(in); }
         } catch (IOException | RuntimeException e) {
             if (e instanceof ActionException a) throw a;
-            throw new ActionException("PPT.OPEN_FAILED", "Cannot open " + p + ": " + e.getMessage(), "Check the file opens in PowerPoint.", true);
+            throw new ActionException("PPT.OPEN_FAILED", OfficeFile.cannotOpen("", p, e, OfficeFile.SLIDES), "Check the file opens in PowerPoint.", true);
         } finally { if (tmp != null) try { Files.deleteIfExists(tmp); } catch (IOException ignored) { } }
     }
 
@@ -163,7 +163,7 @@ public final class PowerPointPackage {
             try (InputStream in = OfficeCrypto.open(p, pw, "PPT")) { ppt = new XMLSlideShow(in); }
             catch (ActionException e) { throw e; }
             catch (IOException | RuntimeException e) {
-                throw new ActionException("PPT.OPEN_FAILED", "Cannot open " + p + ": " + e.getMessage(), "Close it in PowerPoint and check it is a .pptx file.", true);
+                throw new ActionException("PPT.OPEN_FAILED", OfficeFile.cannotOpen("", p, e, OfficeFile.SLIDES), "Close it in PowerPoint and check it is a .pptx file.", true);
             }
         } else if (create) ppt = new XMLSlideShow();
         else throw new ActionException("PPT.NOT_FOUND", "Presentation not found: " + p, "Set create to true or fix the path.");
@@ -203,7 +203,7 @@ public final class PowerPointPackage {
             if (!Files.isRegularFile(t)) throw new ActionException("PPT.NOT_FOUND", "Template not found: " + t, "Fix the template path.");
             if (com.oneofficeautomation.packages.OfficeConvert.needsConversion("powerpoint", com.oneofficeautomation.packages.OfficeConvert.extension(t))) ppt = readConverted(ctx, t);
             else try (InputStream in = Files.newInputStream(t)) { ppt = new XMLSlideShow(in); }
-            catch (IOException | RuntimeException e) { throw new ActionException("PPT.OPEN_FAILED", "Cannot open template " + t + ": " + e.getMessage(), "Use a .pptx template.", true); }
+            catch (IOException | RuntimeException e) { throw new ActionException("PPT.OPEN_FAILED", OfficeFile.cannotOpen("template ", t, e, OfficeFile.SLIDES), "Use a .pptx template.", true); }
         } else ppt = new XMLSlideShow();
         String edit = OfficeCrypto.secret(editPassword);
         if (edit != null) modifyPassword(ppt, edit);
@@ -389,7 +389,9 @@ public final class PowerPointPackage {
         for (XSLFSlideMaster m : d.ppt.getSlideMasters()) { lay = m.getLayout(kind); if (lay != null) break; }
         XSLFSlide sl = lay == null ? d.ppt.createSlide() : d.ppt.createSlide(lay);
         for (XSLFShape sh : sl.getShapes())  // drop the layout's prompt text ("Click to edit ...") copied into new placeholders
-            if (sh instanceof XSLFTextShape t && t.isPlaceholder()) t.clearText();
+            // RU-044: a text body needs at least one paragraph, or PowerPoint says the file is damaged; layouts with a
+            // second text box (two_content, comparison, the caption layouts) used to keep one with none
+            if (sh instanceof XSLFTextShape t && t.isPlaceholder()) { t.clearText(); t.addNewTextParagraph(); }
         if (title != null && !title.isEmpty()) placeholder(sl, true).setText(title);
         if (body != null && !body.isEmpty()) placeholder(sl, false).setText(body);
         int n = d.ppt.getSlides().size();

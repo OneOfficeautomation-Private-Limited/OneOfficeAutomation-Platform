@@ -91,7 +91,7 @@ happens after your part.
 3. Click **Approve** or **Reject**. The toast says "Done" or "Rejected".
 
 What happens after a rejection was decided by whoever designed the workflow: it ends, carries on anyway, or goes back to
-an earlier stage (for example back to the requester to correct the form). Every decision is recorded in Audit Trail
+an earlier stage (for example back to the requester to correct the form). Every decision is recorded in Audit trail
 with your name.
 
 ### Approve from e-mail, Teams or your phone

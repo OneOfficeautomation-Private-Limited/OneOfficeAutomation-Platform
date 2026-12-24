@@ -141,7 +141,7 @@ export type Snippet = { name: string; description?: string; steps: FlowStep[]; v
 /** Phase 2.11: a Run agent step in a caller that maps a renamed input (inputs) or output (output_map); clash when the new name is already there. */
 export type RenameIoKey = { where: "inputs" | "output_map"; from: string; to: string; clash: boolean };
 export type RenameIoCaller = { path: string; name: string; steps: { step: string; line: number; keys: RenameIoKey[] }[]; readOnly?: string };
-export type RenameIoResult = { callers: RenameIoCaller[]; repositoryOnly: { path: string; folder: string }[];
+export type RenameIoResult = { callers: RenameIoCaller[]; repositoryOnly: { path: string; folder: string }[]; hiddenCallers?: number;
   changed?: { path: string; keys: number }[]; skipped?: { path: string; why: string }[] };
 export type Blueprint = { id: string; name: string; description: string; variables: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError };
 
@@ -192,6 +192,8 @@ export type DebugCommand = "continue" | "stepOver" | "stepInto" | "stepOut";
 export type Trigger = {
   id: string; name?: string; bot: string; type: "file" | "schedule" | "webhook"; enabled?: boolean;
   folder?: string; pattern?: string; every_minutes?: number; daily_at?: string; secret?: string;
+  /** Why it cannot start its agent now; it starts working by itself once the reason is gone. */
+  problem?: { code: string; message: string; suggested_fix?: string };
 };
 
 /** An agent of the workspace, by the id other agents and AI agents call it with. */
@@ -212,7 +214,7 @@ export type ModelConnections = { default: string; connections: ModelConnection[]
 export type OutsideToolEntry = { name: string; kind: string; folder: string | null; description?: string | null; enabled: boolean };
 
 /** One CommandCenter link: signed in or not, and when Studio and One CommandCenter run together, the browser's own sign-in. */
-export type CrStatus = { connected: boolean; url?: string | null; user?: { username: string } | null; sameServer?: boolean };
+export type CrStatus = { connected: boolean; url?: string | null; user?: { username: string; /** False: this person may not replace a live version (and no approval is asked for instead). */ may_replace_live?: boolean } | null; sameServer?: boolean };
 /** An agent in One CommandCenter agent repository (the public one): its latest version, and who has it checked out. */
 /** The repository's facts for a list's columns (the Public list): labels, code analysis, platform, size, who changed it last. */
 export type RepoFacts = { labels?: { label: string; version: number }[]; analysis?: { errors: number; warnings: number }; platform?: "Windows" | "Any";
@@ -237,6 +239,11 @@ export type ChangeOutline = {
 export type CheckIn = { path: string; version: number; local: string; production: boolean; production_request?: unknown };
 
 /** update_waiting (S1): this computer's runner has an update ready that waits until OneAgentStudio is closed. */
+/** Unsaved changes kept from before: the item, when, and whether its saved file changed since (item 2, 23 Dec 2026). */
+export type DraftInfo = { path: string; at: string; changed?: boolean };
+/** One of the last saves of an item on this computer; draft: unsaved changes that were set aside. */
+export type EarlierSave = { id: string; at: string; size: number; draft?: boolean };
+
 export type StudioInfo = { product: string; edition: string; workspace: string; controlRoom: string | null; update_waiting?: boolean };
 
 /** The kinds of item that "Create" makes, as the Studio API names them. */
@@ -280,7 +287,21 @@ export class StudioApi {
   async packages() { return (await this.call<{ packages: PackageManifest[] }>("GET", "packages")).packages; }
   async bot(path: string) { return (await this.call<{ flow: Flow }>("GET", "bot?path=" + encodeURIComponent(path))).flow; }
   /** Saves an agent; the server checks it and returns what it found (an empty list when nothing is wrong). */
-  async saveBot(path: string, flow: Flow) { return this.call<{ saved: string; problems: Problem[] }>("PUT", "bot?path=" + encodeURIComponent(path), flow); }
+  /** An agent with its file's hash, for a tab: the hash goes back with the save (item 3, 23 Dec 2026). */
+  openBot(path: string) { return this.call<{ flow: Flow; hash?: string }>("GET", "bot?path=" + encodeURIComponent(path)); }
+  /** The hash of each item's file now; one that is gone is left out. */
+  async fileHashes(paths: string[]) { return (await this.call<{ hashes?: Record<string, string> }>("POST", "files/hashes", { paths })).hashes ?? {}; }
+  /** With base (the hash it was read with), refused with STUDIO.CHANGED_ELSEWHERE when the file is another one by now. */
+  async saveBot(path: string, flow: Flow, base?: string) { return this.call<{ saved: string; problems: Problem[]; hash?: string }>("PUT", "bot?path=" + encodeURIComponent(path) + (base ? "&base=" + encodeURIComponent(base) : ""), flow); }
+  /** Drafts of unsaved changes: how often to keep one (0: off) and those waiting from before. */
+  drafts() { return this.call<{ seconds: number; drafts: DraftInfo[] }>("GET", "drafts"); }
+  draft(path: string) { return this.call<DraftInfo & { content: Flow | string }>("GET", "drafts/item?path=" + encodeURIComponent(path)); }
+  saveDraft(path: string, content: Flow | string, base?: string) { return this.call<{ path: string; at: string }>("PUT", "drafts/item?path=" + encodeURIComponent(path), { content, base }); }
+  discardDraft(path: string) { return this.call<unknown>("DELETE", "drafts/item?path=" + encodeURIComponent(path)); }
+  /** Moves a draft to the earlier saves, before new changes to the item would replace it. */
+  setDraftAside(path: string) { return this.call<unknown>("POST", "drafts/set-aside?path=" + encodeURIComponent(path)); }
+  earlierSaves(path: string) { return this.call<{ saves: EarlierSave[]; keep: number }>("GET", "history?path=" + encodeURIComponent(path)); }
+  async earlierSave(path: string, id: string) { return (await this.call<{ content: Flow | string }>("GET", "history?path=" + encodeURIComponent(path) + "&id=" + encodeURIComponent(id))).content; }
   /** Runs the flow as it is in the editor (saved or not), on this computer. */
   async startRun(flow: Flow, inputs: Record<string, unknown>, options: RunOptions = {}) {
     return (await this.call<{ run_id: string }>("POST", "runs", { flow, inputs, ...options })).run_id;
@@ -294,13 +315,14 @@ export class StudioApi {
   /** Changes a variable while the debugged run is stopped (credentials are refused). */
   setDebugVariable(id: string, name: string, value: unknown) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/variable", { name, value }); }
   async triggers() { return (await this.call<{ triggers: Trigger[] }>("GET", "triggers")).triggers; }
-  /** Replaces every trigger of the workspace (the server checks each one: folder, schedule, secret). */
-  async saveTriggers(list: Trigger[]) { return (await this.call<{ triggers: Trigger[] }>("PUT", "triggers", list)).triggers; }
+  /** Adds or changes one trigger and leaves the others (the server checks it: agent, folder, schedule, secret); answers with all of them. */
+  async saveTrigger(t: Trigger) { return (await this.call<{ triggers: Trigger[] }>("PUT", "triggers/" + t.id, { ...t, problem: undefined })).triggers; }
+  async deleteTrigger(id: string) { return (await this.call<{ triggers: Trigger[] }>("DELETE", "triggers/" + id)).triggers; }
   runTrigger(id: string) { return this.call<{ result: RunResult }>("POST", "triggers/" + id + "/run"); }
 
   /** A form, workflow, document type, Prompt Skill or script, as its text (JSON items are checked on save). */
-  item(path: string) { return this.call<{ path: string; type: WorkspaceNode["type"]; text: string }>("GET", "item?path=" + encodeURIComponent(path)); }
-  saveItem(path: string, text: string) { return this.call<{ saved: string }>("PUT", "item?path=" + encodeURIComponent(path), { text }); }
+  item(path: string) { return this.call<{ path: string; type: WorkspaceNode["type"]; text: string; hash?: string }>("GET", "item?path=" + encodeURIComponent(path)); }
+  saveItem(path: string, text: string, base?: string) { return this.call<{ saved: string; hash?: string }>("PUT", "item?path=" + encodeURIComponent(path) + (base ? "&base=" + encodeURIComponent(base) : ""), { text }); }
 
   async builtins() { const b = await this.call<Partial<Builtins>>("GET", "builtins"); return { sys: b.sys ?? {}, global: b.global ?? {} }; }
   /** The workspace's shared clipboard: steps copied here can be pasted in any agent, in any Studio window. */
@@ -450,7 +472,7 @@ export class StudioApi {
     return this.call<{ path: string; version: number; flow: Flow }>("GET", "cr/version?path=" + encodeURIComponent(path) + "&version=" + encodeURIComponent(String(version)));
   }
   crCheckout(path: string, version?: number) {
-    return this.call<{ local: string; path: string; version: number; kept?: boolean; cloned?: string[] }>("POST", "cr/checkout", version ? { path, version } : { path });
+    return this.call<{ local: string; path: string; version: number; kept?: boolean; cloned?: string[]; /** a kept copy older than this latest version */ behind?: number; made_from?: number }>("POST", "cr/checkout", version ? { path, version } : { path });
   }
   /** The files kept in One CommandCenter that the person may see (F1: server files). */
   async crFiles() { return (await this.call<{ files?: RepoFile[] }>("GET", "cr/files")).files ?? []; }
@@ -463,7 +485,8 @@ export class StudioApi {
   /** Revert edits: the private copy goes back to the version that was checked out. */
   crRevert(local: string) { return this.call<{ local: string; path: string; version: number }>("POST", "cr/revert", { local }); }
   crUndoCheckout(path: string) { return this.call<{ ok: boolean }>("POST", "cr/undo-checkout", { path }); }
-  crCheckin(local: string, comment: string, production: boolean) { return this.call<CheckIn>("POST", "cr/checkin", { local, comment, production }); }
+  /** Refused with STUDIO.CR_NEWER_VERSION when the copy is older than the latest version; replaces: that version, once the person chose to replace it. */
+  crCheckin(local: string, comment: string, production: boolean, replaces?: number) { return this.call<CheckIn>("POST", "cr/checkin", { local, comment, production, ...(replaces ? { replaces } : {}) }); }
 
   async createFolder(parent: string, name: string) { return (await this.call<{ path: string }>("POST", "files/folder", { parent, name })).path; }
 

@@ -55,6 +55,9 @@ public final class Modules {
 
     Modules(ControlRoom cr) { this.cr = cr; }
 
+    /** A service the kernel itself offers modules (SharedServices), such as answering Task inbox tasks. */
+    <T> void kernelService(Class<T> type, T service) { if (service == null) services.remove(type); else services.put(type, service); }
+
     /** The modules on the class path, each after the modules it depends on (a missing or circular dependency is refused). */
     static List<CommandCenterModule> discover() {
         Map<String, CommandCenterModule> byId = new LinkedHashMap<>();
@@ -176,6 +179,8 @@ public final class Modules {
             return u == null ? null : new User((String) u.get("id"), (String) u.get("username"), (String) u.get("role"), (String) u.get("display_name"), false, false, false);
         }
 
+        public void requireRunAs(User by, String username) { cr.runAsGrants.require(by.username(), by.role(), username); }
+
         public boolean can(User u, String permission) { return cr.can(u, permission); }
         public void require(User u, String permission, String what) { cr.require(u, permission, what); }
 
@@ -186,10 +191,24 @@ public final class Modules {
         public boolean atLeast(String access, String level) { return Folders.atLeast(access, level); }
         public String normalizeFolder(String path) { return Folders.normalize(path); }
         public boolean mayView(User u, String path) { return cr.folders.mayView(u, path); }
+        public String folderScope(User u, String level, String column, List<Object> params) { return cr.folders.scopeClause(u, level, column, params); }
+        public com.oneofficeautomation.controlroom.module.figures.RunFigures runFigures() { return cr.figures; }
         public String folderAccessFor(List<String> principals, String role, String folder, Map<String, Map<String, String>> entries) { return cr.folders.accessToFolder(principals, role, folder, entries); }
         public String pathAccess(String username, String role, String path) { return cr.folders.access(username, role, path); }
         public Map<String, Object> getAgent(User by, String path, Object version) { return cr.getBot(by, path, version); }
         public List<Map<String, Object>> listAgents(User by) { return cr.repoList(by, null); }
+        public List<Map<String, Object>> visible(User by, String what) {
+            return switch (what) {
+                case "runs" -> cr.runs(by, null, 500);
+                case "schedules" -> cr.schedules(by);
+                case "queues" -> cr.platform.queues(by);
+                case "runners" -> cr.devices(by);
+                case "users" -> cr.users(by);
+                case "lockers" -> cr.lockers(by);
+                case "commands" -> cr.toolkitManifests();
+                default -> throw ModuleContext.notFound("The list " + what);
+            };
+        }
         public void requirePathAccess(String username, String role, String path, String level, String what) { cr.folders.require(username, role, path, level, what); }
 
         public String systemCredential(String ref) { return cr.systemCredential(ref); }
@@ -218,8 +237,28 @@ public final class Modules {
         public Map<String, Object> addWorkItems(User by, String actor, String queueId, List<Object> items, String ip) { return cr.platform.addItemsAs(by, actor, queueId, items, ip); }
         public List<String> rolesOf(String username, String role) { return cr.rolesOf(username, role); }
         public boolean roleExists(String role) { return cr.roleExists(role); }
+        public boolean principalExists(String principal) {
+            int at = principal.indexOf(':');
+            String name = principal.substring(at + 1);
+            return switch (at < 0 ? "" : principal.substring(0, at)) {
+                case "user" -> cr.db.one("SELECT id FROM users WHERE username = ?", name) != null;
+                case "team" -> cr.db.one("SELECT id FROM teams WHERE name = ?", name) != null;
+                case "role" -> cr.roleExists(name);
+                default -> true;
+            };
+        }
         public String onlineRunner() { return cr.platform.onlineRunner(); }
-        public Map<String, Object> modelConnectionsFor(List<String> roles) { return cr.platform.connectionsForJob(roles); }
+        public Map<String, Object> modelConnectionsFor(List<String> roles) {
+            // B1: modules call models from the server itself, so on the cloud a connection to an internal address is left out
+            Map<String, Object> all = new LinkedHashMap<>(cr.platform.connectionsForJob(roles));
+            if (cr.tenant != null && all.get("connections") instanceof List<?> l) {
+                List<Object> kept = new ArrayList<>();
+                for (Object c : l) if (!(c instanceof Map<?, ?> m) || cr.platform.modelAddressAllowed(castMap(m))) kept.add(c);
+                all.put("connections", kept);
+            }
+            return all;
+        }
+        public List<Map<String, Object>> modelAliases() { return cr.aiGateway.aliases(); }
         public List<Map<String, Object>> adminTools(User u) { return new AdminTools(cr).tools(u); }
         public Map<String, Object> runAdminTool(User u, String id, Map<String, Object> inputs, String ip) { return new AdminTools(cr).run(u, id, inputs, ip); }
         public List<Map<String, Object>> toolkitManifests() { return cr.toolkitManifests(); }
@@ -238,6 +277,8 @@ public final class Modules {
             cr.mailer.send(to, subject, body, files);
         }
         public List<String> addressesOf(java.util.Collection<String> people) { return cr.addressesOf(people); }
+        public List<Map<String, Object>> mailSenders() { return cr.mailAccounts.senders(); }
+        public void sendMailFrom(String mailAccount, List<String> to, String subject, String body, String purpose) { cr.mailAccounts.send(mailAccount, to, subject, body, purpose); }
         public String serverlessDevice() { return (String) cr.serverless.device().get("id"); }
         public void checkServerless(Map<String, Object> flow) { cr.serverless.check(flow); }
         public Map<String, Object> storeAgentVersion(User by, String path, Map<String, Object> flow, String comment, boolean production, String ip) {
@@ -288,6 +329,9 @@ public final class Modules {
         @Override public void onEvent(EventListener listener) { eventListeners.add(listener); }
         public void taskStage(String stage, TaskStage rules) { claim(taskStages, stage, rules, "the task stage " + stage); }
         public void checkinListener(CheckinListener listener) { checkins.add(listener); }
+        public void onFolderRenamed(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener) { cr.folders.renameHooks.add(listener); }
+        public void onFolderRenamed(String what, com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Mover mover) { cr.folders.renameHooks.addMover(what, mover); }
+        public void onPathMoved(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener) { cr.folders.renameHooks.addPath(listener); }
         public void productionGate(ProductionGate gate) {
             if (productionGate != null) throw new IllegalStateException("Module " + module + " registers a production gate, which another module has");
             productionGate = gate;
@@ -323,4 +367,7 @@ public final class Modules {
             if (map.putIfAbsent(key, value) != null) throw new IllegalStateException("Module " + module + " registers " + what + ", which another module has");
         }
     }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> castMap(Map<?, ?> m) { return (Map<String, Object>) m; }
 }

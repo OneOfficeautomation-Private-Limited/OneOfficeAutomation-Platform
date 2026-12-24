@@ -1,11 +1,13 @@
 import "./consoleApi";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
-import type { CustomDashboard, DashMail, DashWidget, WidgetData } from "./consoleApi";
+import type { CustomDashboard, DashMail, DashWidget, DeletedDashboard, WidgetData } from "./consoleApi";
 import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError } from "../../components";
 import { RefreshButton, RowMenu } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { csvCell } from "../../components/csv";
+import { listTime } from "../../components/time";
 
 /**
  * Monitor > Dashboards, rebuilt from today's console (reviewed 31 Oct 2026): dashboards of widgets over the KPIs agents record and over the
@@ -21,7 +23,6 @@ const AGGS: [NonNullable<DashWidget["agg"]>, string][] = [["sum", "Total"], ["av
 const GROUPS: [NonNullable<DashWidget["group"]>, string][] = [["none", "Nothing"], ["day", "Day"], ["week", "Week"], ["month", "Month"], ["agent", "Agent"], ["value", "A value"]];
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const titleOf = (w: DashWidget) => w.title || (w.source === "runs" ? METRICS.find(([m]) => m === (w.metric ?? "runs"))?.[1] ?? "Runs" : (AGGS.find(([a]) => a === (w.agg ?? "sum"))?.[1] ?? "") + " of " + w.kpi);
 const HELP: HelpTopic = { title: "Dashboards", about: "Business figures your agents record (outputs marked Business figure in OneAgentStudio) and figures about the "
   + "runs, on dashboards you keep to yourself or share. The figures refresh every minute.",
@@ -74,6 +75,7 @@ export function Dashboards({ api, user, onNotice , title, tabs }: { api: CrApi; 
   const [editing, setEditing] = useState<{ d: CustomDashboard | null; copy?: boolean } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [mailing, setMailing] = useState(false);
+  const [restoring, setRestoring] = useState(false);   // BU7: the deleted dashboards
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback((pick?: string) => api.dashboards().then((l) => {
@@ -109,7 +111,7 @@ export function Dashboards({ api, user, onNotice , title, tabs }: { api: CrApi; 
     { key: "print", label: "Print or save as PDF", onSelect: print },
     { key: "mail", label: "E-mail it on a schedule…", onSelect: () => setMailing(true) },
     ...(design && cur.can_edit ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(true) }] : [])] : [];
-  const remove = () => cur && api.deleteDashboard(cur.id).then(() => { onNotice("Deleted the dashboard " + cur.name + "."); setDeleting(false); load(""); }, (e) => setError(message(e)));
+  const remove = () => cur && api.deleteDashboard(cur.id).then(() => { onNotice("Deleted the dashboard " + cur.name + " and stopped its e-mails. You can restore both for 30 days."); setDeleting(false); load(""); }, (e) => setError(message(e)));
 
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-db-title">
@@ -117,6 +119,7 @@ export function Dashboards({ api, user, onNotice , title, tabs }: { api: CrApi; 
         <PageTitle id="cc-db-title" name={title ?? "Dashboards"} />
         <HelpButton topic={HELP} /><PageIntro k="page:business" />
         <span className="ov-fill" />
+        {design && <Button kind="plain" onClick={() => setRestoring(true)}>Deleted dashboards</Button>}
         {design && <Button kind="primary" onClick={() => setEditing({ d: null })}>New dashboard</Button>}
       </header><PageTabs />
       {tabs}
@@ -130,13 +133,14 @@ export function Dashboards({ api, user, onNotice , title, tabs }: { api: CrApi; 
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="List tools"><RefreshButton onClick={refresh} /></div>
       </div>}
-      {deleting && cur && <div className="cc-list-bulk cc-pad-x" role="alert"><span>Delete the dashboard {cur.name}?{cur.shared_with.length ? " People it is shared with lose it too." : ""}</span>
+      {deleting && cur && <div className="cc-list-bulk cc-pad-x" role="alert"><span>Delete the dashboard {cur.name}?{cur.shared_with.length ? " People it is shared with lose it too." : ""} Its e-mail schedules stop; you can restore both for 30 days.</span>
         <Button kind="danger" onClick={remove}>Delete</Button><Button kind="plain" onClick={() => setDeleting(false)}>Cancel</Button></div>}
       {cur?.description && <p className="st-muted cc-pad-x">{cur.description}</p>}
       {cur && !data && <p className="st-muted cc-pad" role="status">Loading…</p>}
       {data && cur && <div className="cc-db-print"><h2 className="cc-print-only">{cur.name} · {new Date().toLocaleString()}</h2>
         <div className="cc-dash">{data.map((w, i) => <WidgetCard key={i} w={w} />)}</div></div>}
       {mailing && cur && <MailDialog api={api} user={user} d={cur} onClose={() => setMailing(false)} onNotice={onNotice} />}
+      {restoring && <RestoreDialog api={api} onClose={() => setRestoring(false)} onRestored={(id, t) => { onNotice(t); setRestoring(false); load(id); }} />}
       {editing && <DashboardEditor api={api} d={editing.d} copy={!!editing.copy} kpis={kpis} agents={agents} onClose={() => setEditing(null)}
         onSaved={(id, t) => { onNotice(t); setEditing(null); load(id); }} />}
     </section>
@@ -154,7 +158,8 @@ function WidgetCard({ w }: { w: WidgetData }) {
     document.body.appendChild(a); a.click(); a.remove();
   };
   let body: ReactNode;
-  if (w.error) body = <p className="st-alert">{w.error}</p>;
+  if (w.hidden) body = <p className="st-muted">{w.error ?? "This widget is about an agent you may not see."}</p>;
+  else if (w.error) body = <p className="st-alert">{w.error}</p>;
   else if (w.type === "number" || !w.type) body = <div className="cc-dash-number">{fmt(w, w.value)}</div>;
   else if (!pts.length) body = <p className="st-muted">No figures in this period.</p>;
   else if (w.type === "table") body = <table className="st-table" aria-label={title}><thead><tr><th scope="col">{w.group === "agent" ? "Agent" : w.group === "value" ? "Value" : "Period"}</th><th scope="col">Figure</th></tr></thead>
@@ -165,7 +170,7 @@ function WidgetCard({ w }: { w: WidgetData }) {
   else if (w.type === "pie") body = <Pie w={w} pts={pts} title={title} />;
   else body = <Line w={w} pts={pts} title={title} />;
   return <article className="cc-card cc-card-flat cc-dash-card" aria-label={title}>
-    <div className="cc-card-head"><h2>{title}</h2>{!w.error && <Button kind="plain" onClick={csv} aria-label={"CSV of " + title}>CSV</Button>}</div>
+    <div className="cc-card-head"><h2>{title}</h2>{!w.error && !w.hidden && <Button kind="plain" onClick={csv} aria-label={"CSV of " + title}>CSV</Button>}</div>
     {body}
     <p className="cc-card-foot st-muted">{w.days ?? 30} days{w.bot ? " · " + name(w.bot) : ""}</p>
   </article>;
@@ -206,9 +211,15 @@ function Pie({ w, pts, title }: { w: DashWidget; pts: { label: string; value: nu
 /** Making, changing or copying a dashboard: name, sharing, and its widgets (in a form, or as JSON). */
 function DashboardEditor({ api, d, copy, kpis, agents, onClose, onSaved }: { api: CrApi; d: CustomDashboard | null; copy: boolean; kpis: Kpi[]; agents: string[];
   onClose: () => void; onSaved: (id: string, t: string) => void }) {
-  const [v, setV] = useState({ name: d ? (copy ? d.name + " (copy)" : d.name) : "", description: d?.description ?? "", shared: copy ? "" : (d?.shared_with ?? []).join(", ") });
-  const [widgets, setWidgets] = useState<DashWidget[]>(d?.widgets ?? []);
+  // BU1: a copy cannot take widgets about agents you may not see
+  const [start] = useState(() => ({ v: { name: d ? (copy ? d.name + " (copy)" : d.name) : "", description: d?.description ?? "", shared: copy ? "" : (d?.shared_with ?? []).join(", ") },
+    widgets: (d?.widgets ?? []).filter((w) => !(copy && w.hidden)) }));
+  const [v, setV] = useState(start.v);
+  const [widgets, setWidgets] = useState<DashWidget[]>(start.widgets);
   const [json, setJson] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);   // BU8: closing with changes asks first
+  const dirty = json != null || JSON.stringify(v) !== JSON.stringify(start.v) || JSON.stringify(widgets) !== JSON.stringify(start.widgets);
+  const close = () => { if (dirty) setAsking(true); else onClose(); };
   const [widget, setWidget] = useState<{ i: number | null; w: DashWidget } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const who = useCallback(() => principalDirectory(api), [api]);
@@ -217,13 +228,17 @@ function DashboardEditor({ api, d, copy, kpis, agents, onClose, onSaved }: { api
   const save = () => {
     let ws = widgets;
     if (json != null) { try { ws = JSON.parse(json); } catch { setError("The widgets are not valid JSON."); return; } }
-    api.saveDashboard(d && !copy ? d.id : null, { name: v.name.trim(), description: v.description.trim(), shared_with: v.shared.split(",").map((x) => x.trim()).filter(Boolean), widgets: ws })
+    api.saveDashboard(d && !copy ? d.id : null, { name: v.name.trim(), description: v.description.trim(), shared_with: v.shared.split(",").map((x) => x.trim()).filter(Boolean), widgets: ws,
+      ...(d && !copy && d.updated ? { updated: d.updated } : {}) })
       .then((r) => onSaved(r.id, (d && !copy ? "Saved " : "Made ") + v.name.trim() + "."), (e) => setError(message(e)));
   };
   return (
-    <Dialog open title={d ? (copy ? "Copy " + d.name : "Edit " + d.name) : "New dashboard"} width={760} onClose={onClose}
-      footer={<><Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!v.name.trim() || (json == null && !widgets.length)} onClick={save}>Save</Button></>}>
+    <Dialog open title={d ? (copy ? "Copy " + d.name : "Edit " + d.name) : "New dashboard"} width={760} onClose={close}
+      footer={<><Button kind="plain" onClick={close}>Cancel</Button><Button kind="primary" disabled={!v.name.trim() || (json == null && !widgets.length)} onClick={save}>Save</Button></>}>
+      {asking && <div className="cc-list-bulk" role="alert"><span>Close without saving your changes?</span>
+        <Button kind="danger" onClick={onClose}>Discard changes</Button><Button kind="plain" onClick={() => setAsking(false)}>Keep editing</Button></div>}
       {error && <PageError text={error} />}
+      {copy && d && d.widgets.some((w) => w.hidden) && <p className="st-muted" style={{ margin: 0 }}>Widgets about agents you may not see are left out of the copy.</p>}
       {!d && <Field label="Start from" hint="A ready-made dashboard fills in its widgets; change them as you like.">{(id) => <Select id={id} defaultValue=""
         onChange={(e) => { const t = ready.find((r) => r.id === e.target.value); if (t) { setV({ ...v, name: v.name || t.name, description: v.description || t.description }); setWidgets(t.widgets); setJson(null); } }}
         options={[{ value: "", label: "Nothing: add widgets myself" }, ...ready.map((r) => ({ value: r.id, label: r.name }))]} />}</Field>}
@@ -238,8 +253,8 @@ function DashboardEditor({ api, d, copy, kpis, agents, onClose, onSaved }: { api
             {json == null ? "Edit as JSON" : "Back to the form"}</Button></span></div>
       {json != null ? <TextArea aria-label="Widgets (JSON)" rows={14} className="ui-mono" value={json} onChange={(e) => setJson(e.target.value)} />
         : widgets.length ? <table className="st-table" aria-label="Widgets"><tbody>{widgets.map((w, i) => <tr key={i}>
-          <td>{titleOf(w)}</td><td className="st-muted">{TYPES.find(([t]) => t === (w.type ?? "number"))?.[1]} · {w.days ?? 30} days</td>
-          <td className="cc-list-menu"><RowMenu label={"Actions for " + titleOf(w)} items={[{ key: "change", label: "Change", onSelect: () => setWidget({ i, w }) },
+          <td>{titleOf(w)}</td><td className="st-muted">{w.hidden ? "About an agent you may not see; kept as it is" : TYPES.find(([t]) => t === (w.type ?? "number"))?.[1] + " · " + (w.days ?? 30) + " days"}</td>
+          <td className="cc-list-menu"><RowMenu label={"Actions for " + titleOf(w)} items={[...(w.hidden ? [] : [{ key: "change", label: "Change", onSelect: () => setWidget({ i, w }) }]),
             ...(i > 0 ? [{ key: "up", label: "Move up", onSelect: () => move(i, -1) }] : []),
             ...(i < widgets.length - 1 ? [{ key: "down", label: "Move down", onSelect: () => move(i, 1) }] : []),
             { key: "remove", label: "Remove", separatorBefore: true, onSelect: () => setWidgets(widgets.filter((_, j) => j !== i)) }]} /></td></tr>)}</tbody></table>
@@ -254,10 +269,10 @@ function DashboardEditor({ api, d, copy, kpis, agents, onClose, onSaved }: { api
 const WEEKDAYS: [string, string][] = [["MON", "Monday"], ["TUE", "Tuesday"], ["WED", "Wednesday"], ["THU", "Thursday"], ["FRI", "Friday"], ["SAT", "Saturday"], ["SUN", "Sunday"]];
 const whenText = (m: DashMail) => (m.every === "day" ? "Each day" : m.every === "week" ? "Each " + (WEEKDAYS.find(([k]) => k === m.weekday)?.[1] ?? m.weekday) : "On the 1st of each month")
   + " at " + m.at_time + " (" + m.time_zone + ")";
-const at = (t?: string | null) => t ? new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+const at = (t?: string | null) => t ? listTime(t) : "";
 
 /** A dashboard e-mailed on a schedule: its schedules (send now, stop) and a new one. */
-function MailDialog({ api, user, d, onClose, onNotice }: { api: CrApi; user: CrUser; d: CustomDashboard; onClose: () => void; onNotice: (t: string) => void }) {
+export function MailDialog({ api, user, d, onClose, onNotice }: { api: CrApi; user: CrUser; d: CustomDashboard; onClose: () => void; onNotice: (t: string) => void }) {
   const [list, setList] = useState<DashMail[] | null>(null);
   const [x, setX] = useState({ recipients: "", every: "week", weekday: "MON", at_time: "08:00", time_zone: user.default_time_zone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });
   const [error, setError] = useState<string | null>(null);
@@ -337,4 +352,26 @@ function WidgetEditor({ w, kpis, agents, onClose, onDone }: { w: DashWidget; kpi
       </div>
     </Dialog>
   );
+}
+
+/** Monitor review BU7: dashboards deleted in the last 30 days, restored with their e-mail schedules. */
+function RestoreDialog({ api, onClose, onRestored }: { api: CrApi; onClose: () => void; onRestored: (id: string, t: string) => void }) {
+  const [list, setList] = useState<DeletedDashboard[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api.deletedDashboards().then(setList, (e) => setError(message(e))); }, [api]);
+  const restore = (d: DeletedDashboard) => api.restoreDashboard(d.id).then((r) => onRestored(d.id, "Restored the dashboard " + d.name
+    + (r.schedules ? " and " + r.schedules + " e-mail schedule" + (r.schedules === 1 ? "" : "s") : "") + "."), (e) => setError(message(e)));
+  return (
+    <Dialog open title="Deleted dashboards" width={640} onClose={onClose} footer={<Button kind="plain" onClick={onClose}>Close</Button>}>
+      {error && <PageError text={error} />}
+      <p className="st-muted" style={{ margin: 0 }}>Kept for 30 days after they are deleted, with their e-mail schedules; then they go for good.</p>
+      <table className="st-table" aria-label="Deleted dashboards">
+        <thead><tr>{["Dashboard", "Owner", "Deleted", "E-mails", ""].map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
+        <tbody>
+          {(list ?? []).map((d) => <tr key={d.id}><td>{d.name}</td><td>{d.owner}</td><td>{at(d.deleted)}{d.deleted_by ? " by " + d.deleted_by : ""}</td><td>{d.schedules}</td>
+            <td><Button kind="secondary" onClick={() => restore(d)}>Restore</Button></td></tr>)}
+          {list && !list.length && <tr><td colSpan={5} className="st-muted">No deleted dashboards.</td></tr>}
+        </tbody>
+      </table>
+    </Dialog>);
 }

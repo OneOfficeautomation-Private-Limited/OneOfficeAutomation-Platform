@@ -38,7 +38,7 @@ Workspace**.
 - Your workspace is private. When an agent is ready to share or to run on other computers, you **check it in** to One
   One CommandCenter (see [Publishing to One CommandCenter](15-publishing-to-command-center.md)).
 
-Besides agents, the workspace holds **forms**, **workflows**, **document intelligence** items, **Prompt Skills**,
+Besides agents, the workspace holds **forms**, **workflows**, **document intelligence** items, **Prompt skills**,
 **scripts** (Python, PowerShell, VBScript, JavaScript) and ordinary files such as workbooks and CSV files.
 
 ## 2. Open OneAgentStudio
@@ -211,7 +211,7 @@ On the right, **Details** has four tabs:
 | **Properties** | The selected step's settings: its inputs, outputs, error handling and note. With **no step selected** (press Esc), the agent's own id (under **Advanced: the agent's id**; One CommandCenter and Run agent steps know the agent by it, so change it only on purpose with **Change the id…**) and **Description** (people who run it and AI agents read it). |
 | **Variables** | The agent's variables: inputs, outputs and those inside the agent, plus system variables and Shared Global values. |
 | **Triggers** | Triggers that start the agent on this computer while the workspace runs. |
-| **Dependencies** | What the agent needs and who uses it: **Child agents and agent tools**, **Scripts**, **Prompt Skills**, **Files** and **Used by**. |
+| **Dependencies** | What the agent needs and who uses it: **Child agents and agent tools**, **Scripts**, **Prompt skills**, **Files** and **Used by**. |
 
 ### 4.5 The Output panel
 
@@ -270,7 +270,7 @@ shows only for items that have templates):
 | **Workflow** | A chain of agents, people and approvals. |
 | **Form** | A screen people fill in or approve (used by workflows and by the Interactive forms toolkit). |
 | **Document type** | Fields to read from documents with AI (see [AI in agents](13-ai-in-agents.md)). |
-| **Prompt Skill** | A reusable, tested AI prompt. Prompt Skills always go into the `ai-skills` folder. |
+| **Prompt Skill** | A reusable, tested AI prompt. Prompt skills always go into the `ai-skills` folder. |
 | **API agent** | An agent that runs on the server with no desktop. |
 | **Python script**, **PowerShell script** | A script file that agents call with the Scripts toolkit. |
 
@@ -320,8 +320,40 @@ example "Delete 3 items".
 > restore button: to get an item back, open the workspace folder (right-click the top **Workspace** row >
 > **Open in File Explorer**) and move it out of `.trash` yourself.
 
-> **Tip:** Studio warns you before you leave the page with unsaved changes, and asks "Discard unsaved changes to the
-> open agent?" when you open another agent.
+### 6.1 Your work is kept, even when you did not save
+
+- **Leaving with unsaved changes.** The menu, the browser's Back button, **Public**, **Sign out** and **Change
+  password** ask first: **Save and leave**, **Leave without saving** or **Stay**. Closing the browser tab shows the
+  browser's own question.
+- **Drafts.** A few seconds after each change, Studio keeps a draft of it on this computer. The saved item does not
+  change. If the browser or the computer stops, or you left without saving, the item shows **Unsaved changes from
+  14:32** when you open it again, and the Agents page names it:
+  - **Restore** puts the changes back in the editor as one step. Save to keep them, or **Undo** to go back.
+  - **Compare** shows what differs from the saved item.
+  - **Discard** throws the changes away, after a question.
+  - When you just go on editing, the older changes move to **Earlier saves**; they are not written over.
+- **A draft goes** when you save the item, undo back to what was saved, or close the item with **Don't save**.
+- **Earlier saves.** Each save keeps the version before it, up to the last 20 of each item, on this computer. Click the
+  clock beside the item's name, or right-click its tab > **Earlier saves…**, then **Compare** or **Restore**. For
+  versions the whole team can see, check the item in and use **Versions** on the **Public** tab.
+
+Drafts and earlier saves stay in the hidden `.ooa` folder of your workspace; they are never checked in. Like the
+workspace itself, they are not encrypted. An administrator sets how soon a draft is kept, or switches drafts off.
+
+### 6.2 When the same item was changed somewhere else
+
+An item can change while you have it open: in a second Studio window, by a coding assistant, or in a shared folder.
+
+- **You have no unsaved changes.** When you come back to the Studio window, the item is loaded again and a message says
+  so. **Undo** brings back what you had.
+- **You have unsaved changes.** Studio keeps them on screen and tells you. When you save, it asks first:
+  - **Compare** shows both versions side by side.
+  - **Keep mine** saves your version. The other one stays under **Earlier saves**.
+  - **Take theirs** loads the other version. Yours stays under **Earlier saves**, and **Undo** brings it back.
+  - **Cancel** saves nothing for now.
+
+For a colleague who checked in a newer version, see
+[Publishing to One CommandCenter](15-publishing-to-command-center.md), section 4.1.
 
 ## 7. Upload and download files
 
@@ -457,6 +489,9 @@ repository's version (**Versions** on the **Public** tab).
 | "Open or create an agent first (Explorer tab)." | You clicked an action with no agent open. Open or create one. |
 | "Select a file or folder to rename." | Select an item in the Explorer first; the top **Workspace** row cannot be renamed. |
 | An upload fails with "Uploads are limited to 50 MB per file" | Split or compress the file, or keep it on a shared drive and use its full path. |
+| "Drafts of your unsaved changes cannot be kept" | Studio could not write to the workspace folder, for example because the disk is full. Save often, and free some space. |
+| You saved over something you still need | Click the clock beside the item's name and restore an earlier save (section 6.1). |
+| "… was changed somewhere else" when you save | The file changed after you opened it. Compare the two versions and choose which one to keep (section 6.2). |
 | A deleted item is needed again | Look in the workspace's `.trash` folder (see section 6). |
 
 ## Related guides

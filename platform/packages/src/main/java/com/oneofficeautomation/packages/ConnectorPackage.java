@@ -281,7 +281,7 @@ public final class ConnectorPackage {
                 : HttpResponse.BodySubscribers.mapping(HttpResponse.BodySubscribers.ofByteArray(), x -> (Object) x);
         try { return HttpJson.CLIENT.send(b.build(), handler); }
         catch (HttpTimeoutException e) { throw new ActionException("CONNECTOR.TIMEOUT", "No response within " + timeout + " s from " + HttpJson.host(url), "Try again later or raise timeout_seconds.", true); }
-        catch (IOException e) { throw new ActionException("CONNECTOR.UNREACHABLE", "Cannot reach " + HttpJson.host(url) + ": " + e.getMessage(), "Check the server URL, proxy and network access.", true); }
+        catch (IOException e) { throw new ActionException("CONNECTOR.UNREACHABLE", "Cannot reach " + HttpJson.host(url) + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the server URL, proxy and network access.", true); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
     }
 

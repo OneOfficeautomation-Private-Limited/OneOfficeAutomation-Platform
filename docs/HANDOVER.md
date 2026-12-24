@@ -155,7 +155,7 @@ Size: **S** is under a day, **M** is a few days, **L** is a week or more.
 | B1 | Should child agents called by a plain "Run agent" step get a folder access check when they are bundled into the package? | Bundled without a check. AI agent tools do check folder access. |
 | B2 | Keep the Phase 4 defaults? <ul><li>AI feedback is kept 365 days (`ai_feedback_retention_days`).</li><li>The AI agents list refreshes every hour.</li><li>A "Repository only" API key cannot start a session.</li><li>Embeddings never use the fallback connection.</li></ul> | As listed. |
 | B3 | The CLI catalogue still names other products in `ooa migrate`, the import commands. Keep the names there, since they say what is imported? | Names kept in the migration section only. |
-| B4 | Menu label: "Model Connections" or "Model connections"? Labels elsewhere use sentence case. | Unchanged. |
+| B4 | Menu label: "Model connections" or "Model connections"? Labels elsewhere use sentence case. | Unchanged. |
 | B5 | Turn on the repository's Dependency graph, so the Dependency review check can pass? | Off, so the check is red. |
 | B6 | The run view's AI calls tab (8 columns) scrolls sideways at 1366 px. | **Decided 6 Dec: leave it scrolling.** No action. |
 | B7 | The Triggers list (10 columns) still scrolls sideways at 1366 px while the menu is open (found in A1). Even with short names the nine fixed columns need about 1,120 px of the 1,100 px there. Choices: leave it scrolling (as B6); cut Trigger and Agent to a short width with the whole name on hover; or drop a column (for example Last problem, which the Status pill already shows on hover). | Scrolls with the menu open; fits with it folded. |

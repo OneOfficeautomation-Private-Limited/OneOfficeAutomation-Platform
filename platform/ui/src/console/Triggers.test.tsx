@@ -23,7 +23,7 @@ describe("trigger history", () => {
       const off = Number(p.offset ?? 0), lim = Number(p.limit ?? 50);
       return { firings: rows.slice(off, off + lim), total: rows.length, started: all.filter((f) => f.outcome === "started").length, failed: all.filter((f) => f.outcome === "failed").length, days: 90 };
     });
-    return { api: { triggers: async () => triggers, devices: async () => [{ id: "d1", name: "PC-1", status: "online" }], triggerHistory } as unknown as CrApi, triggerHistory };
+    return { api: { triggers: async () => triggers, triggersPage: async () => ({ triggers }), devices: async () => [{ id: "d1", name: "PC-1", status: "online" }], pools: async () => [], triggerHistory } as unknown as CrApi, triggerHistory };
   };
 
   it("opens History from Times fired: firings newest first with their runs, a summary, an outcome filter and pages of 50", async () => {
@@ -39,7 +39,7 @@ describe("trigger history", () => {
     expect(rows).toHaveLength(50);
     expect(within(rows[0]).getByText("Failed")).toBeTruthy();
     expect(within(rows[0]).getByText("The agent has no live version")).toBeTruthy();
-    expect(within(rows[1]).getByRole("link", { name: "run_1" }).getAttribute("href")).toBe("#/activity?run=run_1");   // the run, in Agent Activity
+    expect(within(rows[1]).getByRole("link", { name: "run_1" }).getAttribute("href")).toBe("#/activity?run=run_1");   // the run, in Agent activity
     expect(within(rows[1]).getByText("Completed")).toBeTruthy();
     expect(within(rows[1]).getByText("1 min 15 s")).toBeTruthy();
     expect(within(rows[2]).getByText("Running")).toBeTruthy();

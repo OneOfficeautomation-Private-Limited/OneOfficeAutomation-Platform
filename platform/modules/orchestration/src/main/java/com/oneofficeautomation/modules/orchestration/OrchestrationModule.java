@@ -4,6 +4,8 @@ import com.oneofficeautomation.controlroom.module.CommandCenterModule;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -24,6 +26,8 @@ public final class OrchestrationModule implements CommandCenterModule {
     public void start(ModuleContext ctx) {
         Workflows workflows = new Workflows(ctx);
         ctx.provide(Workflows.class, workflows);
+        // Apps A10b: other modules (an app's Start a workflow button) start workflows through the published service
+        ctx.provide(com.oneofficeautomation.controlroom.module.SharedServices.WorkflowStarter.class, workflows::start);
         ctx.workflowTasks(workflows);
         ctx.definitionCheck(".process.json", Workflows::validate);
         ctx.definitionCheck(".form.json", Workflows::validateForm);
@@ -39,17 +43,26 @@ public final class OrchestrationModule implements CommandCenterModule {
             String[] seg = route.isEmpty() ? new String[0] : route.split("/");
             Object out;
             if (m.equals("GET") && route.equals("runs") && q.get("reference") != null) out = workflows.run(u, null, q.get("reference"));
-            else if (m.equals("GET") && route.equals("runs")) out = Map.of("runs", workflows.runs(u, q.get("status")));
+            // run review part 2 W3: paged, searched, filtered and counted on the server
+            else if (m.equals("GET") && route.equals("runs")) out = workflows.page(u, q);
             else if (m.equals("GET") && seg.length == 2 && seg[0].equals("runs")) out = workflows.run(u, seg[1], null);
             else if (m.equals("GET") && route.equals("form")) out = workflows.startForm(u, q.get("path"));
             else if (m.equals("POST") && route.equals("start")) {
                 Map<String, Object> b = ctx.jsonBody(ex);
                 out = workflows.start(u, (String) b.get("path"), b.get("data") instanceof Map<?, ?> dm ? (Map<String, Object>) dm : Map.of(), (String) b.get("reference"), ip);
-            } else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("cancel")) out = workflows.cancel(u, seg[1], ip);
+            } else if (m.equals("POST") && route.equals("runs/bulk")) {   // W9: cancel, remind or reassign several runs
+                Map<String, Object> b = ctx.jsonBody(ex);
+                List<String> ids = new ArrayList<>();
+                if (b.get("ids") instanceof List<?> l) for (Object o : l) ids.add(String.valueOf(o));
+                out = workflows.bulk(u, ids, (String) b.get("action"), (String) b.get("reason"), (String) b.get("to"), ip);
+            } else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("cancel")) out = workflows.cancel(u, seg[1], (String) ctx.jsonBody(ex).get("reason"), ip);
+            // W8: a failed run tries its failed step again; an ended run starts again with the data it began with
+            else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("retry")) out = workflows.retry(u, seg[1], (String) ctx.jsonBody(ex).get("reason"), ip);
+            else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("restart")) out = workflows.restart(u, seg[1], (String) ctx.jsonBody(ex).get("reason"), ip);
             // Run > Workflow runs (26 Nov 2026): operators remind, reassign or skip the step a run waits on
             else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("remind")) out = workflows.remind(u, seg[1], ip);
-            else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("reassign")) out = workflows.reassign(u, seg[1], (String) ctx.jsonBody(ex).get("to"), ip);
-            else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("skip")) out = workflows.skip(u, seg[1], (String) ctx.jsonBody(ex).get("reason"), ip);
+            else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("reassign")) { Map<String, Object> b = ctx.jsonBody(ex); out = workflows.reassign(u, seg[1], (String) b.get("to"), (String) b.get("reason"), ip); }
+            else if (m.equals("POST") && seg.length == 3 && seg[0].equals("runs") && seg[2].equals("skip")) { Map<String, Object> b = ctx.jsonBody(ex); out = workflows.skip(u, seg[1], (String) b.get("reason"), (String) b.get("stage"), ip); }
             else throw ModuleContext.notFound("The route /api/workflows/" + route);
             ctx.sendJson(ex, 200, out);
         });

@@ -229,7 +229,7 @@ public final class A2aClient {
         HttpResponse<String> r;
         try { r = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)); }
         catch (java.net.http.HttpTimeoutException e) { throw new ActionException("A2A.TIMEOUT", "No answer from the A2A agent " + req.uri().getHost() + " in time", "Try again later, or give it more time.", true, null); }
-        catch (java.io.IOException e) { throw new ActionException("A2A.UNREACHABLE", "Cannot reach the A2A agent " + req.uri().getHost() + ": " + e.getMessage(), "Check the address and that the agent is running.", true, null); }
+        catch (java.io.IOException e) { throw new ActionException("A2A.UNREACHABLE", "Cannot reach the A2A agent " + req.uri().getHost() + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the address and that the agent is running.", true, null); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new ActionException("RUN.CANCELLED", "Interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
         if (r.statusCode() == 401 || r.statusCode() == 403) throw new ActionException("A2A.DENIED", "The A2A agent refused the sign-in (HTTP " + r.statusCode() + ")", "Check the token.");
         if (r.statusCode() / 100 != 2) throw new ActionException("A2A.HTTP", "The A2A agent answered HTTP " + r.statusCode(), "Check the agent's address and its token; the agent may also be down.", r.statusCode() >= 500, null);

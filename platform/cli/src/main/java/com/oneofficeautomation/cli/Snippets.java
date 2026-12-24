@@ -17,7 +17,7 @@ import java.util.stream.Stream;
  */
 final class Snippets {
     static final String FOLDER = ".ooa/snippets";
-    private static final String NAME = "[A-Za-z0-9][A-Za-z0-9 _-]{0,59}";
+    private static final String NAME = "[" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + "][" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + " _-]{0,59}";
     private static final int MAX_BYTES = 1024 * 1024;
 
     private Snippets() {}
@@ -49,7 +49,7 @@ final class Snippets {
     /** Saves a snippet; an existing one with that name is replaced only when the body says replace. */
     @SuppressWarnings("unchecked")
     static Map<String, Object> save(Path root, JsonCodec json, Map<String, Object> b) throws IOException {
-        String name = String.valueOf(b.getOrDefault("name", "")).strip();
+        String name = b.get("name") instanceof String given ? given.strip() : "";
         Path file = fileOf(root, name);
         if (!(b.get("steps") instanceof List<?> steps) || steps.isEmpty())
             throw new OoaException("STUDIO.BAD_REQUEST", "A snippet needs at least one step", "Select the steps to keep, then save them as a snippet.");

@@ -5,9 +5,10 @@ import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, Select, TextInput,
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
 
 /**
- * Manage > Audit Trail (reviewed 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
+ * Manage > Audit trail (reviewed 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
  * (item types), action, person, result and object; a column chooser; a record's details with the changed values
  * and "more about this object" (related records); CSV export of the search; and the hash-chain check, which
  * shows whether history was edited (tamper evidence).
@@ -18,16 +19,30 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * only time, who, what happened and result beside an open record, the Who filter kept narrow, and Hide checkpoints moved
  * under More filters (the pager still says when they are hidden). Since 13 Nov 2026 (improvement list item 11) Who and
  * Result are under More filters too, so the filters fit one line; a filter that is set keeps its row open.
+ * Manage review (22 Dec 2026): the Who filter lists every person in the trail from the server (AU4); Export CSV needs
+ * the audit.export permission and says when an export was cut (AU3); Check history checks from the last checkpoint,
+ * and Check all history (audit.export) the whole chain.
  */
 type Col = { key: string; label: string; cell: (a: AuditRecord) => string };
 
 /** Areas by the first part of the action (user.create is Users), with the mark and colour of their icon tile. */
 export const AREAS: [string, string, string, string][] = [["auth.", "Sign-ins", "In", "#2f6fde"], ["user.", "Users", "U", "#1d4ed8"], ["role.", "Roles", "Ro", "#475569"],
   ["team.", "Teams", "T", "#475569"], ["locker.", "Vault folders", "V", "#be185d"], ["vault.", "Credential vault", "V", "#be185d"], ["credential.", "Credentials", "V", "#be185d"],
-  ["repo.", "Agent Repository", "A", "#2f6fde"], ["lifecycle.", "Export and import", "A", "#2f6fde"], ["template.", "Templates", "A", "#2f6fde"], ["run.", "Runs", "R", "#0f766e"],
-  ["device.", "Runner Machines", "M", "#0e7490"], ["pool.", "Runner pools", "M", "#0e7490"], ["schedule.", "Schedules", "S", "#b45309"], ["trigger.", "Triggers", "S", "#b45309"],
+  ["repo.", "Agent repository", "A", "#2f6fde"], ["lifecycle.", "Export and import", "A", "#2f6fde"], ["template.", "Templates", "A", "#2f6fde"], ["run.", "Runs", "R", "#0f766e"],
+  ["device.", "Runner machines", "M", "#0e7490"], ["pool.", "Runner pools", "M", "#0e7490"], ["schedule.", "Schedules", "S", "#b45309"], ["trigger.", "Triggers", "S", "#b45309"],
   ["queue.", "Work queues", "Q", "#7c3aed"], ["dashboard.", "Dashboards", "D", "#0369a1"], ["alert.", "Alerts", "!", "#b91c1c"], ["settings.", "Settings", "Se", "#475569"],
-  ["license.", "Licenses", "L", "#475569"], ["apitask.", "Agent APIs", "P", "#1d4ed8"], ["apikey.", "API keys", "K", "#1d4ed8"], ["audit.", "Audit Trail", "H", "#475569"]];
+  ["license.", "Licenses", "L", "#475569"], ["apitask.", "Agent APIs", "P", "#1d4ed8"], ["apikey.", "API keys", "K", "#1d4ed8"], ["audit.", "Audit trail", "H", "#475569"],
+  ["app.", "Apps", "Ap", "#1d4ed8"], ["data.", "Data store", "D", "#0e7490"], ["global.", "Shared values", "G", "#475569"], ["connection.", "Connections", "C", "#0e7490"],
+  ["outside_tool.", "Outside tools", "O", "#0e7490"], ["toolkit.", "Toolkits", "T", "#2f6fde"], ["idea.", "Ideas", "I", "#b45309"], ["skill.", "Skills", "Sk", "#7c3aed"],
+  ["knowledge.", "Knowledge bases", "K", "#7c3aed"], ["guardrails.", "Guardrails", "Gu", "#7c3aed"], ["ai.", "AI models", "AI", "#7c3aed"],
+  ["agent.", "AI agents", "AI", "#7c3aed"], ["chat.", "OneChat", "Ch", "#7c3aed"], ["onechat.", "OneChat", "Ch", "#7c3aed"], ["assistant.", "Assistants", "As", "#7c3aed"],
+  ["mcp.", "MCP server", "M", "#7c3aed"], ["docflow.", "Document Automation", "Da", "#0f766e"], ["workflow.", "Workflows", "W", "#0f766e"],
+  ["task.", "Tasks", "T", "#0f766e"], ["lock.", "Locks", "L", "#0f766e"], ["calendar.", "Calendars", "Ca", "#b45309"], ["run_as.", "Run as", "R", "#475569"],
+  ["policy.", "Policies", "P", "#475569"], ["events.", "Event subscriptions", "E", "#0369a1"], ["metrics.", "Metrics", "M", "#0369a1"],
+  ["mail_account.", "Mail accounts", "@", "#0e7490"], ["mail_rule.", "Mail rules", "@", "#0e7490"], ["mail.", "Mail", "@", "#0e7490"],
+  ["notification.", "Notifications", "N", "#b91c1c"], ["push.", "Phone notifications", "N", "#b91c1c"], ["scim.", "Directory sync", "U", "#1d4ed8"],
+  ["backup.", "Backups", "B", "#475569"], ["bot.", "Savings", "A", "#2f6fde"], ["feedback.", "Feedback", "F", "#475569"], ["tenant.", "Workspace", "W", "#475569"],
+  ["search.", "Search", "S", "#475569"]];
 /** What happened, in plain words; other actions fall back to their area and verb. */
 const WORDS: Record<string, string> = {
   "auth.login": "Signed in", "auth.logout": "Signed out", "auth.failed": "Sign-in refused", "user.create": "Created a user", "user.update": "Changed a user", "user.delete": "Deleted a user",
@@ -38,15 +53,22 @@ const WORDS: Record<string, string> = {
   "repo.delete": "Deleted an agent", "lifecycle.import": "Imported a bundle", "lifecycle.export": "Exported a bundle", "template.install": "Installed a template", "run.start": "Started a run",
   "run.finish": "Finished a run", "run.stop": "Stopped a run", "device.register": "Registered a runner", "device.registration_key": "Made a runner registration key", "device.delete": "Deleted a runner",
   "device.disable": "Switched off a runner", "device.enable": "Switched on a runner", "device.logs_request": "Asked a runner for its logs", "device.logs": "Sent its logs",
-  "dashboard.save": "Saved a dashboard", "dashboard.delete": "Deleted a dashboard", "settings.update": "Changed settings", "license.install": "Installed a licence", "audit.export": "Exported audit records",
+  "dashboard.save": "Saved a dashboard", "dashboard.delete": "Deleted a dashboard", "settings.update": "Changed settings", "license.install": "Installed a license", "audit.export": "Exported audit records", "ai.calls_export": "Exported AI calls", "ai.content_view": "Opened a logged AI prompt", "ai.content_purged": "Removed old logged AI prompts",
   "audit.checkpoint": "History checkpoint", "audit.purged": "Archived old records",
+  "app.create": "Created an app", "app.update": "Changed an app", "app.delete": "Deleted an app", "app.publish": "Published an app", "app.duplicate": "Copied an app", "app.act": "Used an app",
+  "app.discard_draft": "Discarded an app's draft", "app.restore": "Restored an app's version", "app.owner": "Changed an app's owner", "app.export": "Exported an app", "app.import": "Imported an app",
+  "chat.propose": "Asked in OneChat to start work", "onechat.propose": "Asked in OneChat to start work", "global.create": "Created a shared value", "global.set": "Changed a shared value",
+  "global.delete": "Deleted a shared value", "global.import": "Imported shared values", "connection.save": "Saved a connection", "connection.delete": "Deleted a connection", "connection.test": "Tested a connection",
+  "outside_tool.create": "Added an outside tool", "outside_tool.update": "Changed an outside tool", "outside_tool.delete": "Deleted an outside tool", "credential.save": "Changed a credential",
+  "user.import": "Imported users",
 };
 /** Detail names in plain words. */
 const DETAIL_NAMES: Record<string, string> = { bot: "Agent", version: "Version", mode: "How it ran", source: "Started by", device: "Runner", status: "Status", run: "Run",
   upto_seq: "Covers records up to", upto_hash: "Hash", widgets: "Widgets", name: "Name", shared_with: "Shared with", role: "Role" };
 const RESULTS: [string, string, string][] = [["ok", "Succeeded", "success"], ["failed", "Failed", "failed"], ["denied", "Refused", "failed"], ["not_found", "Not found", "pending"]];
 const areaOf = (action: string) => AREAS.find(([p]) => action.startsWith(p));
-export const wordsOf = (action: string) => WORDS[action] ?? ((areaOf(action)?.[1] ?? action.split(".")[0]) + ": " + action.split(".").slice(1).join(" ").replace(/_/g, " "));
+const sentence = (w: string) => (w.charAt(0).toUpperCase() + w.slice(1)).replace(/_/g, " ");
+export const wordsOf = (action: string) => WORDS[action] ?? ((areaOf(action)?.[1] ?? sentence(action.split(".")[0])) + ": " + action.split(".").slice(1).join(" ").replace(/_/g, " "));
 const resultOf = (r: string) => RESULTS.find(([k]) => k === r) ?? [r, r, "pending"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const hhmm = (t: string) => { const d = new Date(t); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
@@ -110,10 +132,11 @@ const COLS: Col[] = [
 ];
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-const HELP: HelpTopic = { title: "Audit Trail", about: "Every sign-in, change, run and credential use, grouped by day. "
+const HELP: HelpTopic = { title: "Audit trail", about: "Every sign-in, change, run and credential use, grouped by day. "
   + "Records are chained by hashes, so any edit to history shows. Click a record to open it beside the list.",
   items: [
-    { name: "Check history", text: "Checks the whole chain of records and says whether history is intact or where it was changed." },
+    { name: "Check history", text: "Checks the records since the last checkpoint and says whether history is intact or where it was changed. "
+      + "Check all history checks every record kept; it needs the permission to export the audit trail." },
     { name: "Period", text: "Pick how far back to look: today, yesterday, the last 24 hours, 7, 30 or 90 days, this or last month, any time, "
       + "or Custom… to pick days on the calendar or type a From and To date, with times if you like." },
     { name: "Search everything", text: "Finds records by any word in them: a person, an action, an object or a detail." },
@@ -127,7 +150,8 @@ const HELP: HelpTopic = { title: "Audit Trail", about: "Every sign-in, change, r
       + "The address keeps the period and filters, so a link or bookmark opens the same list." },
     { name: "Group by", text: "Puts the records of the page shown under a heading per action, user or object type, with a count; click a heading to fold it." },
     { name: "Columns", text: "Choose which columns the list shows, such as the address someone came from or the details; your choice is kept for next time." },
-    { name: "Export CSV", text: "Saves every record the filters find as a CSV file. The export is recorded in the Audit Trail too." },
+    { name: "Export CSV", text: "Saves every record the filters find as a CSV file, up to 50,000 records (you are told when there are more). "
+      + "It needs the permission to export the audit trail, and the export is recorded in the Audit trail too." },
     { name: "Actions (⋯)", text: "Open a record, find every record about the same object, or show the records from 5 minutes around it." },
   ] };
 const HELP_RECORD: HelpTopic = { title: "An audit record", about: "One record beside the list: what happened, who did it and from where, "
@@ -174,7 +198,9 @@ const AUDIT_GROUPS: GroupChoice<AuditRecord>[] = [
 ];
 const sameRange = (a: DateRangeValue, b: DateRangeValue) => a.key === b.key && (a.from ?? "") === (b.from ?? "") && (a.to ?? "") === (b.to ?? "");
 
-export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => void }) {
+export function Audit({ api, onNotice, permissions }: { api: CrApi; onNotice: (t: string) => void; permissions?: string[] }) {
+  // without the signed-in person's permissions (a page test) everything shows; the server checks each call anyway
+  const canExport = !permissions || permissions.includes("audit.export");
   const [hidden, setHidden] = usePersistent<string[]>("audit.hidden2", ["details"]);
   const [stored, setStored] = usePersistent<DateRangeValue>("audit.period", { key: "24h" });
   const [hideCheckpoints, setHideCheckpoints] = usePersistent<boolean>("audit.hideCheckpoints", true);
@@ -216,6 +242,8 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
       setActors((a) => [...new Set([...a, ...d.records.map((r) => r.actor)])].sort());
     } catch (e) { setError(message(e)); }
   }, [api, params, offset, size]);
+  // the Who filter knows everyone in the trail, not only the people on the pages loaded (AU4)
+  useEffect(() => { api.auditActors().then((all) => setActors((a) => [...new Set([...a, ...all])].sort()), () => { /* the loaded pages' people still show */ }); }, [api]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);   // typing waits a moment
   // a page past the end (fewer records now, or a page number in an old link) goes to the last page there is
   useEffect(() => { if (data && data.total > 0 && offset >= data.total) list.setPage(Math.ceil(data.total / size)); }, [data, offset, size]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -237,19 +265,22 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   ]);
   const exportCsv = async () => {
     try {
-      const text = await api.auditCsv(params());
+      const out = await api.auditExport(params());
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+      a.href = URL.createObjectURL(new Blob([out.text], { type: "text/csv" }));
       a.download = "audit-trail.csv";
       document.body.appendChild(a); a.click(); a.remove();
-      onNotice("Exported the audit records that match (the export is recorded too).");
+      onNotice(out.cut ? "Exported the newest " + out.cut.toLocaleString() + " of " + (out.matching ?? 0).toLocaleString() + " matching records: narrow the period or filters to export the rest."
+        : "Exported the audit records that match (the export is recorded too).");
     } catch (e) { setError(message(e)); }
   };
-  const verify = async () => {
+  const verify = async (full: boolean) => {
     try {
-      const v = await api.auditVerify();
+      const v = await api.auditVerify(full);
       const at = hhmm(new Date().toISOString());
-      setCheck({ valid: v.valid, text: v.valid ? "History intact · " + v.records + " records checked at " + at : "History was changed: the chain breaks at record " + v.broken_at });
+      const since = !full && v.from_seq ? " since checkpoint #" + v.from_seq : "";
+      setCheck({ valid: v.valid, text: v.valid ? "History intact · " + v.records + " records checked" + since + " at " + at
+        : "History was changed: the chain breaks at record " + (v.broken_at ?? "?") + (v.reason ? " (" + v.reason + ")" : "") });
     } catch (e) { setError(message(e)); }
   };
   const records = data?.records ?? [];
@@ -287,12 +318,13 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   return (
     <section className={"st-page cc-home cc-list cc-au" + (open ? " has-panel" : "")} aria-labelledby="cc-audit-title">
       <header className="cc-list-head">
-        <PageTitle id="cc-audit-title" name="Audit Trail" />
+        <PageTitle id="cc-audit-title" name="Audit trail" />
         <HelpButton topic={HELP} /><PageIntro k="page:audit" />
         {data && <span className="cc-list-count">{data.total} record{data.total === 1 ? "" : "s"} {f.around ? "within 5 minutes of " + hhmm(f.around) : rangeWords(range)}</span>}
         {check && <span className={"cc-pill is-" + (check.valid ? "success" : "failed")} role="status"><span className="cc-pill-dot" />{check.text}</span>}
         <span className="ov-fill" />
-        <Button kind="secondary" onClick={verify}>Check history</Button>
+        <Button kind="secondary" onClick={() => verify(false)}>Check history</Button>
+        {canExport && <Button kind="plain" onClick={() => verify(true)} title="Checks every record kept, not only those since the last checkpoint">Check all history</Button>}
       </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
@@ -303,10 +335,10 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
           <ChoiceFilter label="Area" value={choicesOf(f.area)} onChange={(v) => setFilter("area", choiceText(v))} options={AREAS.map(([value, label]) => ({ value, label }))} />
           <Button kind="plain" aria-expanded={more || !!f.actor || !!f.result} onClick={() => setMore(!more)}>{more ? "Fewer filters" : "More filters"}</Button>
         </div>
-        <div className="cc-list-right" role="toolbar" aria-label="Audit Trail tools">
+        <div className="cc-list-right" role="toolbar" aria-label="Audit trail tools">
           <GroupBy choices={AUDIT_GROUPS} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
           <Button kind="plain" onClick={() => setColumns(true)}>Columns</Button>
-          <Button kind="plain" onClick={exportCsv}>Export CSV</Button>
+          {canExport && <Button kind="plain" onClick={exportCsv}>Export CSV</Button>}
           <RefreshButton onClick={load} />
         </div>
       </div>
@@ -381,7 +413,7 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
     return v;
   };
   return (
-    <aside className="cc-au-panel" role="dialog" aria-modal="false" aria-label={"Audit record " + a.seq}>
+    <aside className="cc-au-panel" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Audit record " + a.seq}>
       <div className="cc-au-panel-head">
         <AreaIcon action={a.action} />
         <h2 ref={head} tabIndex={-1}>{wordsOf(a.action)}</h2>
@@ -416,7 +448,7 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
           </ul>}
         </section>}
         <div className="cc-au-links">
-          {run && <a className="ui-btn ui-btn-secondary" href={"#/activity?run=" + encodeURIComponent(run)}>Open the run in Agent Activity</a>}
+          {run && <a className="ui-btn ui-btn-secondary" href={"#/activity?run=" + encodeURIComponent(run)}>Open the run in Agent activity</a>}
           {a.object_type && a.object_id && <Button kind="secondary" onClick={() => onSearch({ object_type: a.object_type!, object_id: a.object_id! }, { key: "any" })}>Every record about this {a.object_type}</Button>}
           {a.actor !== "system" && <Button kind="secondary" onClick={() => onSearch({ actor: a.actor }, { key: "custom", from: isoDay(a.ts), to: isoDay(a.ts) })}>Everything {a.actor.replace(/^agent:/, "")} did that day</Button>}
           <Button kind="secondary" onClick={() => onSearch({ around: a.ts })}>5 minutes around it</Button>

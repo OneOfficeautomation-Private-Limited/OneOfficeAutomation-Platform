@@ -22,7 +22,7 @@ import java.util.function.Supplier;
 
 /**
  * Model calls the Command Center makes itself (One Chat), through the same AI Gateway as agents. The person's roles
- * decide which One Model Connections may be used, as for their runs; the connection's masking, budget and call limits
+ * decide which One Model connections may be used, as for their runs; the connection's masking, budget and call limits
  * apply; each call is kept in AI governance (model, tokens, masking, tools; a fingerprint of the prompt, never the
  * prompt). A connection's key is read from the vault for that call only.
  */
@@ -57,7 +57,7 @@ public final class ChatModel {
             throw new OoaException("AI.DISABLED", "AI is switched off in One CommandCenter", "Ask an administrator to switch it on (Manage > Settings > AI).");
         Map<String, Object> connections = ctx.modelConnectionsFor(ctx.rolesOf(u.username(), u.role()));
         @SuppressWarnings("unchecked") List<Map<String, Object>> list = (List<Map<String, Object>>) connections.get("connections");
-        if (list.isEmpty()) throw new OoaException("AI.NO_CONNECTION", "No One Model Connection is available to you", "An administrator adds one in One Model Connections, or allows your role on one.");
+        if (list.isEmpty()) throw new OoaException("AI.NO_CONNECTION", "No One Model Connection is available to you", "An administrator adds one in One Model connections, or allows your role on one.");
         String name = connection == null || connection.isBlank() ? String.valueOf(connections.get("default")) : connection;
         Map<String, Object> chosen = list.stream().filter(c -> name.equals(c.get("name"))).findFirst()
                 .orElseThrow(() -> new OoaException("AI.NO_CONNECTION", "The model connection " + name + " is not available to you", "Ask an administrator to allow your role on it."));

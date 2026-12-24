@@ -12,7 +12,7 @@ import { Button, Dialog, Field, fromMenu, HelpButton, Icon, IconButton, IconTile
 import { ACTIONS_HELP, DETAILS_HELP, EDITOR_HELP, OUTPUT_HELP } from "./studioHelp";
 import { ConditionEditor, SpecFields } from "./ConditionEditor";
 import {
-  addBranch, addOnError, blockIds, CLIP_KEY, setCatch, copySteps, disabledState, duplicateSteps, findStep, foldedSet, inHandler, innerLists, isBlock, moveManyTo, moveSelection, ON_ERROR, partList, parseSection,
+  addBranch, addOnError, allSteps, blockIds, CLIP_KEY, setCatch, copySteps, disabledState, duplicateSteps, findStep, foldedSet, inHandler, innerLists, isBlock, moveManyTo, moveSelection, ON_ERROR, partList, parseSection,
   pasteSteps, readClip, removeBranch, removeOnError, removeSteps, sectionKey, setArg, setCatchCodes, setElseIfCondition, setFolded, setOnError,
   replaceInSteps, setNote, spotFor, START, toggleDisabledMany, topSteps, type Clip, type Part, type Place,
   moveCase, moveHandler, parseLoose, setCaseValues, setHandler, showValue,
@@ -582,6 +582,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     return name(other.find((x) => x.kind === "step" && x.step.id === id), list === null ? "Main" : list) ?? id;
   };
   const ids = rows.flatMap((r) => r.kind === "step" ? [r.step.id] : []);
+  // L4-05: folding a block hides its steps, it does not make the agent shorter: the count and the numbers' width take them all
+  const total = useMemo(() => allSteps({ ...flow, subflows: undefined }).length, [flow]);
+  const lastLine = rows.reduce((n, r) => Math.max(n, "n" in r && typeof r.n === "number" ? r.n : 0), 0);
   const chosen = ids.filter((id) => selected.includes(id));   // in the agent's order
   const one = chosen.length === 1 ? rows.find((r) => r.kind === "step" && r.step.id === chosen[0]) : undefined;
   const selStep = one?.kind === "step" ? one : null;
@@ -840,7 +843,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       return (
         <li key={key}>
           <button type="button" data-key={key} className={`st-section${isSel ? " is-selected" : ""}${drop?.key === key ? " drop-inside" : ""}`}
-            style={{ paddingLeft: `calc(46px + ${r.depth} * var(--st-indent))` }} aria-pressed={isSel} onClick={() => onSelect([key])}
+            style={{ paddingLeft: `calc(68px + ${r.depth} * var(--st-indent))` }} aria-pressed={isSel} onClick={() => onSelect([key])}
             onDragOver={(e) => over(e, key, "inside")} onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, r.stepId, "inside", r.part)}>
             {r.label}
           </button>
@@ -863,8 +866,10 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, r.step.id, placeFor(e, r.step))}
           onClick={(e) => click(e, r.step.id)}>
           <span className="st-step-n" title={(bp ? "Remove the breakpoint" : "Set a breakpoint: a debug run stops here") + " (" + keyOf("run.breakpoint") + ")"}>{bp && <BreakpointMark bp={bpList.find((b) => b.step === r.step.id) ?? { step: r.step.id }} />}{r.n}</span>
+          {/* F20: a gutter beside the line number where a block's fold control sits, on every row so the marks line up */}
+          <span className="st-fold-slot" aria-hidden="true" />
           <span className="st-guides" style={{ width: `calc(${r.depth} * var(--st-indent))` }} />
-          <IconTile name={info.mark.icon} color={info.mark.color} size={24} />
+          <IconTile name={info.mark.icon} color={info.mark.color} size={20} />
           <strong>{info.name}</strong>
           {/* Phase 2.2: the inputs as pills; a Run agent step's line stays a sentence */}
           {(() => { if (r.step.action === "core/run_bot" && r.step.args?.automation && !r.step.note) { const sum = runSummary(r.step); return <span className="st-step-sum" title={sum}>{sum}</span>; }
@@ -875,6 +880,10 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           {r.step.continueOnError && <span className="st-badge is-info" title="Logs its error and goes on (If this step fails)">Continues on error</span>}
           {problemSteps.has(r.step.id) && <span className="st-check">CHECK</span>}
         </button>
+        {/* F20: a block folds and unfolds from the left of its row too (the gutter), as well as from its tools on the right;
+            the right one keeps the keyboard and screen-reader label, so this one is for the pointer only */}
+        {hasParts && <button type="button" tabIndex={-1} aria-hidden="true" className="st-fold-left" title={(r.folded ? "Unfold" : "Fold") + " line " + r.n}
+          onClick={() => act.fold([r.step.id], !r.folded)}><Icon name={r.folded ? "chevronRight" : "chevronDown"} size={12} stroke={2.6} /></button>}
         {/* Phase 2.3: the selected step's empty required inputs, on its card */}
         {isSel && chosen.length === 1 && <InlineFields step={r.step} line={r.n} packages={packages}
           onArg={(name, v) => onEdit(setArg(flow, r.step.id, name, v))} onDetails={act.field} />}
@@ -985,7 +994,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           {view === "flow" ? <FlowDiagram flow={flow} packages={packages} selected={selected} running={at}
             onSelect={(id) => openOrFold(id)} onInsert={onInsert}
             onMove={(moving, targetId, where) => onEdit(moveManyTo(flow, moving, targetId, where), moving)} /> :
-          <ol className="st-step-list" ref={list}>
+          <ol className="st-step-list" ref={list} style={{ "--st-lines": String(lastLine).length } as CSSProperties}>
             <li>
               <button type="button" data-key={START} className={`st-marker-row${selected.includes(START) ? " is-selected" : ""}${drop?.key === START ? " drop-inside" : ""}`}
                 aria-pressed={selected.includes(START)} onClick={() => onSelect([START])}
@@ -1017,7 +1026,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             </>}
           </ol>}
           <div className="st-steps-foot-row">
-            <p className="st-steps-meta st-steps-foot" aria-live="polite">{chosen.length > 1 ? `${chosen.length} selected of ` : ""}{ids.length} {ids.length === 1 ? "step" : "steps"}{problems.length ? ` · ${problems.length} problem${problems.length > 1 ? "s" : ""}` : ""}</p>
+            <p className="st-steps-meta st-steps-foot" aria-live="polite">{chosen.length > 1 ? `${chosen.length} selected of ` : ""}{total} {total === 1 ? "step" : "steps"}{problems.length ? ` · ${problems.length} problem${problems.length > 1 ? "s" : ""}` : ""}</p>
             {/* item 16: subflows are found here too, not only in the More menu */}
             {!whole.subflows?.length && <button type="button" className="st-link" onClick={() => setSubDialog({})}
               title="A named list of steps that Run subflow steps run, to reuse a part of this agent">Add a subflow</button>}

@@ -167,10 +167,16 @@ the Studio AI assistant, One CommandCenter's Toolkits page and code analysis, `c
 - `install(class, signature)` inspects the class, recomputes `PackageSigning.digest` (SHA-256 over the canonical
   manifest and the class file bytes) and verifies the signature. Errors: `PKG.UNSIGNED`, `PKG.PUBLISHER_NOT_ALLOWED`,
   `PKG.UNTRUSTED`, `PKG.TAMPERED`, `PKG.BAD_SIGNATURE`.
-- Several **versions** of a toolkit can be installed. The default is the newest unless set (`setDefault`).
+- `installJar(loaded)` installs a toolkit read from a jar by `ToolkitJar.load`: for signature format 2 the digest was
+  already checked over the whole jar, so only the signature is checked against the trusted key; the toolkit's code
+  first runs here (its constructor), after every check.
+- Several **versions** of a toolkit can be installed. In the registry the default is the newest unless set (`setDefault`);
+  One CommandCenter keeps the default of a custom toolkit until an administrator sets another (`custom_toolkits.is_default`).
   `resolve(id, range)` uses the default if it satisfies the agent's `requires.packages` range, else the newest version
   that does (`PKG.VERSION_MISMATCH` otherwise). Ranges: `^1.2.0`, `~1.2.0`, `>=1.2.0`, exact, `*`, `latest`.
-- `recordUsage` keeps which agents used which version, for the Toolkits page.
+- `recordUsage` keeps which agents used which version. One CommandCenter's Toolkits page reads `toolkit_usage`
+  (`ToolkitUsage`): what each agent's latest and live version uses, kept per version and content hash, so the lists do
+  not read every agent; lists of agents are cut to the folders the reader may see.
 - Toolkits can be **switched off** per One CommandCenter (`toolkit_settings`); check-in refuses agents that use a
   switched-off toolkit.
 
@@ -202,14 +208,29 @@ sequenceDiagram
     Dev->>Dev: build jar with the SDK; ooa toolkit sign --jar crm.jar --class com.acme.CrmPackage --key acme.key
     Adm->>CC: Toolkits > Publishers: add acme.pub (toolkit_publishers)
     Adm->>CC: Toolkits > Upload crm.jar
-    CC->>CC: read META-INF/ooa-toolkit.json, check signature, digest, id, version; load in own class loader
+    CC->>CC: read META-INF/ooa-toolkit.json, check digest and signature over the jar, then id, version; load in own class loader
     CC->>CC: store jar in repository files, row in custom_toolkits
     Note over CC,R: a run that uses acme.crm
     CC-->>R: job.custom_toolkits [{id, version, publisher, public_key, sha256, jar}]
-    R->>R: check SHA-256 and signature again, ToolkitJar.load, registry.install
+    R->>R: check SHA-256, then ToolkitJar.load with the key (signature over the jar first), registry.installJar
 ```
 
-- `ToolkitJar.sign` writes `META-INF/ooa-toolkit.json` with `class`, `publisher`, `digest` and `signature`.
+- `ToolkitJar.sign` writes `META-INF/ooa-toolkit.json` with `class`, `format` (2), `publisher`, `digest` and
+  `signature`. Format 2 (Manage review K1/K2, 22 Dec 2026): the digest is SHA-256 over the toolkit class name and every
+  entry of the jar but the descriptor (each entry's name and SHA-256, in name order), so helper classes, resources and
+  `META-INF/services` files cannot be swapped after signing. A jar without the toolkit class, or with two entries of one
+  name, is refused (`PKG.BAD_JAR`).
+- `ToolkitJar.load(jar, parent, key, allowLegacy)` reads the jar as the class loader does (its central directory),
+  checks the digest and the signature over the raw bytes **before any class is loaded**, then loads the toolkit class
+  without running its static code; on any failure the class loader is closed. Format 1 jars (the manifest and the toolkit
+  class only) are refused on upload (`PKG.OLD_SIGNATURE`); versions installed before format 2 keep loading (their stored
+  jar hash is checked), are marked "re-sign recommended", and are sent to runners with `legacy_signature: true`.
+- Each installed version keeps the publisher key it was checked with (`custom_toolkits.public_key`), so replacing a
+  publisher's key (confirmed with both fingerprints) never breaks installed versions. A version that fails to load at
+  start is written to the audit trail (`toolkit.load`) and raised as an alert.
+- A version is deleted only when no agent (latest or live version) would be left without a version that meets its range;
+  agents that would move to another version are named and the delete needs confirming. Unused versions (never the
+  default or the newest) can be deleted in bulk.
 - `ToolkitJar.load` opens each jar in its **own `URLClassLoader`** (named `ooa-toolkit-<sha prefix>`) with the SDK from
   the parent, so two versions of the same toolkit live side by side and agents choose by version range.
 - `ooa toolkit inspect --jar FILE` shows id, version, publisher and actions.

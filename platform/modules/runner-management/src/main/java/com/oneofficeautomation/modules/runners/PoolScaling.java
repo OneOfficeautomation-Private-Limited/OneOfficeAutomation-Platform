@@ -211,7 +211,7 @@ public final class PoolScaling {
             HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (r.statusCode() / 100 != 2) throw new OoaException("CR.SCALE_FAILED", what + " answered HTTP " + r.statusCode() + ": " + r.body().substring(0, Math.min(300, r.body().length())), "Check the pool's cloud settings and credentials in Run > Runners > Pools; the message has the cloud's answer.");
             return r.body();
-        } catch (java.io.IOException e) { throw new OoaException("CR.SCALE_FAILED", "Cannot reach " + what + ": " + e.getMessage(), "Check the pool's cloud settings and credentials in Run > Runners > Pools; the message has the cloud's answer."); }
+        } catch (java.io.IOException e) { throw new OoaException("CR.SCALE_FAILED", "Cannot reach " + what + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the pool's cloud settings and credentials in Run > Runners > Pools; the message has the cloud's answer."); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("CR.SCALE_FAILED", "Interrupted", "Try again; if it keeps happening, an administrator can look in the server log."); }
     }
 

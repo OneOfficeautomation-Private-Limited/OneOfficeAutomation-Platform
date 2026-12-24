@@ -65,6 +65,9 @@ All are under DocFlow's `/api/docs/v1/`.
   document (`batchId`, `onlyPart`); a type change gives the old copy the status `replaced`; a refused delivery's log
   keeps the receiver's reason; lookups may require a column value (`whereColumn`, `whereValue`); `admin/version` says
   `platformCallback`; a deleted process's documents leave the Overview.
+- **DocFlow 4.2.1** (19 Dec 2026), from the real-user test (F12): the rules read a value after a numbered heading
+  and a "Total due:" line (RU-070), and taking a process live no longer makes a new version of it (RU-071). API v1 is
+  unchanged; the minimum stays 3.1.0.
 - **DocFlow 4.2.0** (2 Dec 2026, Document and Data Intelligence batch 2): the admin setting `DOCAUTO_SECOND_READ`
   names an AI engine that reads again the fields the rules left to a person; its value is taken only when it is found
   on the page, and the value history shows the first read and the re-read (Engines > How pages are routed, step 6
@@ -120,7 +123,7 @@ DocFlow's `PLATFORM-CONTRACT.md` lists the methods, inputs and response fields f
 
 ## How versions work
 
-1. **Each side has its own version number.** DocFlow's is in its `VERSION` file (4.2.0 now). It reports it at
+1. **Each side has its own version number.** DocFlow's is in its `VERSION` file (4.2.1 now). It reports it at
    `GET /api/docs/v1/admin/version`, which needs no token.
 2. **`/api/docs/v1` only grows.** DocFlow may add routes, inputs and fields. Removing or changing something the
    platform uses means a new `/api/docs/v2`, and v1 stays for at least one platform release.
@@ -150,9 +153,9 @@ this release. The card is a warning only and never blocks anything. The Command 
 
 `platform/modules/document-automation/src/main/resources/docflow-compat.properties` holds the pin:
 - `contract`: the API version the Command Center calls (`v1`);
-- `pinned`: the DocFlow version this release is tested with (4.2.0);
+- `pinned`: the DocFlow version this release is tested with (4.2.1);
 - `minimum`: the oldest DocFlow version that works (3.1.0);
-- `ref`: the oneoffice-docauto release tag that CI checks out (`v4.2.0`; v3.1.0 was the first release, 7 Nov 2026).
+- `ref`: the oneoffice-docauto release tag that CI checks out (`v4.2.1`; v3.1.0 was the first release, 7 Nov 2026).
 
 CI's job **"Document Automation with the real DocFlow (Linux)"** checks out DocFlow at `ref`, starts it with
 PostgreSQL and Tesseract, and runs `DocFlowLiveTest` against it. The test covers:

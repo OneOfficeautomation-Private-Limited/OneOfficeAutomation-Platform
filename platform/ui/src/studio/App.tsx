@@ -1,11 +1,12 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type CrStatus, StudioApi, type AgentSummary, type Blueprint, type Breakpoint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WhatsNewEntry, type WorkspaceNode, errorText, runErrorText,
+  ApiFailure,
 } from "../api/client";
 import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover, changeOutline, diffFlows, firstOutline, type DiffFlow } from "../components";
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
 import { FileProperties } from "./FileProperties";
-import { CheckInDialog, CopyToPrivate, PublicRepository, type CheckInDep, type RepoRequest } from "./ControlRoom";
+import { CheckInDialog, CopyToPrivate, PublicRepository, webAddress, type CheckInDep, type RepoRequest } from "./ControlRoom";
 import type { CompareHost } from "./VersionCompare";
 import type { OpenTabsHost } from "./RenameCallers";
 import { DocumentEditor, FormEditor, SkillEditor, TextEditor } from "./ItemEditors";
@@ -20,6 +21,12 @@ import { CommandMenu, type StudioView } from "./CommandMenu";
 import { ActionsPanel, AgentView, SHOW_PROBLEMS_EVENT, type StepsClipboard } from "./Editor";
 import { StatusBar } from "./StatusBar";
 import { UpdateNotice } from "./UpdateNotice";
+import { useDrafts } from "./useDrafts";
+import { DraftOffer, DraftsStrip, EarlierSaves, EarlierSavesButton, whenText } from "./DraftViews";
+import { setLeaveGuard } from "../shell/leaveGuard";
+import { useFileChanges } from "./useFileChanges";
+import { TriggersOf } from "./TriggersPanel";
+import { SaveConflictDialog, VersionConflictDialog, type SaveConflict, type VersionConflict } from "./Conflicts";
 import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, pasteSteps, spotFor, swapSubflow, type Clip, type Part, type Place } from "./flowEdit";
 import { SnippetsPanel } from "./Snippets";
 import { isFinished, type LiveRun } from "./RunPanel";
@@ -109,6 +116,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   const [wizard, setWizard] = useState(false);
   const [asSteps, setAsSteps] = useState<string[]>([]);
   const [cr, setCr] = useState<CrStatus>({ connected: false });   // One CommandCenter sign-in, for the Public tab and Check in
+  // RU-008: the console's pages open where Studio is signed in (Agents > Public), not only when they run together, so
+  // after a reload "connected as admin" unlocks Document Automation, Apps, AI building blocks and Ideas in the menu
+  const consoleAt = info?.controlRoom ?? (cr.connected && cr.url ? webAddress(cr.url) ?? null : null);
   const [checkingIn, setCheckingIn] = useState<string[] | null>(null);   // the items being checked in (the open agent, or ticked items)
   const [repoStates, setRepoStates] = useState<Record<string, RepoState>>({});   // each private copy's state against the repository
   const repoStatesRef = useRef(repoStates);   // isClone: the open agent is a read-only clone (item 21)
@@ -174,11 +184,54 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       return t.kind === "item" ? { ...t, path, name: displayName({ name: path.split("/").pop()!, path, type: t.itemType }) } : { ...t, path };
     }));
     setActive((a) => a === null ? a : map(a));
+    drafts.moved(map);
+    files.moved(map);
   };
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const patch = (path: string, change: (t: AgentTab) => AgentTab) => setTabs((all) => all.map((t) => t.path === path && t.kind === "agent" ? change(t) : t));
   const patchItem = (path: string, change: (t: ItemTab) => ItemTab) => setTabs((all) => all.map((t) => t.path === path && t.kind === "item" ? change(t) : t));
+
+  // ---- item 3 (23 Dec 2026): nobody's work is replaced unseen: files that changed since they were opened ----
+  const saving = useRef(new Map<string, Promise<boolean>>());   // one save at a time for each item
+  const [conflict, setConflict] = useState<SaveConflict | null>(null);
+  const files = useFileChanges(api, {
+    paths: () => tabsRef.current.filter((t) => !t.loading && !saving.current.has(t.path) && !(t.kind === "agent" && t.run && !isFinished(t.run))).map((t) => t.path),
+    onChanged: async (path) => {
+      const now = await readFile(path), tab = tabsRef.current.find((t) => t.path === path);
+      if (!tab) return;
+      if (asSaved(now.content) === tab.saved) { files.note(path, now.hash); return; }   // only written in another form
+      if (isDirty(tab)) { setNotice(tab.name + " was changed somewhere else while you have unsaved changes. When you save, you can compare the two and choose."); return; }
+      showFile(path, now.content, now.hash);
+      setNotice(tab.name + " was changed somewhere else, so it was loaded again.");
+    } });
+  const asSaved = (c: Flow | string) => typeof c === "string" ? c : JSON.stringify(c);
+  /** An item's file as it is now. */
+  const readFile = async (path: string): Promise<{ content: Flow | string; hash?: string }> => {
+    if (path.endsWith(".flow.json")) { const r = await api.openBot(path); return { content: r.flow, hash: r.hash }; }
+    const it = await api.item(path); return { content: it.text, hash: it.hash };
+  };
+  /** An agent read for a tab: its file's hash is kept for the save. */
+  const readBot = async (path: string) => { const r = await api.openBot(path); files.note(path, r.hash); return r.flow; };
+  /** Shows an item's file in its tab as saved; Undo goes back to what the tab showed. */
+  const showFile = (path: string, content: Flow | string, hash?: string) => {
+    files.note(path, hash);
+    if (typeof content === "string") patchItem(path, (t) => ({ ...t, text: content, saved: content, past: [...t.past, t.text].slice(-MAX_UNDO), future: [] }));
+    else patch(path, (t) => ({ ...t, flow: content, saved: JSON.stringify(content), past: [...t.past, t.flow].slice(-MAX_UNDO), future: [], list: null, checked: false,
+      selected: content.steps[0] ? [content.steps[0].id] : [] }));
+  };
+
+  // ---- item 2 (23 Dec 2026): work is never lost: drafts of unsaved changes, and the last saves of each item ----
+  const draftTabs = useMemo(() => tabs.map((t) => ({ path: t.path, content: t.kind === "agent" ? t.flow : t.text, dirty: isDirty(t) })), [tabs]);
+  const drafts = useDrafts(api, draftTabs, { connected: cr.connected, baseOf: (p) => files.base(p),
+    onFail: (e) => setError("Drafts of your unsaved changes cannot be kept, so save your work often. " + errorText(e)),
+    onSetAside: (d) => setNotice("You went on editing, so the unsaved changes from " + whenText(d.at) + " are now under Earlier saves.") });
+  const [earlier, setEarlier] = useState<string | null>(null);   // the item whose earlier saves are shown
+  /** Puts kept content in the editor as one change: not saved yet, and Undo goes back. */
+  const putBack = (path: string, content: Flow | string) => {
+    if (typeof content === "string") patchItem(path, (t) => ({ ...t, text: content, past: [...t.past, t.text].slice(-MAX_UNDO), future: [] }));
+    else patch(path, (t) => ({ ...t, flow: content, past: [...t.past, t.flow].slice(-MAX_UNDO), future: [], list: null, selected: content.steps[0] ? [content.steps[0].id] : [] }));
+  };
 
   // ---- Phase 1.10: the items open when Studio was left come back at the next start (Studio on its own: in the console,
   // its Agents page starts on its list). They are read-only until the toolkits are loaded and each agent's check is back.
@@ -195,13 +248,14 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       for (const n of want) {
         try {
           if (n.type === "bot") {
-            const flow = await api.bot(n.path);
+            const flow = await readBot(n.path);
             setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "agent", path: n.path, name: flow.name || n.name, flow, saved: JSON.stringify(flow), past: [], future: [],
               selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null, loading: true, checking: true }]);
             api.validate(flow).then((found) => patch(n.path, (t) => ({ ...t, problems: found, checked: true, checking: false })),
               () => patch(n.path, (t) => ({ ...t, checking: false })));
           } else {
             const it = await api.item(n.path);
+            files.note(n.path, it.hash);
             setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "item", path: n.path, name: displayName(n), itemType: it.type, text: it.text, saved: it.text, past: [], future: [], loading: true }]);
           }
         } catch { /* moved, deleted or unreadable since: not reopened */ }
@@ -278,7 +332,26 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const step = newStep(action, view, packages);
     edit(swapSubflow(insertOrAdd(view, step, targetId, where, agent.selected), list), [step.id]);
   };
-  const save = async (path: string) => {
+  const save = (path: string): Promise<boolean> => {
+    const before = saving.current.get(path), p = before ? before.then(() => saveNow(path)) : saveNow(path);
+    saving.current.set(path, p);
+    void p.finally(() => { if (saving.current.get(path) === p) saving.current.delete(path); });
+    return p;
+  };
+  /** The save was refused because the file changed: asks what to do, unless it was only written in another form. */
+  const changedElsewhere = async (path: string, again: boolean): Promise<boolean> => {
+    const now = await readFile(path), tab = tabsRef.current.find((t) => t.path === path);
+    if (!tab) return false;
+    if (!again && asSaved(now.content) === tab.saved) { files.note(path, now.hash); return saveNow(path, true); }
+    setConflict({ path, name: tab.name, theirs: now.content, hash: now.hash });
+    return false;
+  };
+  const failSave = async (path: string, e: unknown, again: boolean): Promise<boolean> => {
+    try { if (e instanceof ApiFailure && e.error.code === "STUDIO.CHANGED_ELSEWHERE") return await changedElsewhere(path, again); } catch (unread) { fail(unread); return false; }
+    fail(e); return false;
+  };
+  /** again: the second try after a file only had another form; refused once more, it asks. */
+  const saveNow = async (path: string, again = false): Promise<boolean> => {
     // a field still being typed in (Ctrl+S without leaving it) commits first, then the latest flow is saved
     const focused = document.activeElement as HTMLElement | null;
     if (focused?.closest?.("input, textarea, select")) { focused.blur(); await new Promise((r) => setTimeout(r, 0)); }
@@ -286,20 +359,23 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (!tab) return false;
     if (tab.kind === "item") {
       try {
-        await api.saveItem(path, tab.text);
+        files.note(path, (await api.saveItem(path, tab.text, files.base(path))).hash);
+        drafts.saved(path, tab.text);
         patchItem(path, (t) => ({ ...t, saved: tab.text }));
         setNotice(`Saved ${tab.name}.`);
         return true;
-      } catch (e) { fail(e); return false; }
+      } catch (e) { return failSave(path, e, again); }
     }
     try {
       // item F: references are saved as $name$ (the runner reads the earlier $name and ${name} too)
       const flow = upgradeRefs(tab.flow);
-      const r = await api.saveBot(path, flow);
+      const r = await api.saveBot(path, flow, files.base(path));
+      files.note(path, r.hash);
+      drafts.saved(path, tab.flow);
       patch(path, (t) => ({ ...t, flow: t.flow === tab.flow ? flow : t.flow, saved: JSON.stringify(flow), problems: r.problems ?? [], checked: true }));
       setNotice(r.problems?.length ? `Saved ${tab.name}, with ${r.problems.length} problem${r.problems.length > 1 ? "s" : ""} to check.` : `Saved ${tab.name}.`);
       return true;
-    } catch (e) { fail(e); return false; }
+    } catch (e) { return failSave(path, e, again); }
   };
 
   // Ctrl+K goes to the workspace search, as the console's search
@@ -358,11 +434,11 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const go = (page: string) => {
       if (page === "automation" && !embedded) { setView("automation"); setActive(null); }
       else if (embedded) window.location.hash = "#/" + page;
-      else if (info?.controlRoom) window.location.href = info.controlRoom + "next/#/" + page;
+      else if (consoleAt) window.location.href = consoleAt + "next/#/" + page;
     };
     const nav: PaletteCommand[] = MENU_GROUPS.flatMap((g) => {
       const page = g.pages.find((p) => pages.has(p));
-      return page && (embedded || page === "automation" || info?.controlRoom) ? [{ id: "page:" + g.id, label: g.label, group: "Go to page", run: () => go(page) }] : [];
+      return page && (embedded || page === "automation" || consoleAt) ? [{ id: "page:" + g.id, label: g.label, group: "Go to page", run: () => go(page) }] : [];
     });
     return uniqueCommands([...offeredCommands(), ...shortcutCommands(keep, where), ...nav]);
   };
@@ -375,19 +451,31 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     return () => window.removeEventListener("beforeunload", warn);
   }, [anyDirty]);
 
+  // inside the console, its menu, Back, Public and Sign out ask about unsaved changes first (shell/leaveGuard.ts)
+  const guard = useRef({ save, drafts });
+  guard.current = { save, drafts };
+  useEffect(() => !embedded ? undefined : setLeaveGuard({
+    unsaved: () => tabsRef.current.filter(isDirty).map((t) => t.name),
+    save: async () => {
+      for (const t of tabsRef.current.filter(isDirty)) if (!(await guard.current.save(t.path))) return false;
+      return true;
+    },
+    keep: () => guard.current.drafts.flush(), keepsDrafts: () => guard.current.drafts.seconds > 0 }), []);   // eslint-disable-line react-hooks/exhaustive-deps
+
   const open = async (n: WorkspaceNode, then?: { trail?: Trail[]; select?: string }) => {
     if (n.type !== "bot" && !EDITABLE.includes(n.type)) return;
     if (!tabs.some((t) => t.path === n.path)) {
       if (tabs.length >= MAX_TABS) { setError(`Up to ${MAX_TABS} items can be open. Close one first.`); return; }
       try {
         if (n.type === "bot") {
-          const flow = await api.bot(n.path);
+          const flow = await readBot(n.path);
           // round 2 item 5 (13 Nov 2026): a double-click (and the name's own click) asked for the item two or three times
           // while it loaded, and each added a tab; it is added only if it is not open by now
           setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "agent", path: n.path, name: flow.name || n.name, flow, saved: JSON.stringify(flow), past: [], future: [],
             selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null }]);
         } else {
           const it = await api.item(n.path);
+          files.note(n.path, it.hash);
           setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "item", path: n.path, name: displayName(n), itemType: it.type, text: it.text, saved: it.text, past: [], future: [] }]);
         }
       } catch (e) { fail(e); return; }
@@ -476,7 +564,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (open1 && isDirty(open1)) { setError(open1.name + " has unsaved changes. Save or close it before checking out again."); return; }
     const r = await api.crCheckout(repoPath, version);
     await reloadTree();
-    const flow = await api.bot(r.local);
+    const flow = await readBot(r.local);
     if (tabsRef.current.some((t) => t.path === r.local))
       patch(r.local, (t) => ({ ...t, name: flow.name || t.name, flow, saved: JSON.stringify(flow), past: [], future: [], problems: [], checked: false }));
     else {
@@ -487,13 +575,14 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     setActive(r.local);
     const also = r.cloned?.length ? ` Also copied ${r.cloned.length === 1 ? "the agent" : r.cloned.length + " agents"} it runs (not checked out): ${r.cloned.join(", ")}.` : "";
     setNotice((r.kept ? `Checked out to you. Your private copy ${r.local} has changes that were not checked in, so it was kept as it is.`
+        + (r.behind ? ` It was made from ${r.made_from ? "version " + r.made_from : "an earlier version"}; the latest is version ${r.behind}. Studio asks before your copy replaces it.` : "")
       : `Checked out v${r.version} into your workspace: ${r.local}.`) + also);
   };
   /** A clone or a copy just made in the workspace (item 21): the tree and states are read again, and it opens. */
   const openLocal = async (local: string, note: string) => {
     await reloadTree();
     loadStates();
-    const flow = local.endsWith(".flow.json") ? await api.bot(local) : null;
+    const flow = local.endsWith(".flow.json") ? await readBot(local) : null;
     if (flow && !tabsRef.current.some((t) => t.path === local)) {
       if (tabsRef.current.length >= MAX_TABS) { setNotice(note + " Close an item to open it."); return; }
       setTabs((t) => [...t, { kind: "agent", path: local, name: flow.name || local.split("/").pop()!, flow, saved: JSON.stringify(flow), past: [], future: [],
@@ -557,22 +646,54 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const agent = typeof flow.name === "string" && flow.name ? flow.name : displayName({ name: path.split("/").pop()!, path, type: "bot" });
     return (await api.describeChange({ agent, first: !base, ...outline })).note;
   };
-  /** Check in one item or several (up to 10, from the Private list), the agents ticked in the review first; each is saved first when it has unsaved changes. */
+  /** Check in one item or several (any number, a whole folder too: RU-036), the agents ticked in the review first; each is saved first when it has unsaved changes. */
+  const [checkInProgress, setCheckInProgress] = useState<{ done: number; total: number } | null>(null);
   const checkIn = async (comment: string, live: boolean, withDeps: string[] = []) => {
     const paths = [...withDeps.filter((p) => !(checkingIn ?? []).includes(p)), ...(checkingIn ?? [])];
     const done: string[] = [], failed: string[] = [];
     let last: Awaited<ReturnType<StudioApi["crCheckin"]>> | null = null;
-    for (const path of paths) {
+    const newer: { path: string; error: unknown }[] = [];
+    for (const [i, path] of paths.entries()) {
+      if (paths.length > 1) setCheckInProgress({ done: i, total: paths.length });
       const tab = tabsRef.current.find((t) => t.path === path);
       if (tab && isDirty(tab) && !(await save(path))) { failed.push(path.split("/").pop() + ": not saved"); continue; }
       try { last = await api.crCheckin(path, comment, live); done.push(last.path.split("/").pop()!.replace(/\.(flow|process|form)\.json$/, "") + " v" + last.version); }
-      catch (e) { failed.push(path.split("/").pop() + ": " + (errorText(e))); }
+      catch (e) {
+        if (e instanceof ApiFailure && ["STUDIO.CR_NEWER_VERSION", "CR.CONFLICT"].includes(e.error.code)) newer.push({ path, error: e });
+        else failed.push(path.split("/").pop() + ": " + (errorText(e)));
+      }
     }
+    // one with a newer version in the repository: compare and choose; several: each on its own
+    if (newer.length === 1) await askNewer(newer[0].path, comment, live).catch(() => failed.push(newer[0].path.split("/").pop() + ": " + errorText(newer[0].error)));
+    else failed.push(...newer.map((n) => n.path.split("/").pop() + ": " + errorText(n.error)));
     if (paths.length === 1 && last) setNotice(`Checked in ${last.path} as version ${last.version}` + (last.production_request ? "; it waits for approval before it goes live."
       : last.production ? "; it is now the live version." : "; the live version is unchanged."));
-    else if (done.length) setNotice("Checked in " + done.join(", ") + ".");
-    if (failed.length) setError("Not checked in: " + failed.join("; "));
+    else if (done.length) setNotice("Checked in " + (done.length > 10 ? done.length + " items" : done.join(", ")) + ".");
+    if (failed.length) setError("Not checked in" + (failed.length > 1 ? " (" + failed.length + ")" : "") + ": " + failed.join("; "));
+    setCheckInProgress(null);
     setCheckingIn(null);
+    loadStates();
+  };
+  // item 3: the repository has a newer version than the copy being checked in was made from
+  const [newerVersion, setNewerVersion] = useState<VersionConflict | null>(null);
+  const askNewer = async (path: string, comment: string, live: boolean) => {
+    const repoPath = repoStates[path]?.path ?? path;
+    const top = (await api.crVersions(repoPath)).reduce((a, b) => b.version > a.version ? b : a);
+    const theirs = (await api.crVersion(repoPath, top.version)).flow, mine = (await readFile(path)).content;
+    const isAgent = path.endsWith(".flow.json");   // others (forms, workflows) are compared as text
+    setNewerVersion({ path, name: displayName({ name: path.split("/").pop()!, path, type: isAgent ? "bot" : path.endsWith(".form.json") ? "form" : "process" }),
+      version: top.version, author: top.author, created: top.created, note: top.comment, comment, live,
+      theirs: isAgent ? theirs : JSON.stringify(theirs, null, 2), mine: isAgent || typeof mine !== "string" ? mine : JSON.stringify(JSON.parse(mine), null, 2) });
+  };
+  const replaceNewer = async (c: VersionConflict) => {
+    try {
+      const r = await api.crCheckin(c.path, c.comment, c.live, c.version);
+      setNewerVersion(null);
+      setNotice(`Checked in ${r.path} as version ${r.version}, in place of version ${c.version}` + (r.production_request ? "; it waits for approval before it goes live." : r.production ? "; it is now the live version." : "; the live version is unchanged."));
+    } catch (e) {
+      setNewerVersion(null);
+      if (e instanceof ApiFailure && e.error.code === "CR.CONFLICT") await askNewer(c.path, c.comment, c.live).catch(fail); else fail(e);   // a newer one again: asks about that one
+    }
     loadStates();
   };
   /** Revert edits: the private copy goes back to the checked-out version, and an open tab shows it. */
@@ -581,7 +702,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     try {
       const r = await api.crRevert(local);
       if (tabsRef.current.some((t) => t.path === local)) {
-        const flow = await api.bot(local);
+        const flow = await readBot(local);
         patch(local, (t) => t.kind === "agent" ? { ...t, flow, saved: JSON.stringify(flow), past: [], future: [], problems: [], checked: false } : t);
       }
       setNotice(`Reverted ${local} to the checked-out version ${r.version}.`);
@@ -743,6 +864,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
           {/* item 2 (21 Nov 2026): rename, describe or move the open item from its name */}
           {current && <button type="button" className="st-crumb-edit" aria-label={"Rename " + current.name} title="File properties: name, description, folder"
             onClick={() => setPropsFor(current.path)}><Icon name="textAa" size={13} /></button>}
+          {current && <EarlierSavesButton name={current.name} onOpen={() => setEarlier(current.path)} />}
           {current && repoStates[current.path] && <span className="st-crumb-state" title={FILE_STATUS[repoStates[current.path].status]?.[1]}>{FILE_STATUS[repoStates[current.path].status]?.[0]}</span>}
           {current?.kind === "agent" && (() => {
             const callers = agents.filter((a) => a.path !== current.path && current.flow.id && (a.runs ?? []).includes(current.flow.id));
@@ -811,15 +933,16 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       {notice && !error && <Notice text={notice} onClose={() => setNotice(null)} />}
       <MinorNotices />
       {/* S1: the runner's update waits until OneAgentStudio on its own is closed */}
-      {!embedded && <UpdateNotice api={api} waitingAtStart={!!info?.update_waiting} unsaved={tabs.filter(isDirty).map((t) => t.name)} />}
+      {!embedded && <UpdateNotice api={api} waitingAtStart={!!info?.update_waiting} unsaved={tabs.filter(isDirty).map((t) => t.name)}
+        keepDrafts={drafts.seconds > 0 ? drafts.flush : undefined} />}
 
       <Wrap><div className={embedded ? "st-body st-embedded-body" : "st-body"}>
-        {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={info?.controlRoom ?? null} onView={(v) => { setView(v); setActive(null); }} />}
+        {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={consoleAt} onView={(v) => { setView(v); setActive(null); }} />}
         {agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) && <ActionsPanel packages={packages} onAdd={add} onInsert={insertPicked} simple={simple} onSimple={setSimple}
             snippets={<SnippetsPanel api={api} onInsert={insertSnippet} canInsert={!locked} />} onTrigger={(kind, where) => {
           if (where === "studio") { setAskTrigger({ kind, n: Date.now() }); return; }
           // One CommandCenter's triggers start the agent checked in there: its Create trigger, for this agent
-          const cr = info?.controlRoom;
+          const cr = consoleAt;
           if (!cr) { setNotice("Connect OneAgentStudio to One CommandCenter to add this trigger."); return; }
           const url = (extra: Record<string, string> = {}) => cr + "next/#/triggers?" + new URLSearchParams({ new: kind, bot: agent.path, ...extra }).toString();
           if (kind !== "mouse_clicked") { window.open(url(), "_blank", "noopener"); return; }
@@ -849,6 +972,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                     items={[
                       { key: "rename", label: "Rename…", onSelect: () => setPropsFor(t.path) },
                       { key: "props", label: "File properties…", onSelect: () => setPropsFor(t.path) },
+                      { key: "earlier", label: "Earlier saves…", onSelect: () => setEarlier(t.path) },
                       { key: "show", label: "Show in the Agents list", onSelect: () => { showInList(api, t.path); setActive(null); } },
                       { key: "close", label: "Close", separatorBefore: true, onSelect: () => close(t.path) },
                       { key: "others", label: "Close others", onSelect: () => tabs.filter((x) => x.path !== t.path).forEach((x) => close(x.path)) },
@@ -864,6 +988,12 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
           )}
           {current?.loading && <div className="st-loading-bar" role="status">
             <span className="st-loading-line" aria-hidden="true" />Loading… {current.name} is read-only until its toolkits and checks are ready.</div>}
+          {current && drafts.offers[current.path] && (() => {
+            const saved = current.kind === "agent" ? JSON.parse(current.saved) as Flow : current.saved, path = current.path, d = drafts.offers[path];
+            return <DraftOffer key={"draft:" + path} api={api} draft={d} name={current.name} current={saved} packages={packages} disabled={locked} onError={fail}
+              onRestore={async () => { putBack(path, await drafts.restore(path)); setNotice("Your changes from " + whenText(d.at) + " are back. Save to keep them."); }}
+              onDiscard={() => drafts.discard(path)} />; })()}
+          {!current && <DraftsStrip drafts={Object.values(drafts.offers)} onOpen={openPath} />}
           {agent && isAiAgent(agent.flow) && !asSteps.includes(agent.path)
             ? <AiAgentEditor key={agent.path} api={api} flow={agent.flow} onEdit={(f) => edit(f)} agents={agents} connections={connections}
                 onNewConnection={() => setWizard(true)} run={agent.run} onTry={(request) => go(agent.path, { request }, false)}
@@ -913,7 +1043,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         agent={agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) ? { problems: agent.problems, checked: agent.checked } : null} onProblems={() => window.dispatchEvent(new Event(SHOW_PROBLEMS_EVENT))} />}
 
       {checkingIn && <CheckInDialog api={api} name={checkingIn.length === 1 ? displayName({ name: checkingIn[0].split("/").pop()!, path: checkingIn[0], type: "bot" }) : checkingIn.length + " items"}
-        deps={checkInDeps}
+        deps={checkInDeps} progress={checkInProgress} paths={checkingIn}
         status={cr} home={crHome} onStatus={setCr} onClose={() => setCheckingIn(null)} onCheckIn={checkIn}
         onSuggest={suggestInfo?.available ? suggestNote : undefined}
         suggestOff={suggestInfo && !suggestInfo.available ? suggestInfo.reason || "The AI assistant is not available." : undefined} />}
@@ -925,7 +1055,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       </Dialog>}
       {reverting && <Dialog open onClose={() => setReverting(null)} title={"Revert edits to " + reverting + "?"} width={480}
         footer={<><Button kind="secondary" onClick={() => setReverting(null)}>Cancel</Button><Button kind="danger" onClick={() => revert(reverting)}>Revert edits</Button></>}>
-        <p>Your changes since you checked it out are thrown away, and the private copy goes back to the checked-out version. This cannot be undone.</p>
+        <p>The private copy goes back to the checked-out version. The copy as you last saved it stays under Earlier saves; changes you have not saved are lost.</p>
       </Dialog>}
       <NewFolderDialog parent={newFolderIn} onClose={() => setNewFolderIn(null)}
         onCreate={async (name) => { await api.createFolder(newFolderIn ?? "", name); await reloadTree(); setNewFolderIn(null); }} />
@@ -947,6 +1077,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         const remove = async () => {
           try {
             for (const d of deleting) await api.remove(d.path);
+            drafts.removed((p) => deleting.some((d) => p === d.path || p.startsWith(d.path + "/")));
             setTabs((all) => all.filter((t) => !inside(t)));
             if (active && tabs.some((t) => t.path === active && inside(t))) setActive(null);
             setNotice("Moved " + what + " to the workspace trash.");
@@ -959,9 +1090,31 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
             footer={<><Button kind="secondary" onClick={() => setDeleting(null)}>Cancel</Button><Button kind="danger" icon="trash" onClick={remove}>Move to trash</Button></>}>
             <p>This moves {what} to the workspace's .trash folder. To get it back, move it out of .trash in File Explorer.</p>
             {!one && <ul className="st-delete-list">{deleting.map((d) => <li key={d.path}>{d.type === "folder" ? d.name + " (folder, with everything in it)" : displayName(d)}</li>)}</ul>}
+            <TriggersOf api={api} paths={deleting.map((d) => d.path)} />
             {unsaved.length > 0 && <p className="st-error">{unsaved.map((t) => t.name).join(", ")} {unsaved.length > 1 ? "have" : "has"} unsaved changes, which will be lost.</p>}
           </Dialog>
         );
+      })()}
+
+      {conflict && (() => {
+        const t = tabs.find((x) => x.path === conflict.path);
+        if (!t) return null;
+        const mine = t.kind === "agent" ? t.flow : t.text;
+        return <SaveConflictDialog conflict={conflict} mine={mine} packages={packages} onClose={() => setConflict(null)}
+          onMine={() => { files.note(conflict.path, conflict.hash); setConflict(null); save(conflict.path); }}
+          onTheirs={async () => {
+            setConflict(null);
+            const kept = await drafts.setAside(conflict.path, mine);
+            showFile(conflict.path, conflict.theirs, conflict.hash);
+            setNotice("The other version of " + conflict.name + " is loaded. " + (kept ? "Yours is under Earlier saves." : "Undo brings yours back."));
+          }} />;
+      })()}
+      {newerVersion && <VersionConflictDialog conflict={newerVersion} packages={packages} onClose={() => setNewerVersion(null)} onReplace={() => replaceNewer(newerVersion)} />}
+
+      {earlier && (() => {
+        const t = tabs.find((x) => x.path === earlier);
+        return t ? <EarlierSaves api={api} path={t.path} name={t.name} current={t.kind === "agent" ? t.flow : t.text} packages={packages} locked={lockedWhy(t)} onClose={() => setEarlier(null)}
+          onRestore={(content, from) => { putBack(t.path, content); setEarlier(null); setNotice("The save from " + from + " is back in the editor. Save to keep it, or Undo to go back."); }} /> : null;
       })()}
 
       {closingTab && (
@@ -969,7 +1122,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
           footer={<>
             <Button kind="secondary" onClick={() => setClosing(null)}>Cancel</Button>
             <Button kind="secondary" onClick={() => { setClosing(null); forceClose(closingTab.path); }}>Don't save</Button>
-            <Button kind="primary" onClick={async () => { if (await save(closingTab.path)) { setClosing(null); forceClose(closingTab.path); } }}>Save and close</Button>
+            <Button kind="primary" onClick={async () => { const ok = await save(closingTab.path); setClosing(null); if (ok) forceClose(closingTab.path); }}>Save and close</Button>
           </>}>
           <p>The agent has changes that are not saved. If you close it without saving, they are lost.</p>
         </Dialog>

@@ -96,14 +96,14 @@ public final class RunExplain {
         out.put("log_lines_sent", 0);
 
         // the AI part: only with AI switched on and a model the person may use
-        String language = lang != null && AssistantSettings.LANGUAGES.containsKey(lang) ? lang : null;
+        String language = lang != null && AssistantSettings.isLanguage(lang) ? lang : null;
         AssistantSettings.Effective eff = settings.effective(u, "chat");
         if (language == null) language = eff.language() != null ? eff.language() : "en";
         if (ctx.intSetting("ai_enabled") != 1) { out.put("ai", null); out.put("ai_note", "AI is switched off in One CommandCenter, so only the catalogue's answer is given."); return out; }
         List<Map<String, Object>> messages = List.of(
                 Map.of("role", "system", "content", "You explain to the person who runs an automation why one run of it failed. Use only the facts given; do not "
                         + "invent values, steps or causes that the facts do not support. In at most 120 words of plain language, say what went wrong, the "
-                        + "likely cause, and what to try first. Do not repeat the facts word for word. Answer in " + AssistantSettings.LANGUAGES.get(language) + "."),
+                        + "likely cause, and what to try first. Do not repeat the facts word for word. Answer in " + AssistantSettings.languageName(language) + "."),
                 Map.of("role", "user", "content", JsonLite.write(facts(path, plain, lines))));
         try {
             Map<String, Object> r = models.call(u, eff.connection(), messages, List.of(), "run_explain", 0.2, 600, true, eff.timeoutSeconds(), "Run explanation");

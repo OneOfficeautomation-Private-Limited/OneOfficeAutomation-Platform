@@ -14,7 +14,7 @@ Toolkit `ooa.coded`, version 1.0.0. Run an agent written in Python (main(inputs,
 
 `ooa.coded/run_python_agent` (action)
 
-Run main(inputs, ooa) of a Python module: it gets the inputs, calls toolkit commands through ooa.call(), and returns the outputs.
+Run main(inputs, ooa) of a Python module: it gets the inputs, calls toolkit commands with ooa.call("ooa.csv/read", path="a.csv") (or the inputs as one dictionary), and returns the outputs.
 
 **Settings**
 

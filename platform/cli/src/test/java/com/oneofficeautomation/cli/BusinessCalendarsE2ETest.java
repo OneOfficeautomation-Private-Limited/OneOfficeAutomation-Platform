@@ -56,7 +56,7 @@ class BusinessCalendarsE2ETest {
                   {"id":"2","action":"ooa.datetime/working_days_between","args":{"start":"$start","end":"$due","calendar":"Gulf 2026"},"out":{"result":"n"}},
                   {"id":"3","action":"ooa.datetime/is_working_day","args":{"value":"2026-12-06T00:00:00","calendar":"Gulf 2026"},"out":{"result":"sunday"}}
                  ]}""");
-            h.call("POST", "/api/repo/checkin", admin, Map.of("path", "Ops/Due.flow.json", "flow", flow));
+            h.call("POST", "/api/repo/checkin", admin, Map.of("production", true, "path", "Ops/Due.flow.json", "flow", flow));
             String runId = (String) h.call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Due.flow.json", "device_id", deviceId)).get("run_id");
             assertTrue(EnvironmentLocksE2ETest.until(() -> "success".equals(h.call("GET", "/api/runs/" + runId, admin, null).get("status")), 60000),
                     String.valueOf(h.call("GET", "/api/runs/" + runId, admin, null)));
@@ -72,7 +72,7 @@ class BusinessCalendarsE2ETest {
             Map<String, Object> bad = (Map<String, Object>) JsonLite.parse("""
                 {"kind":"TaskBot","id":"bad_cal","name":"bad_cal","description":"Unknown calendar","variables":[],
                  "steps":[{"id":"1","action":"ooa.datetime/next_working_day","args":{"value":"2026-12-01T00:00:00","calendar":"Nowhere"}}]}""");
-            h.call("POST", "/api/repo/checkin", admin, Map.of("path", "Ops/Bad.flow.json", "flow", bad));
+            h.call("POST", "/api/repo/checkin", admin, Map.of("production", true, "path", "Ops/Bad.flow.json", "flow", bad));
             String badRun = (String) h.call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Bad.flow.json", "device_id", deviceId)).get("run_id");
             assertTrue(EnvironmentLocksE2ETest.until(() -> "failed".equals(h.call("GET", "/api/runs/" + badRun, admin, null).get("status")), 60000));
             assertTrue(JsonLite.write(h.call("GET", "/api/runs/" + badRun, admin, null)).contains("DATETIME.CALENDAR_NOT_FOUND"),

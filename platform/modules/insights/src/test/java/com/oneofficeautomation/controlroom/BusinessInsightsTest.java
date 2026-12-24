@@ -45,6 +45,15 @@ class BusinessInsightsTest {
 
     @AfterAll void stop() { db.close(); }
 
+    /**
+     * Monitor review BU5 (22 Dec 2026): a run keeps the minutes saved and cost it had when it ended, so a rate set later
+     * does not change it. Here the runs are counted again as if they had ended after the rates were set.
+     */
+    void endedNow() {
+        db.update("UPDATE runs SET minutes_saved = NULL, hourly_cost = NULL");
+        cr.figures.rollup.recount(Instant.now().minus(Duration.ofDays(2)), Instant.now().plusSeconds(60));
+    }
+
     void run(String id, String bot, String status, String outputs, Instant created, String item) {
         db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, started, finished, duration_ms, outputs, queue_item_id, cancel_requested, pause_requested) "
                 + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, bot, 1, "dev_x", status, "admin", "manual", created, created, created.plusSeconds(10), 10_000, outputs, item, false, false);
@@ -90,6 +99,7 @@ class BusinessInsightsTest {
     @Test @SuppressWarnings("unchecked") void savingsPerAgentAndQueueEstimatesAndTheGoal() {
         cr.platform.updateSettings(admin, Map.of("default_minutes_saved", 10, "hourly_cost", 600), null);
         cr.platform.setAgentSavings(admin, new HashMap<>(Map.of("path", "Sales/Invoices.flow.json", "minutes_saved", 30, "hourly_cost", 1200, "estimated_runs_month", 100)), null);
+        endedNow();
         Map<String, Object> v = cr.modules.service(Analytics.class).value(admin, Map.of("days", "1"));
         Map<String, Object> inv = ((List<Map<String, Object>>) v.get("agents")).stream().filter(a -> a.get("bot_path").equals("Sales/Invoices.flow.json")).findFirst().orElseThrow();
         assertEquals(60L, inv.get("minutes"), "two runs at its own 30 minutes");
@@ -99,6 +109,7 @@ class BusinessInsightsTest {
 
         // the queue's own minutes count for its item instead of the agent's; the run counts once
         cr.platform.setQueueSavings(admin, "q1", new HashMap<>(Map.of("minutes_saved", 6)), null);
+        endedNow();
         v = cr.modules.service(Analytics.class).value(admin, Map.of("days", "1"));
         inv = ((List<Map<String, Object>>) v.get("agents")).stream().filter(a -> a.get("bot_path").equals("Sales/Invoices.flow.json")).findFirst().orElseThrow();
         assertEquals(36L, inv.get("minutes"), "6 for the queue item and 30 for the other run");
