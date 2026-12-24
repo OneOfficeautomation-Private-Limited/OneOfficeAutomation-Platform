@@ -111,7 +111,7 @@ class MonitorEndToEndFixesTest {
     @Test @Order(3)
     void csvs() throws Exception {
         db.update("INSERT INTO runs (id, bot_path, version, status, inputs, requested_by, source, created, finished, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                "no_runner", "Open/Report.flow.json", 1, "failed", "{}", "admin", "manual", Instant.now(), Instant.now(), false, false);
+                "no_runner", "Open/Report.flow.json", 1, "failed", "{}", "admin", "manual", ControlRoom.now(), ControlRoom.now(), false, false);   // whole milliseconds, as runs are created: the database would round more digits up, past the period's end
         String csv = cr.modules.service(Analytics.class).csv(admin, "run_history", Map.of("days", "1"));
         assertTrue(csv.contains("no_runner"), csv);
         db.update("DELETE FROM runs");
