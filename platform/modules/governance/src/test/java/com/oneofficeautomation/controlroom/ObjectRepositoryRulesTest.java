@@ -81,11 +81,11 @@ class ObjectRepositoryRulesTest {
     @Test void aRunGetsTheRepositoriesItsAgentUses() {
         cr.repoFiles.put(jane, "Shared/SAP.objects.json", "{\"kind\": \"ObjectRepository\", \"applications\": []}".getBytes(StandardCharsets.UTF_8), "application/json", null);
         cr.repoFiles.put(jane, "Other.objects.json", "{\"kind\": \"ObjectRepository\", \"applications\": []}".getBytes(StandardCharsets.UTF_8), "application/json", null);
-        Map<String, Object> files = cr.repoFiles.forJob(PROCESS, "jane", "bot_creator");
+        Map<String, Object> files = cr.repoFiles.forJob(PROCESS, Map.of(), "jane", "bot_creator");
         assertEquals(Set.of("Shared/SAP.objects.json", "Other.objects.json"), files.keySet());
         Map<String, Object> missing = new LinkedHashMap<>(PROCESS);
         missing.put("subflows", List.of(Map.of("name", "X", "steps", List.of(Map.of("id", "z", "action", "ooa.browser/object_action",
                 "args", Map.of("object", Map.of("repository", "Gone.objects.json", "element", "a/b/c")))))));
-        assertThrows(OoaException.class, () -> cr.repoFiles.forJob(missing, "jane", "bot_creator"), "a repository that is not there stops the run before it starts");
+        assertThrows(OoaException.class, () -> cr.repoFiles.forJob(missing, Map.of(), "jane", "bot_creator"), "a repository that is not there stops the run before it starts");
     }
 }
