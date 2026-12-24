@@ -183,4 +183,17 @@ class ImageOcrExcelDesktopPropertiesTest {
         assertTrue(links.body().contains("$wb.UpdateLink($l, 1)"));
         assertEquals(List.of("C:\\a.xlsx", "1"), links.args());
     }
+
+    /** Full product test: Tesseract printed the text of a file that is no picture back as its error. */
+    @Test void aFileThatIsNoPictureIsToldFromOne() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("ooa-ocr-kind");
+        for (String kind : java.util.List.of("png", "jpg", "bmp", "gif", "tif")) {
+            java.nio.file.Path p = dir.resolve("a." + kind);
+            assertTrue(javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB), kind.equals("tif") ? "tiff" : kind, p.toFile()));
+            assertTrue(OcrPackage.looksLikePicture(p), kind);
+        }
+        assertFalse(OcrPackage.looksLikePicture(java.nio.file.Files.writeString(dir.resolve("list.txt"), "a.png")));
+        assertFalse(OcrPackage.looksLikePicture(java.nio.file.Files.createFile(dir.resolve("empty.png"))));
+        assertFalse(OcrPackage.looksLikePicture(dir.resolve("gone.png")));
+    }
 }

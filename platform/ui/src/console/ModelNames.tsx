@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrUser, ModelAlias, ModelConnection, ModelDefault } from "../api/cr";
-import { Button, Field, HelpButton, IconButton, Select, TextInput, type HelpTopic, PageError } from "../components";
+import type { AliasAfterDelete, CrApi, CrUser, ModelAlias, ModelConnection, ModelDefault } from "../api/cr";
+import { Button, Field, HelpButton, IconButton, Select, TextInput, type HelpTopic, PageError, useListState } from "../components";
 import { RefreshButton, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
@@ -34,7 +34,9 @@ export function ModelNames({ api, user, onNotice }: { api: CrApi; user: CrUser; 
   const [def, setDef] = useState<ModelDefault | null>(null);
   const [conns, setConns] = useState<ModelConnection[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  // manage review CN9: the search in the address
+  const filters = useListState({ page: "aliases", keys: ["q"], text: ["q"] });
+  const q = filters.values.q ?? "", setQ = (x: string) => filters.set({ q: x });
   const [open, setOpen] = useState<string | null>(null);   // a name's panel, or "" for a new one
   const manage = user.permissions.includes("connections.manage");
   const load = useCallback(async () => {
@@ -86,6 +88,7 @@ export function ModelNames({ api, user, onNotice }: { api: CrApi; user: CrUser; 
                 {shown.map((a) => (
                   <tr key={a.alias} onClick={rowClick(() => setOpen(a.alias))} className={open === a.alias ? "is-selected" : undefined}>
                     <td><b>{a.alias}</b>{a.missing && <> <span className="cc-pill is-failed">Connection missing</span></>}
+                      {a.unavailable && <> <span className="cc-pill is-disabled">Unavailable</span></>}
                       {chain(a).some((n) => byName.get(n)?.retiring) && <> <span className="cc-pill is-pending">Retiring</span></>}</td>
                     <td><span className="cc-mn-chain">{chain(a).map((n, i) => <span key={n}>{i > 0 && <span className="cc-mn-then" aria-label="then">› </span>}{i === 0 ? <b>{n}</b> : n}</span>)}</span></td>
                     <td>{places(a).map((p, i) => <span key={i}>{i > 0 && " then "}<span className={"cc-pill" + (p === "Local" ? " is-success" : "")}>{p}</span></span>)}</td>
@@ -134,6 +137,10 @@ function NamePanel({ api, alias, conns, manage, onClose, onSaved }: { api: CrApi
     } catch (e) { setError(message(e)); } finally { setSaving(false); }
   };
   const remove = () => api.deleteModelAlias(alias!.alias).then(() => onSaved("Deleted the model name " + alias!.alias + ": services asking for it now use the default connection.", null), (e) => setError(message(e)));
+  // manage review CN7: where callers of a deleted name would go (the default's place and region), and Unavailable instead
+  const [after, setAfter] = useState<AliasAfterDelete | null>(null);
+  useEffect(() => { if (asking && alias) api.aliasAfterDelete(alias.alias).then(setAfter, () => setAfter(null)); }, [api, asking, alias]);
+  const unavailable = (on: boolean) => api.setAliasUnavailable(alias!.alias, on).then(() => onSaved(on ? "Made " + alias!.alias + " unavailable: services asking for it get an error." : alias!.alias + " is available again.", alias!.alias), (e) => setError(message(e)));
   const month = alias?.thisMonth;
   return (
     <section className="cc-mn-side" aria-label={alias ? alias.alias : "New model name"}>
@@ -142,8 +149,12 @@ function NamePanel({ api, alias, conns, manage, onClose, onSaved }: { api: CrApi
         <span className="ov-fill" /><IconButton icon="close" label="Close" onClick={onClose} /></div>
       <div className="cc-mn-side-body">
         {error && <p className="st-alert" role="alert">{error}</p>}
-        {asking && <div className="st-alert" role="alert"><span>Delete {alias!.alias}? Services asking for it use the default connection from then on.</span>
-          <Button kind="danger" onClick={remove}>Delete</Button><Button kind="plain" onClick={() => setAsking(false)}>Cancel</Button></div>}
+        {asking && <div className="st-alert" role="alert"><span>Delete {alias!.alias}? Services asking for it then use the default connection{after?.defaultConnection
+          ? <>, <b>{after.defaultConnection}</b> ({after.local ? "on this network" : "cloud" + (after.data_region || after.region ? ", " + (after.data_region || after.region) : ", region not given")})</> : " (there is none: their calls fail)"}.
+          To stop their calls instead, make the name unavailable.</span>
+          <Button kind="danger" onClick={remove}>Delete</Button><Button kind="secondary" onClick={() => unavailable(true)}>Make unavailable</Button><Button kind="plain" onClick={() => setAsking(false)}>Cancel</Button></div>}
+        {alias?.unavailable && <div className="st-note" role="status"><span>This name is unavailable: services asking for it get an error.</span>
+          {manage && <Button kind="secondary" onClick={() => unavailable(false)}>Make available</Button>}</div>}
         {!alias && <Field label="Name services ask for (a-z, 0-9, . _ -)">{(id) => <TextInput id={id} value={name} placeholder="document-extract" onChange={(e) => setName(e.target.value)} />}</Field>}
         <Field label="Description">{(id) => <TextInput id={id} value={description} disabled={!manage} placeholder="Reads fields from documents" onChange={(e) => setDescription(e.target.value)} />}</Field>
         <Field label="First choice">{(id) => <Select id={id} value={first} disabled={!manage} onChange={(e) => setFirst(e.target.value)} options={options(first)} />}</Field>

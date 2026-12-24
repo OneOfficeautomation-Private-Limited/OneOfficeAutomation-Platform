@@ -31,6 +31,8 @@ class PoliciesTest {
         cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
         admin = RepositoryLifecycleTest.boot(cr);
         jane = RepositoryLifecycleTest.person(cr, admin, "jane", "bot_creator");
+        // a policy names folders that exist (Manage review PO3)
+        for (String f : List.of("Finance", "Audit", "HR", "People")) cr.folders.create(admin, f, null, null);
     }
 
     @AfterAll void stop() { db.close(); }
@@ -77,7 +79,7 @@ class PoliciesTest {
         assertEquals("ok", code(() -> cr.checkin(admin, "Finance/Invoices/Pay.flow.json", RepositoryLifecycleTest.flow("pay"), "v1", true, null)));
         cr.modules.service(Policies.class).delete(admin, (String) strict.get("id"), null);
         assertEquals(2, cr.modules.service(Policies.class).list(admin).size());
-        assertFalse(db.query("SELECT seq FROM audit WHERE action = 'policy.delete'").isEmpty(), "recorded in the Audit Trail");
+        assertFalse(db.query("SELECT seq FROM audit WHERE action = 'policy.delete'").isEmpty(), "recorded in the Audit trail");
     }
 
     /** Phase 2.8: Studio's analysis of an unsaved flow uses the policy of the folder it checks in at, as the gate does. */

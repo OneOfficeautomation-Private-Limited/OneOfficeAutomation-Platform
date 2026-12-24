@@ -47,6 +47,8 @@ public final class DocumentAutomationModule implements CommandCenterModule {
     }
 
     public void start(ModuleContext ctx) {
+        // manage review V3: the service token in config/ooa-docflow.properties is encrypted again when the master key rotates
+        com.oneofficeautomation.controlroom.vault.VaultRotationHooks.register("document-automation", DocFlowConfig.ROTATION);
         // its permissions (administrators have them all; the built-in roles named here too)
         ctx.permission("docs.view", "viewer", "bot_runner", "bot_creator");
         ctx.permission("docs.review", "bot_runner", "bot_creator");
@@ -111,7 +113,10 @@ public final class DocumentAutomationModule implements CommandCenterModule {
             public String completeElsewhere() { return "Open the document to review it: approve or reject it on the review screen"; }
         });
         for (Map.Entry<String, String> e : DocFlowProxy.EVENT_LABELS.entrySet()) ctx.triggerKind(e.getKey(), e.getValue(), DocFlowProxy::triggerConfig);
-        ctx.mcpTools(new McpDocuments(ctx, docflow));
+        McpDocuments documents = new McpDocuments(ctx, docflow);
+        ctx.mcpTools(documents);
+        // Apps A10b: other modules (an app's Send a document button) send documents through the published service
+        ctx.provide(com.oneofficeautomation.controlroom.module.SharedServices.DocumentIntake.class, documents);
         ctx.templatePart(new DocTemplates(ctx, docflow));
         startDocFlow(ctx);
     }

@@ -1,0 +1,2821 @@
+{
+  "$schema": "https://schemas.oneofficeautomation.com/flow/v1.json",
+  "kind": "TaskBot",
+  "id": "ut_powerpoint_wrong_input",
+  "name": "UT PowerPoint - wrong input",
+  "description": "Gives every command of PowerPoint input a person could give by mistake and keeps what it answers.",
+  "tags": [
+    "unit-test",
+    "wrong-input"
+  ],
+  "variables": [
+    {
+      "name": "ut_report",
+      "type": "String",
+      "direction": "output",
+      "default": "",
+      "description": "One line per try: the command, the try and the answer."
+    },
+    {
+      "name": "ut_e",
+      "type": "Dictionary",
+      "direction": "local"
+    },
+    {
+      "name": "w_kind_str_32487",
+      "type": "Any",
+      "direction": "local",
+      "default": "maybe"
+    },
+    {
+      "name": "w_odd_bool_12929",
+      "type": "Any",
+      "direction": "local",
+      "default": true
+    },
+    {
+      "name": "w_empty_int_91289",
+      "type": "Any",
+      "direction": "local",
+      "default": 0
+    },
+    {
+      "name": "w_missing_int_82044",
+      "type": "Any",
+      "direction": "local",
+      "default": -1
+    },
+    {
+      "name": "w_kind_str_47953",
+      "type": "Any",
+      "direction": "local",
+      "default": "twelve"
+    },
+    {
+      "name": "w_kind_str_63840",
+      "type": "Any",
+      "direction": "local",
+      "default": "12"
+    },
+    {
+      "name": "w_odd_int_65276",
+      "type": "Any",
+      "direction": "local",
+      "default": 99999999999
+    },
+    {
+      "name": "w_odd_str_95346",
+      "type": "Any",
+      "direction": "local",
+      "default": "Größe 顧客 <>:|?*"
+    },
+    {
+      "name": "w_empty_str_72910",
+      "type": "Any",
+      "direction": "local",
+      "default": ""
+    },
+    {
+      "name": "w_missing_str_13241",
+      "type": "Any",
+      "direction": "local",
+      "default": "ut-none/not there.xyz"
+    },
+    {
+      "name": "w_empty_dict_32807",
+      "type": "Any",
+      "direction": "local",
+      "default": {
+        "columns": [],
+        "rows": []
+      }
+    },
+    {
+      "name": "w_missing_dict_67970",
+      "type": "Any",
+      "direction": "local",
+      "default": {
+        "columns": [
+          "a"
+        ],
+        "rows": [
+          [
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "name": "w_kind_str_52510",
+      "type": "Any",
+      "direction": "local",
+      "default": "not a table"
+    },
+    {
+      "name": "w_odd_dict_78992",
+      "type": "Any",
+      "direction": "local",
+      "default": {
+        "columns": [
+          "x",
+          "x"
+        ],
+        "rows": [
+          [
+            1
+          ],
+          [
+            1,
+            2,
+            3
+          ]
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/add_slide"
+      },
+      "children": [
+        {
+          "id": "s2",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s3",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s4",
+              "action": "ooa.powerpoint/add_slide",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s5",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/add_slide [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s6",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/add_slide [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/add_slide"
+    },
+    {
+      "id": "s7",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/close"
+      },
+      "children": [
+        {
+          "id": "s8",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s9",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s10",
+              "action": "ooa.powerpoint/close",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s11",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/close [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s12",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/close [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s13",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s14",
+              "action": "ooa.powerpoint/close",
+              "args": {
+                "save": "$w_kind_str_32487$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s15",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/close [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s16",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/close [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s17",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s18",
+              "action": "ooa.powerpoint/close",
+              "args": {
+                "save": "$w_odd_bool_12929$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s19",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/close [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s20",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/close [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/close"
+    },
+    {
+      "id": "s21",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/copy_slide"
+      },
+      "children": [
+        {
+          "id": "s22",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s23",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s24",
+              "action": "ooa.powerpoint/copy_slide",
+              "args": {
+                "slide": "$w_empty_int_91289$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s25",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/copy_slide [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s26",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/copy_slide [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s27",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s28",
+              "action": "ooa.powerpoint/copy_slide",
+              "args": {
+                "slide": "$w_missing_int_82044$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s29",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/copy_slide [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s30",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/copy_slide [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s31",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s32",
+              "action": "ooa.powerpoint/copy_slide",
+              "args": {
+                "slide": "$w_kind_str_47953$",
+                "position": "$w_kind_str_47953$",
+                "source_session": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s33",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/copy_slide [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s34",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/copy_slide [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s35",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s36",
+              "action": "ooa.powerpoint/copy_slide",
+              "args": {
+                "slide": "$w_odd_int_65276$",
+                "position": "$w_odd_int_65276$",
+                "source_session": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s37",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/copy_slide [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s38",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/copy_slide [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/copy_slide"
+    },
+    {
+      "id": "s39",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/create_presentation"
+      },
+      "children": [
+        {
+          "id": "s40",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s41",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s42",
+              "action": "ooa.powerpoint/create_presentation",
+              "args": {
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s43",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/create_presentation [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s44",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/create_presentation [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s45",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s46",
+              "action": "ooa.powerpoint/create_presentation",
+              "args": {
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s47",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/create_presentation [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s48",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/create_presentation [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s49",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s50",
+              "action": "ooa.powerpoint/create_presentation",
+              "args": {
+                "path": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s51",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/create_presentation [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s52",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/create_presentation [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s53",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s54",
+              "action": "ooa.powerpoint/create_presentation",
+              "args": {
+                "path": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s55",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/create_presentation [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s56",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/create_presentation [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/create_presentation"
+    },
+    {
+      "id": "s57",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/delete_slide"
+      },
+      "children": [
+        {
+          "id": "s58",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s59",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s60",
+              "action": "ooa.powerpoint/delete_slide",
+              "args": {
+                "slide": "$w_empty_int_91289$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s61",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/delete_slide [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s62",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/delete_slide [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s63",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s64",
+              "action": "ooa.powerpoint/delete_slide",
+              "args": {
+                "slide": "$w_missing_int_82044$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s65",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/delete_slide [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s66",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/delete_slide [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s67",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s68",
+              "action": "ooa.powerpoint/delete_slide",
+              "args": {
+                "slide": "$w_kind_str_47953$",
+                "count": "$w_kind_str_47953$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s69",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/delete_slide [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s70",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/delete_slide [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s71",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s72",
+              "action": "ooa.powerpoint/delete_slide",
+              "args": {
+                "slide": "$w_odd_int_65276$",
+                "count": "$w_odd_int_65276$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s73",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/delete_slide [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s74",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/delete_slide [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/delete_slide"
+    },
+    {
+      "id": "s75",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/extract_text"
+      },
+      "children": [
+        {
+          "id": "s76",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s77",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s78",
+              "action": "ooa.powerpoint/extract_text",
+              "args": {
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s79",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/extract_text [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s80",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/extract_text [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s81",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s82",
+              "action": "ooa.powerpoint/extract_text",
+              "args": {
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s83",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/extract_text [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s84",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/extract_text [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s85",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s86",
+              "action": "ooa.powerpoint/extract_text",
+              "args": {
+                "path": "$w_kind_str_63840$",
+                "include_notes": "$w_kind_str_32487$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s87",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/extract_text [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s88",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/extract_text [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s89",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s90",
+              "action": "ooa.powerpoint/extract_text",
+              "args": {
+                "path": "$w_odd_str_95346$",
+                "include_notes": "$w_odd_bool_12929$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s91",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/extract_text [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s92",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/extract_text [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/extract_text"
+    },
+    {
+      "id": "s93",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/find_replace_picture"
+      },
+      "children": [
+        {
+          "id": "s94",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s95",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s96",
+              "action": "ooa.powerpoint/find_replace_picture",
+              "args": {
+                "image": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s97",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/find_replace_picture [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s98",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/find_replace_picture [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s99",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s100",
+              "action": "ooa.powerpoint/find_replace_picture",
+              "args": {
+                "image": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s101",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/find_replace_picture [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s102",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/find_replace_picture [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s103",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s104",
+              "action": "ooa.powerpoint/find_replace_picture",
+              "args": {
+                "image": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s105",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/find_replace_picture [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s106",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/find_replace_picture [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s107",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s108",
+              "action": "ooa.powerpoint/find_replace_picture",
+              "args": {
+                "image": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s109",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/find_replace_picture [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s110",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/find_replace_picture [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/find_replace_picture"
+    },
+    {
+      "id": "s111",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/find_replace_text"
+      },
+      "children": [
+        {
+          "id": "s112",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s113",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s114",
+              "action": "ooa.powerpoint/find_replace_text",
+              "args": {
+                "find": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s115",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/find_replace_text [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s116",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/find_replace_text [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s117",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s118",
+              "action": "ooa.powerpoint/find_replace_text",
+              "args": {
+                "find": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s119",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/find_replace_text [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s120",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/find_replace_text [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s121",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s122",
+              "action": "ooa.powerpoint/find_replace_text",
+              "args": {
+                "find": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s123",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/find_replace_text [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s124",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/find_replace_text [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s125",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s126",
+              "action": "ooa.powerpoint/find_replace_text",
+              "args": {
+                "find": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s127",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/find_replace_text [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s128",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/find_replace_text [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/find_replace_text"
+    },
+    {
+      "id": "s129",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/format_text"
+      },
+      "children": [
+        {
+          "id": "s130",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s131",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s132",
+              "action": "ooa.powerpoint/format_text",
+              "args": {
+                "text": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s133",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/format_text [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s134",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/format_text [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s135",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s136",
+              "action": "ooa.powerpoint/format_text",
+              "args": {
+                "text": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s137",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/format_text [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s138",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/format_text [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s139",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s140",
+              "action": "ooa.powerpoint/format_text",
+              "args": {
+                "text": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s141",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/format_text [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s142",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/format_text [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s143",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s144",
+              "action": "ooa.powerpoint/format_text",
+              "args": {
+                "text": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s145",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/format_text [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s146",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/format_text [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/format_text"
+    },
+    {
+      "id": "s147",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/insert_picture"
+      },
+      "children": [
+        {
+          "id": "s148",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s149",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s150",
+              "action": "ooa.powerpoint/insert_picture",
+              "args": {
+                "image": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s151",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_picture [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s152",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_picture [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s153",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s154",
+              "action": "ooa.powerpoint/insert_picture",
+              "args": {
+                "image": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s155",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_picture [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s156",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_picture [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s157",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s158",
+              "action": "ooa.powerpoint/insert_picture",
+              "args": {
+                "image": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s159",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_picture [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s160",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_picture [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s161",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s162",
+              "action": "ooa.powerpoint/insert_picture",
+              "args": {
+                "image": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s163",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_picture [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s164",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_picture [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/insert_picture"
+    },
+    {
+      "id": "s165",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/insert_table"
+      },
+      "children": [
+        {
+          "id": "s166",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s167",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s168",
+              "action": "ooa.powerpoint/insert_table",
+              "args": {
+                "table": "$w_empty_dict_32807$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s169",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_table [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s170",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_table [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s171",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s172",
+              "action": "ooa.powerpoint/insert_table",
+              "args": {
+                "table": "$w_missing_dict_67970$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s173",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_table [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s174",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_table [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s175",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s176",
+              "action": "ooa.powerpoint/insert_table",
+              "args": {
+                "table": "$w_kind_str_52510$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s177",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_table [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s178",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_table [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s179",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s180",
+              "action": "ooa.powerpoint/insert_table",
+              "args": {
+                "table": "$w_odd_dict_78992$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s181",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_table [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s182",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_table [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/insert_table"
+    },
+    {
+      "id": "s183",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/insert_text"
+      },
+      "children": [
+        {
+          "id": "s184",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s185",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s186",
+              "action": "ooa.powerpoint/insert_text",
+              "args": {
+                "text": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s187",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_text [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s188",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_text [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s189",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s190",
+              "action": "ooa.powerpoint/insert_text",
+              "args": {
+                "text": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s191",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_text [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s192",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_text [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s193",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s194",
+              "action": "ooa.powerpoint/insert_text",
+              "args": {
+                "text": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s195",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_text [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s196",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_text [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s197",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s198",
+              "action": "ooa.powerpoint/insert_text",
+              "args": {
+                "text": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s199",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/insert_text [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s200",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/insert_text [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/insert_text"
+    },
+    {
+      "id": "s201",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/open"
+      },
+      "children": [
+        {
+          "id": "s202",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s203",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s204",
+              "action": "ooa.powerpoint/open",
+              "args": {
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s205",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/open [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s206",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/open [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s207",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s208",
+              "action": "ooa.powerpoint/open",
+              "args": {
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s209",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/open [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s210",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/open [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s211",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s212",
+              "action": "ooa.powerpoint/open",
+              "args": {
+                "path": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s213",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/open [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s214",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/open [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s215",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s216",
+              "action": "ooa.powerpoint/open",
+              "args": {
+                "path": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s217",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/open [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s218",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/open [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/open"
+    },
+    {
+      "id": "s219",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/read_text"
+      },
+      "children": [
+        {
+          "id": "s220",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s221",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s222",
+              "action": "ooa.powerpoint/read_text",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s223",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/read_text [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s224",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/read_text [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/read_text"
+    },
+    {
+      "id": "s225",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/save"
+      },
+      "children": [
+        {
+          "id": "s226",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s227",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s228",
+              "action": "ooa.powerpoint/save",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s229",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/save [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s230",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/save [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s231",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s232",
+              "action": "ooa.powerpoint/save",
+              "args": {
+                "path": "$w_kind_str_63840$",
+                "password": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s233",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/save [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s234",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/save [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s235",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s236",
+              "action": "ooa.powerpoint/save",
+              "args": {
+                "path": "$w_odd_str_95346$",
+                "password": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s237",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/save [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s238",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/save [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/save"
+    },
+    {
+      "id": "s239",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/save_as"
+      },
+      "children": [
+        {
+          "id": "s240",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s241",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s242",
+              "action": "ooa.powerpoint/save_as",
+              "args": {
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s243",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/save_as [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s244",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/save_as [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s245",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s246",
+              "action": "ooa.powerpoint/save_as",
+              "args": {
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s247",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/save_as [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s248",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/save_as [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s249",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s250",
+              "action": "ooa.powerpoint/save_as",
+              "args": {
+                "path": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s251",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/save_as [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s252",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/save_as [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s253",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s254",
+              "action": "ooa.powerpoint/save_as",
+              "args": {
+                "path": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s255",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/save_as [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s256",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/save_as [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/save_as"
+    },
+    {
+      "id": "s257",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.powerpoint/slide_count"
+      },
+      "children": [
+        {
+          "id": "s258",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s259",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s260",
+              "action": "ooa.powerpoint/slide_count",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s261",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.powerpoint/slide_count [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s262",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.powerpoint/slide_count [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.powerpoint/slide_count"
+    }
+  ]
+}

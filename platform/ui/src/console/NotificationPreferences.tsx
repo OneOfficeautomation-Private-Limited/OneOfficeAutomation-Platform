@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CrApi, NotificationChannel, NotificationChoice, NotificationDefaults, NotificationPrefs } from "../api/cr";
+import type { CrApi, NotificationChannel, NotificationChoice, NotificationDefaults, NotificationPrefs, SummaryEvery } from "../api/cr";
 import { Button, Dialog, Field, Select, Tabs, TabPanel } from "../components";
 
 /**
@@ -37,7 +37,7 @@ export function NotificationPreferences({ api, onClose }: { api: CrApi; onClose:
     <Dialog open onClose={onClose} title="Notification settings" width={720} footer={<Button onClick={onClose}>Close</Button>}>
       {error && <p role="alert" className="cc-notify-none">{error}</p>}
       {!mine && !error && <p className="cc-notify-none">Loading…</p>}
-      {mine && <p className="cc-nprefs-note">E-mail goes out once an administrator picks a mail account for notifications. Turning everything off for an event stops it reaching you.</p>}
+      {mine && <MailLine mine={mine} onChange={(v) => { setError(null); api.setNotificationPref({ summary_every: v }).then(setMine, fail); }} />}
       {mine && !mine.may_set_defaults && mineTable}
       {mine && mine.may_set_defaults && <Tabs value={tab} onChange={(v) => setTab(v as typeof tab)} label="Whose settings"
         tabs={[{ value: "mine", label: "Mine" }, { value: "everyone", label: "For everyone" }]}>
@@ -46,6 +46,18 @@ export function NotificationPreferences({ api, onClose }: { api: CrApi; onClose:
       </Tabs>}
     </Dialog>
   );
+}
+
+/** N3: whether e-mail can reach the person, and how often their summary comes. */
+function MailLine({ mine, onChange }: { mine: NotificationPrefs; onChange: (v: SummaryEvery) => void }) {
+  const m = mine.mail;
+  const why = !m ? null : !m.ready ? "No e-mail is sent yet: an administrator picks the mail account in Settings › General › Notification e-mails."
+    : !m.has_address ? "Add your e-mail address in My account to get e-mails." : null;
+  return <div className="cc-nprefs-mail">
+    {m && <div className="cc-nprefs-who"><Field label="Summary e-mail">{(id) => <Select id={id} value={m.summary_every} onChange={(e) => onChange(e.target.value as SummaryEvery)}
+      options={[{ value: "daily", label: "Every day at " + String(m.summary_hour).padStart(2, "0") + ":00" }, { value: "hourly", label: "Every hour" }, { value: "off", label: "Off" }]} />}</Field></div>}
+    <p className="cc-nprefs-note">{why ?? "The summary lists what you chose for it since the last one, and comes only when there is something."} Turning everything off for an event stops it reaching you.</p>
+  </div>;
 }
 
 /** Administrators: the defaults for everyone or for a role, each event with its lock. */

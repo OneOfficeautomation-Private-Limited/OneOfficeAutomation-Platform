@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrPerson, CrTeam, CrUser } from "../api/cr";
-import { Button, Field, HelpButton, Select, TextInput, type HelpTopic, reportMinor, PageError } from "../components";
+import { Button, Field, HelpButton, Select, TextInput, type HelpTopic, reportMinor, PageError, useListState } from "../components";
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { csvCell } from "../components/csv";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Teams: groups with team-based access (reviewed 31 Oct 2026): a team is named team:NAME in agent
@@ -13,8 +15,9 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * Laid out as the design plan's list pattern (applied 31 Oct 2026): a count, one toolbar, a ⋯ menu per row.
  * Review round 2 (1 Nov 2026): a team opens as its own page (Members, each opening in Users; Details), deleting asks
  * first in a bar, and each team stays on one line (description and where it is used in full on hover).
+ * Manage review (22 Dec 2026): the search and "only mine" stay in the address (P12); saving sends only the members added
+ * and removed, so two people changing a team at once keep both changes (P8); Used in also names run-as grants (P4).
  */
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const leads = (t: CrTeam) => t.members.filter((m) => m.team_role === "lead").map((m) => m.username);
 
@@ -48,15 +51,17 @@ export function Teams({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   const [teams, setTeams] = useState<CrTeam[] | null>(null);
   const [people, setPeople] = useState<CrPerson[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [mine, setMine] = useState(false);
+  // manage review P12: #/teams?q=…&mine=1 keeps the search, so a link opens the same list
+  const list = useListState({ page: "teams", keys: ["q", "mine"], text: ["q"] });
+  const q = list.values.q ?? "", mine = list.values.mine === "1";
+  const setQ = (v: string) => list.set({ q: v }), setMine = (v: boolean) => list.set({ mine: v ? "1" : "" });
   const [page, setPage] = useState<null | { team: CrTeam | null }>(null);   // a team's own page, in place of the list
   const [asking, setAsking] = useState<CrTeam | null>(null);   // a team to delete, asked first
   const admin = user.permissions.includes("teams.manage");
 
   const load = useCallback(async () => {
     try { setTeams(await api.teams()); setError(null); } catch (e) { setError(message(e)); }
-    if (user.permissions.includes("users.manage")) api.users().then(setPeople, (e) => reportMinor("the list of users", e));
+    if (["users.create", "users.edit", "users.delete", "users.reset"].some((p) => user.permissions.includes(p))) api.users().then(setPeople, (e) => reportMinor("the list of users", e));
   }, [api, user.permissions]);
   useEffect(() => { load(); }, [load]);
 
@@ -165,7 +170,13 @@ function TeamPage({ api, team, admin, me, people, onClose, onDelete, onSaved }:
     try {
       let id = team?.id ?? null;
       if (admin) id = (await api.saveTeam(id, name.trim(), description)).id ?? id;
-      if (canMembers) await api.setTeamMembers(id!, members);
+      if (canMembers && team) {
+        // manage review P8: only what changed, applied to the members as they are now on the server
+        const before = new Map(team.members.map((m) => [m.username, m.team_role]));
+        const add = members.filter((m) => before.get(m.username) !== m.role);
+        const remove = [...before.keys()].filter((u) => !members.some((m) => m.username === u));
+        if (add.length || remove.length) await api.changeTeamMembers(team.id, add, remove);
+      } else if (canMembers && members.length) await api.setTeamMembers(id!, members);
       onSaved((team ? "Saved" : "Created") + " the team " + name.trim() + ".");
     } catch (e) { setError(message(e)); }
   };
@@ -174,7 +185,7 @@ function TeamPage({ api, team, admin, me, people, onClose, onDelete, onSaved }:
   const leadCount = members.filter((m) => m.role === "lead").length;
   const close = <CloseView onClick={onClose} to="the teams" />;
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={team ? "Team " + team.name : "Create team"}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={team ? "Team " + team.name : "Create team"}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Teams</button> ›</span>
         <h1>{team ? team.name : "Create team"}</h1>

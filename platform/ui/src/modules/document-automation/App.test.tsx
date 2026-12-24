@@ -1136,7 +1136,7 @@ describe("Document Automation", () => {
     const region = await table("Processes");
     // 13 Nov 2026 (item 11): ten columns at a time so the table fits; Activity first, Set-up a click away
     const heads = () => within(region).getAllByRole("button").filter((b) => b.className === "df-sort").map((b) => b.textContent!.replace(/ .$/, ""));
-    expect(heads()).toEqual(["Process", "Status", "This month", "Today", "Done", "Straight through", "Waiting for review", "Overdue", "Failed", "Rejected", "Last document"]);
+    expect(heads()).toEqual(["Process", "Status", "This month", "Today", "Done", "Straight through", "To review", "Overdue", "Failed", "Rejected", "Last document"]);
     fireEvent.click(within(region).getByRole("button", { name: "Set-up" }));
     expect(heads()).toEqual(["Process", "Folder", "Status", "Document types", "Comes in from", "Classification", "Extraction engine", "Checks on", "Review", "Delivers to"]);
     const names = () => within(region).getAllByRole("row").slice(1).map((r) => r.querySelector("a")!.textContent);

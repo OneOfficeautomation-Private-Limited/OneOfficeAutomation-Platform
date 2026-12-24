@@ -26,6 +26,14 @@ class DataStorePackageTest {
         assertEquals("6000", String.valueOf(((Map<String, Object>) p.get(ctx, "Suppliers", a).get("record")).get("limit")));
         Map<String, Object> q = p.query(ctx, "Suppliers", List.of(Map.of("field", "limit", "op", ">=", "value", 1000)), "name", false, 100, 0);
         assertEquals(1, q.get("total"));
+        // RU-014: the words the error text names are taken too
+        assertEquals(1, p.query(ctx, "Suppliers", List.of(Map.of("field", "limit", "op", "greater_than", "value", 1000)), null, false, 100, 0).get("total"));
+        assertEquals(1, p.query(ctx, "Suppliers", List.of(Map.of("field", "name", "op", "equals", "value", "globex")), null, false, 100, 0).get("total"));
+        assertEquals(1, p.query(ctx, "Suppliers", List.of(Map.of("field", "name", "op", "not_equals", "value", "globex")), null, false, 100, 0).get("total"));
+        assertEquals(2, p.query(ctx, "Suppliers", List.of(Map.of("field", "limit", "op", "lte", "value", 6000)), null, false, 100, 0).get("total"));
+        ActionException bad = assertThrows(ActionException.class, () -> p.query(ctx, "Suppliers", List.of(Map.of("field", "name", "op", "like", "value", "x")), null, false, 100, 0));
+        assertEquals("DATA.BAD_FILTER", bad.code());
+        assertTrue(bad.suggestedFix().contains("greater_than") && bad.suggestedFix().contains(">="), bad.suggestedFix());
         Map<String, Object> t = (Map<String, Object>) q.get("table");
         assertEquals(Set.of("id", "name", "limit"), new HashSet<>((List<String>) t.get("columns")));
         assertEquals(true, p.delete(ctx, "Suppliers", a).get("deleted"));

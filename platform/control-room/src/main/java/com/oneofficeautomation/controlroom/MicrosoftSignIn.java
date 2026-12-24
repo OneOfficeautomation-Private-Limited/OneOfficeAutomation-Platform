@@ -45,6 +45,8 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
     /** With permission to change the mailbox (mark read, move): asked only when a mail account turns it on. */
     static final String WRITE = " https://graph.microsoft.com/Mail.ReadWrite";
     static final String WRITE_SHARED = " https://graph.microsoft.com/Mail.ReadWrite.Shared";
+    /** Permission to send e-mail as the person (notification e-mails through the mail account): asked only when the account turns it on. */
+    static final String SEND = " https://graph.microsoft.com/Mail.Send";
     /** Personal Microsoft accounts (Outlook.com, Hotmail) have no shared mailboxes. */
     static final String SCOPE_PERSONAL = "openid profile offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read";
     /** Work and school accounts (organizations) or personal ones (consumers): which Microsoft accounts may sign in. */
@@ -103,13 +105,16 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
     public Map<String, Object> start(User u, String audience) throws IOException { return start(u, audience, false); }
 
     /** write: also asks for permission to change the mailbox (Mail.ReadWrite), for mail rules that mark emails read or move them. */
-    public Map<String, Object> start(User u, String audience, boolean write) throws IOException {
+    public Map<String, Object> start(User u, String audience, boolean write) throws IOException { return start(u, audience, write, false); }
+
+    /** send: also asks for permission to send e-mail as the person (Mail.Send), for notification e-mails through the mail account. */
+    public Map<String, Object> start(User u, String audience, boolean write, boolean send) throws IOException {
         if (!AUDIENCES.contains(audience)) throw new OoaException("CR.BAD_INPUT", "audience is organizations (work and school accounts) or consumers (personal Microsoft accounts)");
         if (!ready()) throw new OoaException("CR.MS_SIGNIN", "Sign in with Microsoft is not set up on this server",
                 "An administrator puts the Microsoft app ID in Manage > Settings > E-mail, proxy and SIEM; or use your own app under Show advanced settings.");
         cleanUp();
         String app = appId();
-        String scope = scope(audience) + (write ? WRITE + (audience.equals("consumers") ? "" : WRITE_SHARED) : "");
+        String scope = scope(audience) + (write ? WRITE + (audience.equals("consumers") ? "" : WRITE_SHARED) : "") + (send ? SEND : "");
         Answer a = post("/" + audience + "/oauth2/v2.0/devicecode", Map.of("client_id", app, "scope", scope));
         if (a.status() != 200 || a.json().get("device_code") == null)
             throw new OoaException("CR.MS_SIGNIN", "Microsoft did not start the sign-in: " + a.description(),
@@ -117,9 +122,11 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
         String id = "ms" + hex(12);
         Instant now = Instant.now();
         long expiresIn = number(a.json().get("expires_in"), 900), interval = Math.max(1, number(a.json().get("interval"), 5));
-        cr.db.update("INSERT INTO ms_signins (id, status, started_by, client_id, secret, poll_every, next_poll, expires, created, updated, audience, scopes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                id, "pending", u.username(), app, cr.vault.encrypt(String.valueOf(a.json().get("device_code")), bound(id)),
-                (int) interval, now.plusSeconds(interval), now.plusSeconds(expiresIn), now, now, audience, scope);
+        try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            cr.db.update("INSERT INTO ms_signins (id, status, started_by, client_id, secret, poll_every, next_poll, expires, created, updated, audience, scopes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    id, "pending", u.username(), app, cr.vault.encrypt(String.valueOf(a.json().get("device_code")), bound(id)),
+                    (int) interval, now.plusSeconds(interval), now.plusSeconds(expiresIn), now, now, audience, scope);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", id);
         out.put("userCode", a.json().get("user_code"));
@@ -160,8 +167,10 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
         String account = String.valueOf(claims.getOrDefault("preferred_username", claims.getOrDefault("email", claims.getOrDefault("name", "Microsoft account"))));
         String tenant = String.valueOf(claims.getOrDefault("tid", "organizations"));
         Instant now = Instant.now();
-        cr.db.update("UPDATE ms_signins SET status = 'signed_in', account = ?, tenant = ?, secret = ?, last_error = NULL, updated = ? WHERE id = ?",
-                cut(account, 320), cut(tenant, 80), cr.vault.encrypt(String.valueOf(refresh), bound(id)), now, id);
+        try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            cr.db.update("UPDATE ms_signins SET status = 'signed_in', account = ?, tenant = ?, secret = ?, last_error = NULL, updated = ? WHERE id = ?",
+                    cut(account, 320), cut(tenant, 80), cr.vault.encrypt(String.valueOf(refresh), bound(id)), now, id);
+        }
         if (a.json().get("access_token") != null) tokens.put(id, new Token(String.valueOf(a.json().get("access_token")), now.plusSeconds(number(a.json().get("expires_in"), 3600))));
         return Map.of("status", "signed_in", "account", account);
     }
@@ -198,7 +207,11 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
             throw new IOException("Microsoft sign-in for " + account + " failed: " + a.description());
         }
         Object refresh = a.json().get("refresh_token");
-        if (refresh != null) cr.db.update("UPDATE ms_signins SET secret = ?, last_used = ?, updated = ? WHERE id = ?", cr.vault.encrypt(String.valueOf(refresh), bound(id)), now, now, id);
+        if (refresh != null) {
+            try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+                cr.db.update("UPDATE ms_signins SET secret = ?, last_used = ?, updated = ? WHERE id = ?", cr.vault.encrypt(String.valueOf(refresh), bound(id)), now, now, id);
+            }
+        }
         else cr.db.update("UPDATE ms_signins SET last_used = ? WHERE id = ?", now, id);
         Token fresh = new Token(String.valueOf(a.json().get("access_token")), now.plusSeconds(number(a.json().get("expires_in"), 3600)));
         tokens.put(id, fresh);
@@ -274,6 +287,11 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
     public boolean canWrite(String id) {
         Map<String, Object> r = row(id);
         return r != null && String.valueOf(r.get("scopes")).contains("Mail.ReadWrite");
+    }
+    /** Whether a sign-in may send e-mail as the person (it asked for Mail.Send). */
+    public boolean canSend(String id) {
+        Map<String, Object> r = row(id);
+        return r != null && String.valueOf(r.get("scopes")).contains("Mail.Send");
     }
     /** A sign-in's audience (sign-ins from before personal accounts were offered are work or school ones). */
     static String audienceOf(Map<String, Object> row) { return "consumers".equals(row.get("audience")) ? "consumers" : "organizations"; }

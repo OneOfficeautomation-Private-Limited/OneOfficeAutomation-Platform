@@ -99,9 +99,9 @@ class MfaTest {
         assertEquals("CR.MFA_EXPIRED", assertThrows(OoaException.class, () -> cr.loginMfa(t, "111111", null)).code(), "the fifth wrong code ends the challenge");
         assertEquals(1, ((Number) db.one("SELECT failed FROM users WHERE username = 'erin'").get("failed")).intValue(), "and counts as a failed sign-in");
         // the administrator resets it (a lost phone); local recovery clears it too
-        cr.mfa.reset(admin, "erin", null);
+        cr.mfa.reset(admin, "erin", "Lost phone", null);
         assertNotNull(cr.login("erin", "Erin-Passw0rd-2026", null).get("token"));
-        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> cr.mfa.reset(person("fred"), "erin", null)).code());
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> cr.mfa.reset(person("fred"), "erin", "Lost phone", null)).code());
         String s2 = ((String) cr.mfa.setup(erin, null).get("secret")).replace(" ", "");
         cr.mfa.enable(erin, code(s2), null);
         cr.recoverUser("erin");
@@ -117,7 +117,16 @@ class MfaTest {
         cr.platform.updateSettings(admin, Map.of("mfa_required", 2), null);
         assertTrue(cr.mfa.setupNeeded(gina));
         assertFalse(cr.mfa.setupNeeded(new ControlRoom.User("x", "x", "viewer", "x", false, false, true)), "single sign-on users are left to the identity provider");
-        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> cr.platform.updateSettings(admin, Map.of("mfa_required", 3), null)).code());
+        // G4: level 3, the roles chosen
+        cr.platform.updateSettings(admin, Map.of("mfa_required", 3, "mfa_required_roles", "bot_runner, viewer"), null);
+        assertFalse(cr.mfa.setupNeeded(gina), "a bot creator is not in the list");
+        assertFalse(cr.mfa.setupNeeded(admin));
+        cr.platform.updateSettings(admin, Map.of("mfa_required_roles", "bot_creator,viewer"), null);
+        assertEquals("bot_creator,viewer", cr.platform.setting("mfa_required_roles"));
+        assertTrue(cr.mfa.setupNeeded(gina));
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> cr.platform.updateSettings(admin, Map.of("mfa_required_roles", "nobody"), null)).code());
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> cr.platform.updateSettings(admin, Map.of("mfa_required", 4), null)).code());
+        cr.platform.updateSettings(admin, Map.of("mfa_required", 2, "mfa_required_roles", ""), null);
 
         ControlRoomServer server = new ControlRoomServer(cr, "127.0.0.1", 0);
         server.start();
@@ -147,6 +156,22 @@ class MfaTest {
             server.stop();
             cr.platform.updateSettings(admin, Map.of("mfa_required", 0), null);
         }
+    }
+
+    /** G4: on the cloud (a workspace of a region) administrators must use two-step sign-in until it is changed; on-premises not. */
+    @Test void onTheCloudAdministratorsMustByDefault() throws Exception {
+        Path d = Files.createTempDirectory("ooa-mfa-cloud");
+        Db cdb = Db.embedded(d);
+        try {
+            ControlRoom cloud = new ControlRoom(cdb, d, FirstPartyPackages.registry(), null, new Vault(d), "acme");
+            assertEquals(1, ((Number) cloud.platform.setting("mfa_required")).intValue());
+            assertEquals(0, ((Number) Platform.DEFAULTS.get("mfa_required")).intValue(), "on-premises: optional");
+            ControlRoom.User boss = RepositoryLifecycleTest.boot(cloud);
+            assertTrue(cloud.mfa.setupNeeded(boss));
+            cloud.platform.updateSettings(boss, Map.of("mfa_required", 0), null);
+            assertFalse(cloud.mfa.setupNeeded(boss), "an administrator may change it");
+            cloud.triggerPollers.stop();
+        } finally { cdb.close(); }
     }
 
     ControlRoom.User person(String name) {

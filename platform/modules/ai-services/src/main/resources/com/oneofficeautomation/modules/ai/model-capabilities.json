@@ -1,0 +1,20 @@
+{
+  "about": "What models can do, matched on the model's name (the first entry whose match is in the name, lower case, wins). Data, not code: administrators add or correct entries in Settings > ai_model_catalogue (the same shape), which come first. vision: reads pictures; json: answers in JSON when asked; tools: calls tools; context: tokens it reads at once.",
+  "models": [
+    {"match": "gpt-5", "vision": true, "json": true, "tools": true, "context": 400000},
+    {"match": "gpt-4.1", "vision": true, "json": true, "tools": true, "context": 1000000},
+    {"match": "gpt-4o", "vision": true, "json": true, "tools": true, "context": 128000},
+    {"match": "o4", "vision": true, "json": true, "tools": true, "context": 200000},
+    {"match": "o3", "vision": true, "json": true, "tools": true, "context": 200000},
+    {"match": "gpt-3.5", "vision": false, "json": true, "tools": true, "context": 16000},
+    {"match": "claude", "vision": true, "json": true, "tools": true, "context": 200000},
+    {"match": "gemini", "vision": true, "json": true, "tools": true, "context": 1000000},
+    {"match": "llava", "vision": true, "json": false, "tools": false, "context": 4000},
+    {"match": "vision", "vision": true, "json": true, "tools": false, "context": 128000},
+    {"match": "llama", "vision": false, "json": true, "tools": true, "context": 128000},
+    {"match": "mistral", "vision": false, "json": true, "tools": true, "context": 32000},
+    {"match": "qwen", "vision": false, "json": true, "tools": true, "context": 32000},
+    {"match": "phi", "vision": false, "json": true, "tools": false, "context": 16000},
+    {"match": "embed", "vision": false, "json": false, "tools": false, "context": 8000, "embeddings": true}
+  ]
+}

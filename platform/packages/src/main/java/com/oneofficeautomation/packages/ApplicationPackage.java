@@ -240,7 +240,37 @@ public final class ApplicationPackage {
                 try { Thread.sleep(Math.min(200, Math.max(1, end - System.currentTimeMillis()))); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
             }
         }
+        remember(ctx, pid, program);
         return Map.of("process_id", BigDecimal.valueOf(pid));
+    }
+
+    /** Session key of the programs Start program started in this run: process id to program file name. */
+    static final String STARTED = "ooa.application.started";
+
+    /** RU-054 review: which program a process id was started from, so a window of the same program can be found once it has ended. */
+    @SuppressWarnings("unchecked")
+    public static void remember(ActionContext ctx, long pid, String program) {
+        if (pid <= 0 || program == null || program.isBlank()) return;
+        String name = program.strip().replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1);
+        ((Map<Long, String>) ctx.sessions().computeIfAbsent(STARTED, k -> new java.util.concurrent.ConcurrentHashMap<Long, String>())).put(pid, name);
+    }
+
+    /** The program file name Start program started this process from, or null. */
+    @SuppressWarnings("unchecked")
+    public static String startedProgram(ActionContext ctx, long pid) {
+        return ctx.sessions().get(STARTED) instanceof Map<?, ?> m ? (String) ((Map<Long, String>) m).get(pid) : null;
+    }
+
+    /** True when two program names are the same program: file names compared without case and without .exe. */
+    public static boolean sameProgram(String a, String b) {
+        if (a == null || b == null || a.isBlank() || b.isBlank()) return false;
+        java.util.function.UnaryOperator<String> n = s -> {
+            String x = s.strip().replace('\\', '/');
+            x = x.substring(x.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+            return x.endsWith(".exe") ? x.substring(0, x.length() - 4) : x;
+        };
+        return n.apply(a).equals(n.apply(b));
     }
 
     static Map<String, String> env(Map<String, Object> environment) {

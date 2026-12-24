@@ -46,7 +46,7 @@ public final class KnowledgeBases {
         return out;
     }
 
-    Map<String, Object> byName(String name) {
+    public Map<String, Object> byName(String name) {
         for (Map<String, Object> m : all()) if (String.valueOf(m.get("name")).equalsIgnoreCase(String.valueOf(name).strip()) || String.valueOf(m.get("id")).equals(name)) return m;
         throw new OoaException("CR.NOT_FOUND", "No knowledge base '" + name + "'", "Make it in Build > Knowledge bases first.");
     }
@@ -61,12 +61,98 @@ public final class KnowledgeBases {
         } catch (IOException e) { throw new OoaException("CR.IO", "Cannot save the knowledge base: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there."); }
     }
 
-    public List<Map<String, Object>> list(User by) { ctx.require(by, "repo.view", "see knowledge bases"); return all(); }
+    /** The list: each base with its settings (defaults where none are set) and its sources' counts. */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> list(User by) {
+        ctx.require(by, "repo.view", "see knowledge bases");
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> m : all()) {
+            Map<String, Object> r = new LinkedHashMap<>(m);
+            r.put("settings", KnowledgeSettings.of(m).toMap());
+            r.put("web_pages", m.getOrDefault("web_pages", List.of()));
+            out.add(r);
+        }
+        return out;
+    }
+
+    /** Changes a base's meta.json under the lock: the change gets the current copy and returns what to keep. */
+    synchronized Map<String, Object> change(String id, java.util.function.UnaryOperator<Map<String, Object>> edit) {
+        Map<String, Object> m = edit.apply(new LinkedHashMap<>(byName(id)));
+        save(m);
+        return m;
+    }
+
+    Path folder(Map<String, Object> kb) { return root.resolve((String) kb.get("id")); }
+
+    /** Keeps a new index for a base (from a run's Build index, or a refresh from its sources), with who made it. */
+    synchronized void storeIndex(Map<String, Object> kb, byte[] gz, Object passages, Object documents, Map<String, Object> by) throws IOException {
+        if (gz.length > MAX_BYTES) throw new OoaException("CR.TOO_LARGE", "A knowledge base is up to 200 MB", "Split the documents over more than one knowledge base.");
+        Path index = root.resolve((String) kb.get("id")).resolve("index.json.gz");
+        Files.createDirectories(index.getParent());
+        Path tmp = index.resolveSibling("index.json.gz.tmp");
+        Files.write(tmp, gz);
+        Files.move(tmp, index, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        Map<String, Object> nm = new LinkedHashMap<>(byName((String) kb.get("id")));
+        nm.put("sha256", sha(gz)); nm.put("bytes", gz.length); nm.put("passages", passages); nm.put("documents", documents);
+        nm.put("updated", Instant.now().toString());
+        nm.remove("updated_by_run"); nm.remove("updated_by_agent"); nm.remove("updated_by");
+        nm.putAll(by);
+        save(nm);
+    }
+
+    /** X5: a base's settings (not its documents) as one file, to make the same base in another One CommandCenter. */
+    public Map<String, Object> export(User by, String id, String ip) {
+        ctx.require(by, "repo.view", "see knowledge bases");
+        Map<String, Object> m = byName(id);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("format", "ooa-knowledge-base-settings"); out.put("format_version", 1);
+        out.put("name", m.get("name")); out.put("folder", m.get("folder")); out.put("description", m.getOrDefault("description", ""));
+        out.put("settings", KnowledgeSettings.of(m).toMap());
+        List<Object> pages = new ArrayList<>();
+        if (m.get("web_pages") instanceof List<?> l) for (Object o : l) if (o instanceof Map<?, ?> p) pages.add(p.get("url"));
+        out.put("web_pages", pages);
+        out.put("exported", Instant.now().toString());
+        ctx.audit(by.username(), "knowledge.export", "knowledge_base", (String) m.get("id"), Map.of("name", m.get("name")), "ok", ip);
+        return out;
+    }
+
+    /** X5: makes a base from an exported settings file (its documents are added and refreshed here). */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> importSettings(User by, Map<String, Object> b, String ip) {
+        ctx.require(by, "knowledge.manage", "manage knowledge bases");
+        if (!(b.get("file") instanceof Map<?, ?> f) || !"ooa-knowledge-base-settings".equals(f.get("format")))
+            throw new OoaException("CR.BAD_INPUT", "This is not a knowledge base settings file", "Choose a file made with Export on a knowledge base's menu.");
+        String name = b.get("name") instanceof String n && !n.isBlank() ? n : String.valueOf(f.get("name"));
+        KnowledgeSettings settings = f.get("settings") instanceof Map<?, ?> sm ? KnowledgeSettings.check(sm) : KnowledgeSettings.defaults();
+        Map<String, Object> made = save(by, null, Map.of("name", name, "folder", f.get("folder") == null ? "" : f.get("folder"), "description", f.get("description") == null ? "" : f.get("description")), ip);
+        List<Object> pages = new ArrayList<>();
+        if (f.get("web_pages") instanceof List<?> l) for (Object o : l) {
+            String url = String.valueOf(o).strip();
+            if (url.matches("(?i)https?://\\S{1,2000}")) pages.add(new LinkedHashMap<>(Map.of("url", url, "added", Instant.now().toString(), "by", by.username())));
+        }
+        Map<String, Object> out = change((String) made.get("id"), m -> { m.put("settings", settings.toMap()); m.put("web_pages", pages); return m; });
+        ctx.audit(by.username(), "knowledge.import", "knowledge_base", (String) made.get("id"), Map.of("name", name), "ok", ip);
+        return out;
+    }
+
+    /** X1/B22: the settings of one base, saved by someone who manages knowledge bases. */
+    public Map<String, Object> saveSettings(User by, String id, Map<String, Object> b, String ip) {
+        ctx.require(by, "knowledge.manage", "manage knowledge bases");
+        KnowledgeSettings s = KnowledgeSettings.check(b);
+        Map<String, Object> out = change(id, m -> {
+            m.put("settings", s.toMap());
+            // a scheduled refresh runs as the person who set the schedule (their model connections, their rights)
+            if (!"off".equals(s.refresh())) m.put("refresh_as", by.username()); else m.remove("refresh_as");
+            return m;
+        });
+        ctx.audit(by.username(), "knowledge.settings", "knowledge_base", (String) out.get("id"), s.toMap(), "ok", ip);
+        return out;
+    }
 
     public synchronized Map<String, Object> save(User by, String id, Map<String, Object> b, String ip) {
         ctx.require(by, "knowledge.manage", "manage knowledge bases");
         String name = b.get("name") == null ? "" : String.valueOf(b.get("name")).strip();
-        if (!name.matches("[A-Za-z0-9 _.-]{1,80}") || name.contains("..")) throw new OoaException("CR.BAD_INPUT", "Give the knowledge base a name of up to 80 letters, digits, spaces and _ . -");
+        if (!name.matches("[" + com.oneofficeautomation.controlroom.repository.RepoNames.LETTERS + " _.-]{1,80}") || name.contains("..")) throw new OoaException("CR.BAD_INPUT", "Give the knowledge base a name of up to 80 letters, digits, spaces and _ . -");
         String folder = b.get("folder") == null || String.valueOf(b.get("folder")).isBlank() ? "" : ctx.normalizeFolder(String.valueOf(b.get("folder")));
         String desc = b.get("description") == null ? "" : String.valueOf(b.get("description")).strip();
         if (desc.length() > 1000) throw new OoaException("CR.BAD_INPUT", "The description is up to 1,000 characters");
@@ -99,32 +185,54 @@ public final class KnowledgeBases {
         String folder = String.valueOf(m.get("folder"));
         if (!folder.isEmpty() && !String.valueOf(run.get("bot_path")).startsWith(folder + "/"))
             throw new OoaException("CR.FORBIDDEN", "The knowledge base " + m.get("name") + " is only for agents in " + folder, "Run the agent from the folder the knowledge base is for, or ask an administrator to share it more widely.");
-        Path index = root.resolve((String) m.get("id")).resolve("index.json.gz");
         try {
             if ("publish".equals(r.get("op"))) {
                 byte[] gz = Base64.getDecoder().decode(String.valueOf(r.get("content")));
-                if (gz.length > MAX_BYTES) throw new OoaException("CR.TOO_LARGE", "A knowledge base is up to 200 MB", "Split the documents over more than one knowledge base.");
-                synchronized (this) {
-                    Path tmp = index.resolveSibling("index.json.gz.tmp");
-                    Files.write(tmp, gz);
-                    Files.move(tmp, index, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                    Map<String, Object> nm = new LinkedHashMap<>(byName((String) m.get("id")));
-                    nm.put("sha256", sha(gz)); nm.put("bytes", gz.length); nm.put("passages", r.get("passages")); nm.put("documents", r.get("documents"));
-                    nm.put("updated", Instant.now().toString()); nm.put("updated_by_run", run.get("id")); nm.put("updated_by_agent", run.get("bot_path"));
-                    save(nm);
-                }
+                storeIndex(m, gz, r.get("passages"), r.get("documents"), Map.of("updated_by_run", run.get("id"), "updated_by_agent", run.get("bot_path")));
                 ctx.audit("agent:" + run.get("bot_path"), "knowledge.publish", "knowledge_base", (String) m.get("id"), Map.of("passages", String.valueOf(r.get("passages")), "run", run.get("id")), "ok", null);
                 return Map.of("ok", true);
             }
-            if (!Files.isRegularFile(index)) throw new OoaException("KNOWLEDGE.EMPTY", "The knowledge base " + m.get("name") + " has no index yet", "Run its indexing agent (Build index with this knowledge base).");
-            if (String.valueOf(m.get("sha256")).equals(r.get("sha256"))) return Map.of("not_modified", true, "sha256", m.get("sha256"));
+            // B25: documents limited to a folder are left out for agents outside it
+            String path = String.valueOf(run.get("bot_path"));
+            return fetch(m, r.get("sha256"), f -> path.startsWith(f + "/"));
+        } catch (IOException e) { throw new OoaException("CR.IO", "Cannot use the knowledge base: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there.", true, null); }
+    }
+
+    /** A base's index for whoever asks it (a run, or the page's Ask box): {not_modified} when the asker has this SHA-256 already. */
+    Map<String, Object> fetch(Map<String, Object> m, Object haveSha) { return fetch(m, haveSha, f -> true); }
+
+    /**
+     * The index as the asker may have it (B25): passages of documents limited to a folder the asker may not use
+     * (mayUse says, for a folder) are left out, so the asker gets a smaller index of its own, with its own SHA-256.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> fetch(Map<String, Object> m, Object haveSha, java.util.function.Predicate<String> mayUse) {
+        Path index = root.resolve((String) m.get("id")).resolve("index.json.gz");
+        if (!Files.isRegularFile(index)) throw new OoaException("KNOWLEDGE.EMPTY", "The knowledge base " + m.get("name") + " has no index yet", "Run its indexing agent (Build index with this knowledge base).");
+        Set<String> hidden = new HashSet<>();
+        if (m.get("restricted") instanceof Map<?, ?> r) for (Map.Entry<?, ?> e : r.entrySet()) if (!mayUse.test(String.valueOf(e.getValue()))) hidden.add(String.valueOf(e.getKey()));
+        if (hidden.isEmpty() && haveSha != null && !String.valueOf(haveSha).isEmpty() && String.valueOf(m.get("sha256")).equals(haveSha)) return Map.of("not_modified", true, "sha256", m.get("sha256"));
+        try {
             byte[] gz = Files.readAllBytes(index);
+            if (!hidden.isEmpty()) {
+                Map<String, Object> idx;
+                try (java.io.InputStream in = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(gz))) {
+                    idx = (Map<String, Object>) com.oneofficeautomation.sdk.JsonLite.parse(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+                List<Object> chunks = new ArrayList<>((List<Object>) idx.getOrDefault("chunks", List.of()));
+                chunks.removeIf(o -> o instanceof Map<?, ?> c && hidden.contains(String.valueOf(c.get("source"))));
+                idx.put("chunks", chunks);
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                try (java.util.zip.GZIPOutputStream out = new java.util.zip.GZIPOutputStream(buf)) { out.write(com.oneofficeautomation.sdk.JsonLite.write(idx).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                gz = buf.toByteArray();
+                if (haveSha != null && sha(gz).equals(haveSha)) return Map.of("not_modified", true, "sha256", haveSha);
+            }
             return Map.of("sha256", sha(gz), "content", Base64.getEncoder().encodeToString(gz));
         } catch (IOException e) { throw new OoaException("CR.IO", "Cannot use the knowledge base: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there.", true, null); }
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> cast(Map<?, ?> m) { return (Map<String, Object>) m; }
+    static Map<String, Object> cast(Map<?, ?> m) { return (Map<String, Object>) m; }
 
     static String sha(byte[] b) {
         try { return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(b)); }

@@ -6,6 +6,7 @@
 .cc-signin { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--ui-soft); }
 .cc-signin-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; padding: 24px; border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius); background: var(--ui-bg); color: var(--ui-text); }
+.cc-signin-card > .ui-btn { justify-content: center; }   /* a full-width button reads from its middle (L4-13) */
 .cc-signin-brand { font-size: 15px; margin-bottom: 4px; }
 .cc-signin-env { margin-bottom: 6px; }
 /* which One CommandCenter this is (Settings > General): white text on a solid colour, each at least 4.5:1 (tools/check-contrast.mjs) */
@@ -54,7 +55,7 @@
 .cc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12.5px; color: var(--ui-text-2); }
 .cc-legend .cc-seg { width: 10px; height: 10px; border-radius: 2px; }
 .cc-pad { padding: 16px 20px; }
-/* Agent Activity */
+/* Agent activity */
 .cc-sums { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 20px 0; }
 .cc-sum { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 150px; padding: 8px 12px; border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius); background: var(--ui-bg); color: var(--ui-text); font: inherit; text-align: left; cursor: pointer; }
@@ -114,9 +115,16 @@ pre.cc-log { white-space: pre-wrap; word-break: break-word; }
 .cc-describe { display: grid; gap: 6px; margin: 8px 0; }
 .cc-shot { display: block; max-width: 100%; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius); margin: 6px 0; }
 .cc-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+/* run review S9: four short fields in a row (dates and times), two on a narrow screen */
+.cc-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; }
+/* run review S12: three fields in a row (schedule rules) */
+.cc-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+@media (max-width: 1100px) { .cc-grid3 { grid-template-columns: 1fr 1fr; } }
 /* a group of fields turned off together (read-only ideas) */
 @media (max-width: 640px) {
 .cc-grid2 { grid-template-columns: 1fr; }
+.cc-grid4 { grid-template-columns: 1fr 1fr; }
+.cc-grid3 { grid-template-columns: 1fr; }
 }
 .cc-status.is-active { color: var(--ui-success); }
 .cc-status.is-locked { color: var(--ui-error-text); }
@@ -131,7 +139,7 @@ pre.cc-log { white-space: pre-wrap; word-break: break-word; }
 .cc-meter > span { display: block; height: 100%; background: var(--ui-success); }
 .cc-meter > span.is-high { background: var(--ui-warning-text); }
 .cc-meter > span.is-full { background: var(--ui-error-text); }
-/* Model Connections and Model names (1 Dec 2026, boards "DDI · Model Connections A" and "Model names A"): the retiring strip
+/* Model connections and Model names (1 Dec 2026, boards "DDI · Model connections A" and "Model names A"): the retiring strip
    (text 14:1 on its fill), secondary text, the Runs line in the form, and the model name's side panel */
 .cc-mc-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e3c48a; border-radius: var(--ui-radius);
   background: var(--ui-running-bg); color: var(--ui-text); font-size: 13.5px; }
@@ -182,7 +190,7 @@ pre.cc-log { white-space: pre-wrap; word-break: break-word; }
 .cc-tpl h3 { margin: 0; font-size: 14px; }
 .cc-tpl p { margin: 0; }
 .cc-tpl button { justify-self: start; }
-/* Agent Repository: the folder tree beside the agents */
+/* Agent repository: the folder tree beside the agents */
 .cc-repo { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
 .cc-repo-tree { display: grid; gap: 1px; padding: 10px 8px; position: sticky; top: 0; max-height: calc(100vh - 120px); overflow-y: auto; border-right: 1px solid var(--ui-divider); background: var(--ui-bg); }
 .cc-repo-tree .cc-settings-tab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -211,7 +219,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .cc-card-head h2 { margin: 0; }
 .cc-pad-x { margin: 0 20px; }
-.cc-ops-lists { margin: 10px 20px 16px; }
+.cc-ops-lists { margin: 10px 0 16px; }
 .cc-cap-runners { margin: 10px 20px 0; }
 .cc-val-only { align-self: center; margin-left: 12px; font-size: 12.5px; }
 .cc-qi-foot { margin: 0; padding: 6px 12px; border-top: 1px solid var(--ui-line, var(--ui-divider)); }
@@ -234,6 +242,8 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-advice { margin-top: 10px; margin-bottom: 0; padding: 8px 12px; border: 1px solid var(--ui-border); border-left: 4px solid var(--ui-accent); border-radius: var(--ui-radius); background: var(--ui-bg); color: var(--ui-text); }
 /* Operational Insights > Work queue insights */
 .cc-advice-list { list-style: none; display: grid; gap: 4px; }
+.cc-app .cc-advice-list > li { display: block; padding: 0; border: 0; }   /* sentences, not the rows of a .cc-list page */
+.cc-app .cc-advice-list.cc-pad-x { margin-left: 0; margin-right: 0; }
 .cc-hbars-two li { grid-template-columns: 50px 1fr auto; }
 .cc-hbar-pair { display: grid; gap: 2px; }
 .cc-hbar-fill.is-done { background: var(--ui-success); }
@@ -241,8 +251,8 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-pie-1 { fill: #2e8b57; background: #2e8b57; }
 .cc-pie-2 { fill: #bd7a1c; background: #bd7a1c; }
 .cc-pie-3 { fill: #8a94a3; background: #8a94a3; }
-/* Agent Repository: export, import, code analysis, files */
-.cc-pick { max-height: 220px; overflow-y: auto; display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius); background: var(--ui-bg); }
+/* Agent repository: export, import, code analysis, files */
+.cc-pick { flex: none; max-height: 220px; overflow-y: auto; display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius); background: var(--ui-bg); }
 .cc-promote { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius); background: var(--ui-soft); }
 .cc-param { display: inline-flex; align-items: center; gap: 6px; margin: 2px 8px 2px 0; color: var(--ui-text-2); }
 .cc-param .ui-input { width: 160px; }
@@ -373,7 +383,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 }
 .ov-ph { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
 .ov-ph h2 { margin: 0; font-size: 13px; font-weight: 600; }
-.ov-tabs { display: flex; align-items: stretch; height: 40px; padding: 0 4px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); overflow-x: auto; }
+.ov-tabs { display: flex; align-items: stretch; height: 40px; min-height: 32px; padding: 0 4px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); overflow-x: auto; }
 .ov-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ui-text); font: inherit; cursor: pointer; white-space: nowrap; }
 .ov-tab[aria-selected="true"] { border-bottom-color: var(--ui-accent); font-weight: 600; }
 .ov-cnt { min-width: 18px; height: 18px; line-height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--ui-selected); color: var(--ui-pill-text); font-size: 12px; font-weight: 700; text-align: center; }
@@ -397,6 +407,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-list-search .ui-input { width: 260px; }
 .cc-chip .ui-input { border-color: var(--ui-field); }
 .cc-chip.is-on .ui-input { border-color: var(--ui-accent); background: var(--ui-selected); color: var(--ui-pill-text); font-weight: 600; }
+.cc-groupby { flex: none; }   /* read whole: the other filters give way */
 .cc-list-right { display: flex; align-items: center; gap: 2px; }
 .cc-list-icon { width: var(--ui-h); height: var(--ui-h); box-sizing: border-box; border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent; color: var(--ui-text);
   display: inline-flex; align-items: center; justify-content: center; font: 600 15px/1 var(--ui-font); cursor: pointer; }
@@ -404,6 +415,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-list-icon:disabled { opacity: .45; cursor: default; }
 .cc-list-icon.is-row { width: 26px; height: 26px; }
 .cc-list-panel { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); min-width: 0; overflow: hidden; }
+.cc-panel-text { padding: 0 14px 4px; }   /* a panel of text and buttons, not a table */
 .cc-list-bulk { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; background: var(--ui-selected); border-bottom: 1px solid var(--ui-border); flex-wrap: wrap; }
 .cc-list-bulk strong { color: var(--ui-pill-text); }
 .cc-list-bulk .ui-btn { height: var(--ui-h); }
@@ -412,6 +424,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-list-table th { text-align: left; font-size: 12.5px; font-weight: 600; padding: 0 12px; height: 30px; background: var(--ui-tint); border-bottom: 1px solid var(--ui-line, var(--ui-divider)); line-height: 1.2; }
 /* wraps only when the list is short of room */
 .cc-list-table td { padding: 0 12px; height: 32px; border-bottom: 1px solid var(--ui-divider); white-space: nowrap; }
+.cc-list-table td.cc-none[colspan] { white-space: normal; padding-block: 6px; }   /* an empty list's sentence is read whole */
 .cc-list-table tbody tr { cursor: pointer; }
 .cc-list-table tbody tr:hover td { background: var(--ui-row-hover); }
 .cc-list-table tbody tr.is-selected td { background: var(--ui-tint); }
@@ -460,9 +473,9 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-mx tbody tr { border-bottom: 1px solid var(--ui-divider); }
 .cc-mx-ic { display: inline-flex; width: 20px; height: 20px; border-radius: 5px; color: #ffffff; font-size: 10px; font-weight: 700; align-items: center; justify-content: center; margin-right: 8px; vertical-align: -5px; }
 .cc-mx-ct { display: block; margin: 1px 0 0 28px; font-weight: 400; font-size: 12.5px; color: var(--ui-text-3); }
-.cc-mx-ln { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-height: 22px; white-space: nowrap; cursor: pointer; }
-.cc-mx-ln input { accent-color: var(--ui-accent); margin: 0; }
-.cc-mx .cc-risk { margin-left: 0; height: 16px; line-height: 16px; border: 0; border-radius: 3px; background: var(--ui-error-bg); font-weight: 600; }
+.cc-mx-ln { display: flex; align-items: flex-start; gap: 7px; padding: 2px 0; line-height: 18px; white-space: normal; cursor: pointer; }   /* the name breaks beside its tick box (L3-04) */
+.cc-mx-ln input { flex: none; accent-color: var(--ui-accent); margin: 2px 0 0; }
+.cc-mx .cc-risk { flex: none; margin-left: 0; white-space: nowrap; height: 16px; line-height: 16px; border: 0; border-radius: 3px; background: var(--ui-error-bg); font-weight: 600; }
 .cc-mx-seg { display: inline-flex; }
 .cc-mx-seg button { height: 22px; padding: 0 8px; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text); font: 12px var(--ui-font); cursor: pointer; }
 .cc-mx-seg button:first-child { border-radius: 4px 0 0 4px; }
@@ -498,7 +511,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .ov-panel .cc-install { margin: 0; padding: 10px 12px; max-width: none; }
 .cc-pill-inline { margin-left: 6px; }
 .cc-list .ov-panel .cc-list-table tbody tr:last-child td { border-bottom: 0; }
-/* Audit Trail (design plan step 5, approved on the canvas 31 Oct 2026): day groups, plain words with an area icon, who
+/* Audit trail (design plan step 5, approved on the canvas 31 Oct 2026): day groups, plain words with an area icon, who
    with initials, a record in a side panel beside the list */
 .cc-au-day td { height: 26px; background: var(--ui-tint); color: var(--ui-text-2); font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
 .cc-au-ic { display: inline-flex; width: 20px; height: 20px; border-radius: 5px; color: #ffffff; font-size: 10px; font-weight: 700; align-items: center; justify-content: center; margin-right: 8px; vertical-align: -5px; flex: none; }
@@ -580,6 +593,8 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-set-name { display: block; font-weight: 600; }
 .cc-set-name mark { background: #fff1b8; color: inherit; }
 .cc-set-hint { margin-top: 1px; font-size: 12.5px; color: var(--ui-text-2); }
+/* manage review PL3: a setting's history, a quiet link under its name */
+.cc-set-hist { font-size: 12px; margin-top: 1px; }
 .cc-set-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .cc-set-ctl > .ui-input, .cc-set-ctl > select, .cc-set-ctl > textarea { flex: 1 1 200px; min-width: 0; }
 .cc-set-ctl > .ui-input.cc-set-num { flex: 0 0 96px; width: 96px; }
@@ -598,7 +613,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-set-extras:empty { display: none; }
 .cc-set-save { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--ui-running-bg); border-top: 1px solid var(--ui-line, var(--ui-divider)); position: sticky; bottom: 0; }
 .cc-set-foot { margin: 0; padding: 10px 16px; font-size: 12.5px; color: var(--ui-text-2); }
-/* AI assistants (S2, 20 Nov 2026): a tab per assistant, its note, and lists to tick (models, Prompt Skills) */
+/* AI assistants (S2, 20 Nov 2026): a tab per assistant, its note, and lists to tick (models, Prompt skills) */
 .cc-set-form > .ui-tabs > .ui-tab-list { padding: 0 12px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
 .cc-set-tablabel { display: inline-flex; align-items: center; gap: 7px; }
 .cc-set-tablabel .cc-set-badge { margin-left: 2px; }
@@ -634,7 +649,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-app .cc-list .cc-filters, .cc-app .cc-list .cc-bar { padding-left: 0; padding-right: 0; }
 .cc-app .cc-list .cc-table-wrap { margin: 0; }
 .cc-app .cc-list .st-page-tabs { padding: 0; }
-/* Agent Activity (design plan step 7, approved on the canvas 31 Oct 2026): summary figures as one strip, why each run ended,
+/* Agent activity (design plan step 7, approved on the canvas 31 Oct 2026): summary figures as one strip, why each run ended,
    and a run in a side panel beside the list */
 .cc-list > .cc-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; padding: 0; background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); overflow: hidden; }
 .cc-list > .cc-sums .cc-sum { min-width: 0; border: 0; border-right: 1px solid var(--ui-col-line, var(--ui-divider)); border-radius: 0; background: transparent; }
@@ -689,7 +704,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-run-step { min-width: 0; }
 .cc-run-err { display: block; margin-top: 2px; font: 11.5px var(--ui-mono); color: var(--ui-error-text); white-space: normal; }
 .cc-run-steps .cc-num { text-align: right; }
-.cc-run-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--ui-line, var(--ui-divider)); }
+.cc-run-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--ui-line, var(--ui-divider)); }
 @media (max-width: 1100px) {
 .cc-list.has-run { padding-right: 16px; }
 .cc-run-panel { width: min(540px, 100vw); }
@@ -727,9 +742,10 @@ a.cc-btn-link { text-decoration: none; display: inline-flex; align-items: center
 span.cc-tree-chev { cursor: default; }
 .cc-tree-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px 0 0; border: 0; background: transparent; color: var(--ui-text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; }
 .cc-tree-row.is-on .cc-tree-name { color: var(--ui-pill-text); font-weight: 600; }
-.cc-tree-n { margin-left: auto; min-width: 18px; padding: 0 7px; border-radius: 9px; background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; line-height: 18px; text-align: center; font-weight: 400; }
+.cc-tree-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* a long name shortens (whole on hover); its count stays in view */
+.cc-tree-n { flex: none; margin-left: auto; min-width: 18px; padding: 0 7px; border-radius: 9px; background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; line-height: 18px; text-align: center; font-weight: 400; }
 .cc-fico { flex: none; margin-right: 6px; vertical-align: -3px; }
-.cc-aico { display: inline-flex; width: 16px; height: 16px; border-radius: 4px; margin-right: 6px; vertical-align: -3px; align-items: center; justify-content: center; color: #ffffff; font-size: 9.5px; font-weight: 700; background: var(--ui-accent); }
+.cc-aico { display: inline-flex; width: 16px; height: 16px; border-radius: 4px; margin-right: 6px; vertical-align: middle; align-items: center; justify-content: center; color: #ffffff; font-size: 9.5px; font-weight: 700; background: var(--ui-accent); }
 .cc-aico.is-workflow { background: #7c3aed; }
 .cc-aico.is-form { background: #0f766e; }
 .cc-ico-sub { margin-left: 22px; }
@@ -1216,3 +1232,113 @@ body .cc-app .cc-sums .cc-sum > span { white-space: normal; overflow: visible; t
 .cc-group-chev { width: 12px; text-align: center; }
 .cc-group-n { margin-left: 4px; padding: 0 7px; border-radius: 9px; border: 1px solid var(--ui-field); background: var(--ui-bg); color: var(--ui-text); font-weight: 600; }
 .cc-pager-note::before { content: "·"; margin-right: 8px; }
+
+/* My account > Appearance (G4, 16 Dec 2026; shell/preferences.ts): text size zooms the console's page (pop-ups allow
+   for it: components/placePopup.ts rootZoom), density sets the height of list and table rows. Standard sets nothing. */
+html[data-text-size="small"] { zoom: 0.92; }
+html[data-text-size="large"] { zoom: 1.1; }
+html[data-text-size="larger"] { zoom: 1.25; }
+html[data-density="compact"] .cc-app, html[data-density="compact"] .ui-dialog { --ui-row: 26px; --cc-row-h: 26px; }
+html[data-density="roomy"] .cc-app, html[data-density="roomy"] .ui-dialog { --ui-row: 36px; --cc-row-h: 38px; }
+
+/* My account (G4): one height for every tab, so switching tabs does not resize the dialog; buttons in groups */
+.ui-dialog.cc-my-dialog .ui-dialog-body { height: min(560px, calc(100vh - 180px)); overflow-y: auto; }
+.cc-my-groups { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 12px 0; }
+.cc-my-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cc-my-group h4 { margin: 0 4px 0 0; font-size: var(--ui-font-sm, 12px); font-weight: 600; color: var(--ui-text-2); }
+.cc-my-perms summary { cursor: pointer; }
+.cc-my-perms ul { margin: 6px 0 0; padding-left: 18px; columns: 2; font-size: var(--ui-font-sm, 12px); }
+.cc-my-prefs { display: flex; flex-direction: column; gap: 10px; max-width: 460px; }
+.cc-ws-list { list-style: none; margin: 8px 0; padding: 0; }
+.cc-ws-list li { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--ui-border); }
+.cc-ws-open { display: flex; align-items: flex-end; gap: 8px; margin: 12px 0; }
+.cc-ws-open > :first-child { flex: 1; }
+
+/* run review R8: a sortable column heading reads as the heading, with an arrow when it sorts the list */
+/* a column heading that sorts (Activity, Work queues, Apps): the arrow is drawn, not text, so a column filter keeps the plain name */
+.cc-sort { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; color: inherit; text-align: inherit; white-space: nowrap; }
+.cc-sort:hover { text-decoration: underline; }
+.cc-sort[data-dir="asc"]::after { content: " \25B2"; }
+.cc-sort[data-dir="desc"]::after { content: " \25BC"; }
+.cc-sort:focus-visible { outline: 2px solid var(--ui-focus, #1F74C9); outline-offset: 2px; }
+.cc-list-table th .cc-sort:focus-visible { outline: 2px solid var(--focus, #2563eb); outline-offset: 2px; }
+
+/* run review Q21: a task's timeline, one line per step */
+.cc-timeline { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.cc-timeline li { margin: 0; }
+
+/* run review S14: the schedules timeline, a row per runner, runs as bars along a day or a week */
+.cc-timeline-grid { display: grid; gap: 2px; margin-top: 8px; max-height: 60vh; overflow: auto; font-size: 12px; }
+.cc-tl-row { display: grid; grid-template-columns: 180px 1fr; align-items: center; min-height: 22px; border-bottom: 1px solid var(--ui-divider); }
+.cc-tl-row > [role="rowheader"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; color: var(--ui-text); }
+.cc-tl-head { font-weight: 600; min-height: 20px; }
+.cc-tl-track { position: relative; height: 18px; }
+.cc-tl-tick { position: absolute; top: 2px; font-weight: 400; color: var(--ui-text); border-left: 1px solid var(--ui-border); padding-left: 3px; white-space: nowrap; }
+.cc-tl-run { position: absolute; top: 3px; height: 12px; min-width: 3px; padding: 0; border: 1px solid var(--ui-accent); border-radius: 2px; background: var(--ui-accent); cursor: pointer; }
+.cc-tl-run.is-clash { background: var(--ui-error-text); border-color: var(--ui-error-text); }
+.cc-tl-run:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+
+/* run review R13: Resume now asks for an optional result beside the question */
+.cc-wait-ask { flex-wrap: wrap; }
+.cc-wait-result { display: inline-flex; gap: 6px; align-items: center; min-width: 280px; flex: 1 1 280px; }
+.cc-wait-result .ui-input { flex: 1; }
+
+/* run review R12: the error line moved to in a run's log, and the Started by picker in the filters */
+.cc-log li.is-at { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.cc-au-who { min-width: 200px; }
+
+/* ==== Full product test, 23 Dec 2026: what the screens showed at real sizes (docs/backlog/full-test-defects-2026-12-23.md) ==== */
+/* L1-01: a list without its folder pane fills the page (it landed in the pane's 270 px); L1-13: one line under the title */
+.cc-explorer-body:has(> .cc-files-pane:first-child) { grid-template-columns: minmax(0, 1fr); }
+.cc-list > .cc-explorer-body { border-top: 0; }
+/* L1-03: a menu entry's pages all show: on a narrow screen the tabs take a second row instead of hiding there */
+.cc-app .cc-group-tabs.ov-tabs { height: auto; overflow: visible; }
+/* L1-04: the row menu stays in view while a wide list scrolls sideways under it */
+.cc-app .cc-list-scroll > table > :is(thead, tbody) > tr > :is(th, td).cc-list-menu { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--ui-col-line); }
+.cc-app .cc-list-scroll > table > tbody > tr:nth-child(odd):not(:hover):not(.is-selected):not(.is-open) > td.cc-list-menu { background: var(--ui-bg); }
+/* L1-04: on a laptop, tighter cells and shorter long texts (whole on hover), so the usual columns fit */
+@media (max-width: 1500px) {
+.cc-app .cc-main .cc-list-scroll > table > :is(thead, tbody) > tr > :is(th, td):not(.cc-check):not(.cc-list-menu) { padding-left: 8px; padding-right: 8px; }
+.cc-app .cc-main .cc-list-scroll > table > tbody > tr > td:not(.cc-fill):not(.cc-cap):not(.cc-break):not(.is-wrap):not(.cc-none):not([colspan]) { max-width: 230px; }
+.cc-app .cc-main .cc-list-scroll > table > tbody > tr > td.cc-main-text { max-width: 300px; }
+.cc-app .cc-list-search .ui-input { width: 210px; }   /* L1-10 */
+}
+/* L3-04: where it is tight, "high risk" stands under the permission's name */
+@media (max-width: 1500px) {
+.cc-mx-ln { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 7px; overflow-wrap: anywhere; }
+.cc-mx .cc-mx-ln .cc-risk { grid-column: 2; justify-self: start; }
+}
+/* minor columns of a wide list: on wide screens only */
+@media (max-width: 1440px) {
+.cc-list-table .cc-wide-only { display: none; }
+}
+/* L1-07: a list never makes its page wider than the window: its table scrolls in its own box */
+.cc-app .cc-list-panel { min-width: 0; max-width: 100%; }
+/* L1-06: a panel's wide table scrolls in its panel, not with the page */
+.ov-panel { min-width: 0; }
+.ov-panel:has(> .ov-t) { overflow-x: auto; }
+/* L1-07: on a phone a list's tools wrap, and nothing makes the page scroll sideways */
+@media (max-width: 760px) {
+.cc-app .cc-list-right, .cc-app .cc-main .cc-inline { flex-wrap: wrap; row-gap: 6px; }
+.cc-app .cc-main .st-alert { overflow-wrap: anywhere; }
+}
+/* L1-08: a figure's words wrap instead of being cut; three to a row on a small tablet, two on a phone */
+.cc-app .cc-strip-cell span { white-space: normal; overflow: visible; }
+@media (max-width: 640px) {
+.cc-app .cc-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.cc-app .cc-strip > li:nth-child(n) { border-left: 0; border-top: 1px solid #e3e7ed; }
+.cc-app .cc-strip > li:nth-child(-n+2) { border-top: 0; }
+.cc-app .cc-strip > li:nth-child(even) { border-left: 1px solid #e3e7ed; }
+}
+/* L1-15: seven or eight figures make two even rows of four instead of a half-empty second row */
+@media (max-width: 1700px) and (min-width: 761px) {
+body .cc-app .cc-sums:has(> :nth-child(7)):not(:has(> :nth-child(9))) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* L1-14: a page without Help starts its links without a dot */
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro):not(:has(> .ui-help)) .st-help-link:first-child::before { content: none; }
+
+@media (max-width: 640px) {
+.cc-app .cc-main .cc-card .cc-list li { flex-wrap: wrap; }
+.cc-app .cc-install { grid-template-columns: minmax(0, 1fr); }
+.cc-app .cc-install :is(input, textarea) { max-width: 100%; min-width: 0; box-sizing: border-box; }
+}

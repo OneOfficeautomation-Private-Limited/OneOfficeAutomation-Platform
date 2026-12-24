@@ -8,9 +8,11 @@
 .st-logo svg { display: block; height: 20px; width: auto; }
 .st-crumbs { color: var(--ui-frame-text-2); display: flex; align-items: center; gap: 4px; }
 .st-crumb-current { color: var(--ui-frame-text); font-weight: 600; }
-.st-search { flex: 0 1 560px; margin: 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: var(--ui-h); padding: 0 10px; border-radius: var(--ui-radius);
+/* RU-002: the search grows from nothing up to 560 px rather than starting at 560 px, so on a narrow window (800 px) it
+   gives way and the shortcuts and Help (?) stay on the bar's one line instead of dropping to a second row */
+.st-search { flex: 1 1 0; max-width: 560px; min-width: 120px; margin: 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: var(--ui-h); padding: 0 10px; border-radius: var(--ui-radius);
   background: var(--ui-bg); color: var(--ui-text-2); }
-.st-search input { flex: 1; border: 0; outline: none; background: transparent; color: var(--ui-text); }
+.st-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ui-text); }
 .st-top-actions { display: flex; gap: 8px; margin-left: auto; align-items: center; flex-wrap: wrap; }
 .st-alert { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--ui-debug); color: var(--ui-on-debug); font-weight: 600; }
 .st-alert span { flex: 1; }
@@ -110,7 +112,7 @@
 .st-step.is-selected { background: var(--ui-selected); border-color: var(--ui-accent); }
 .st-step.is-disabled strong { text-decoration: line-through; }
 .st-step strong { white-space: nowrap; }
-.st-step-n { width: 30px; text-align: right; color: var(--ui-text-3); font-variant-numeric: tabular-nums; flex: none; }
+.st-step-n { width: max(30px, calc(var(--st-lines, 3) * 1ch + 2px)); text-align: right; color: var(--ui-text-3); font-variant-numeric: tabular-nums; flex: none; }
 .st-guides { flex: none; align-self: stretch; background: repeating-linear-gradient(to right, transparent 0 10px, var(--ui-guide) 10px 11px, transparent 11px 22px); }
 .st-step-sum { color: var(--ui-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .st-section { width: 100%; height: 28px; display: flex; align-items: center; border: 0; border-bottom: 1px solid var(--ui-divider); background: var(--ui-soft);
@@ -150,6 +152,8 @@ button.st-marker-row { cursor: pointer; }
 .st-type { padding: 1px 6px; border-radius: 4px; border: 1px solid var(--ui-border); font-size: 11.5px; }
 .st-dir { margin-left: auto; color: var(--ui-text-2); font-size: 12px; }
 .st-muted { color: var(--ui-text-2); }
+.st-ask { display: flex; flex-direction: column; gap: 10px; }   /* the text of a question: paragraphs and choices close together */
+.st-ask p, .st-ask ul { margin: 0; }
 .st-pad { padding: 12px; margin: 0; }
 /* Editing (P2) */
 .st-edit-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 40px; padding: 0 8px;
@@ -273,17 +277,18 @@ button.st-marker-row { cursor: pointer; }
 .st-bp-table td.st-bp-hit { width: 90px; }
 /* triggers */
 .st-trigger-list { list-style: none; margin: 0; padding: 0 12px; }
-.st-trigger-list li { padding: 8px 0; border-bottom: 1px solid var(--ui-divider); display: flex; flex-direction: column; gap: 4px; }
+.st-trigger-list li { padding: 8px 0; border-bottom: 1px solid var(--ui-divider); display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
 .st-trigger-actions { display: flex; flex-wrap: wrap; gap: 2px; }
 .st-secret { margin: 8px 12px; padding: 8px; border-radius: var(--ui-radius); background: var(--ui-selected); word-break: break-all; }
-/* P4: item editors (forms, workflows, document types, Prompt Skills, scripts) */
+/* P4: item editors (forms, workflows, document types, Prompt skills, scripts) */
 .st-item-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .st-item-bar { margin-bottom: 0; }
 .st-item { flex: 1; display: flex; min-height: 0; }
 .st-item-main { flex: 1; min-width: 0; overflow: auto; padding-bottom: 16px; }
 .st-item-props { display: flex; flex-direction: column; }
 .st-item-fields { overflow: auto; }
-.st-add-part { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.st-right .st-item-fields { padding-top: 8px; gap: 8px; }   /* a form's or workflow's settings: room between the fields (L4-10) */
+.st-add-part { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
 .st-add-part .ui-select { width: 190px; }
 .st-check-line { display: inline-flex; align-items: center; gap: 8px; }
 .st-doc { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
@@ -531,6 +536,7 @@ button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-cr-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .st-cr-acts a.ui-btn { text-decoration: none; }
 .st-cr-error { margin: 0; padding: 6px 10px; border-radius: var(--ui-radius); background: var(--ui-error-bg); color: var(--ui-error-text); border: 1px solid var(--ui-error-line); }
+.st-cr-error .st-refused { margin: 4px 0 0; padding-left: 18px; }   /* RU-080: the names the repository refuses */
 .st-cr-search { width: 260px; height: 28px; }
 .st-cr-row-acts { white-space: nowrap; text-align: right; }
 .st-cr-row-acts .ui-btn + .ui-btn { margin-left: 6px; }
@@ -594,6 +600,7 @@ button.st-menu-home { border: 0; background: transparent; font: inherit; cursor:
 .st-menu-size button:disabled { opacity: .45; cursor: default; }
 .st-menu.is-console .st-menu-heading { white-space: nowrap; }
 .st-search-kbd { font: 11px/18px var(--ui-font); padding: 0 6px; border: 1px solid #7d8797; border-radius: 4px; color: #353e4c; background: #ffffff; pointer-events: none; }
+@media (max-width: 900px) { .st-search-kbd { display: none; } }   /* RU-002: a narrow bar keeps the box for typing */
 .st-top-actions:empty { display: none; }
 /* Automation, review round 2: the console's title row, list tools, one line per item with its kind's mark, and a bar only while items are ticked */
 .st-page-head .st-head-row { display: flex; align-items: center; gap: 10px; }
@@ -611,7 +618,7 @@ button.st-menu-home { border: 0; background: transparent; font: inherit; cursor:
 .st-name .st-link, .st-name > span { color: var(--ui-text); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-name .st-link:hover { text-decoration: underline; }
 /* The steps toolbar on one line (review round 2): icon tools, the step count at the list's foot */
-.st-edit-bar { flex-wrap: nowrap; gap: 2px; }
+.st-edit-bar { gap: 2px; left: 0; }
 .st-tool { width: 30px; height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--ui-radius); background: transparent; color: var(--ui-text); cursor: pointer; }
 .st-tool:hover:not(:disabled), .st-tool[data-state="open"] { background: var(--ui-selected); }
 .st-tool:disabled { color: var(--ui-text-2); cursor: default; }
@@ -694,6 +701,12 @@ body.st-printing-doc .st-print-doc { display: block; color: #000; background: #f
 .st-simple-toggle { font: inherit; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text); cursor: pointer; }
 .st-simple-toggle.is-on { background: var(--ui-accent); border-color: var(--ui-accent); color: #fff; }
 .st-simple-toggle:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.st-ai-note.st-draft-note { flex-wrap: wrap; background: var(--ui-offer-bg); color: var(--ui-text); }
+.st-draft-note > span span { flex: none; }
+.st-draft-note:has(> span:only-child) { margin-bottom: 8px; }   /* the strip above the Agents list */
+.st-text-diff { margin: 0; padding: 10px 12px; max-height: 420px; overflow: auto; border: 1px solid var(--ui-border); border-radius: 6px; font-size: 12px; line-height: 1.5; }
+.st-text-diff .is-removed { background: var(--ui-error-bg); color: var(--ui-error-text); }
+.st-text-diff .is-added { background: var(--ui-ok-bg); color: var(--ui-ok-text); }
 .st-ai-note.st-clone-note { flex-wrap: wrap; background: var(--ui-offer-bg); color: var(--ui-text); }
 .st-prop-about { margin: 0; padding: 8px 12px 10px; color: var(--ui-text); font-size: 13px; line-height: 1.45; border-bottom: 1px solid var(--ui-border); background: var(--ui-soft); }
 .st-action .st-alt-name { display: block; color: var(--ui-text-2); font-size: 12px; }
@@ -781,8 +794,11 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* ---- Editor A (improvement list 12 Nov 2026, item 6; chosen 13 Nov 2026) ----
    Smaller Save, Run and Debug; Assistant, Capture and Record as extra-small text buttons; Common / All as one switch;
    the command list with smaller toolkit rows and commands under a guide line in the toolkit's colour; a tighter Details panel. */
-.st-app:not(.cc-app) .st-top-actions .ui-btn { height: 26px; padding: 0 10px; font-size: 12px; gap: 5px; }
-.st-app:not(.cc-app) .st-top-actions .ui-btn > svg { width: 13px; height: 13px; }
+/* F21 (owner's request, 17 Dec 2026): the same compact Save, Run, Debug, Check in and Close wherever the editor opens:
+   Studio on its own, and the console's agent pages (the light bar above the open items), not only the first */
+.st-top-actions .ui-btn { height: 26px; padding: 0 10px; font-size: 12px; gap: 5px; }
+.st-top-actions .ui-btn > svg { width: 13px; height: 13px; }
+.st-top-actions .st-run-more { width: 20px; font-size: 11px; }
 .st-tool-text { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; flex: none; border: 1px solid var(--ui-field); border-radius: 11px;
   background: var(--ui-bg); color: var(--ui-text); font: inherit; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .st-tool-text:hover, .st-tool-text[data-state="open"] { background: var(--ui-selected); }
@@ -1086,7 +1102,8 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-steps { container-type: inline-size; container-name: steps; }
 @container steps (max-width: 1040px) { .st-edit-bar .st-tool-group .st-tool-label { display: none; } .st-edit-bar .st-tool-group .st-tool-text { padding: 0 8px; } }
 @container steps (max-width: 820px) { .st-edit-bar .st-tool-word > span, .st-edit-bar .ui-help-word { display: none; } .st-edit-bar .st-tool-word { width: var(--ui-bar-h); padding: 0; justify-content: center; } .st-edit-bar .ui-help { padding: 0 6px; } }
-@container steps (max-width: 600px) { .st-edit-bar { flex-wrap: wrap; } }
+/* full product test L4-02: and it wraps at any width when it does not fit (Find open in Flow view), as Record and Capture went under Full screen */
+.st-edit-bar { row-gap: 2px; }
 /* 14 Nov defects r3, item 3: Add step sits with the step's own tools at the end of its line, never over another row */
 .st-step-tools { align-items: center; }
 .st-step-tools .st-add-here { height: 28px; border-radius: var(--ui-radius); padding: 0 8px; font-size: 12px; }
@@ -1177,6 +1194,9 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* ---- Item 2: rename from the name at the top left, the file's state beside it, a tab menu (21 Nov 2026) ---- */
 .st-crumb-edit { border: 0; background: transparent; color: var(--ui-frame-text-2); cursor: pointer; padding: 2px 4px; border-radius: 4px; display: inline-flex; align-items: center; }
 .st-crumb-edit:hover, .st-crumb-edit:focus-visible { color: var(--ui-frame-text); background: rgba(255, 255, 255, .12); outline: none; }
+/* inside the console the name sits on the light page, not on the dark bar */
+.st-embedded .st-crumb-edit { color: var(--ui-text-2); }
+.st-embedded .st-crumb-edit:hover, .st-embedded .st-crumb-edit:focus-visible { color: var(--ui-accent-text); background: var(--ui-selected); }
 .st-crumb-state { margin-left: 6px; font-size: 11px; font-weight: 600; border-radius: 9px; padding: 1px 8px; background: #fff6db; color: #7a4b00; }
 .st-tab { position: relative; }
 .st-tab-menu-anchor { position: absolute; left: 8px; bottom: 0; width: 1px; height: 1px; }
@@ -1327,7 +1347,8 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-action-kit { color: var(--ui-text-2); }
 /* Phase 1.5: the status bar along the bottom of Studio on its own: white with a line above it (text --ui-text-2, problems
    --ui-error-text, both checked at 4.5:1+ on --ui-bg and --ui-row-hover); the path is cut with "…" first */
-.st-status { flex: none; display: flex; align-items: center; gap: 18px; height: 26px; padding: 0 12px; border-top: 1px solid var(--ui-border);
+/* the editor's status bar; a status pill in a list has the same name (L2-05) */
+.st-status:not(.st-pill) { flex: none; display: flex; align-items: center; gap: 18px; height: 26px; padding: 0 12px; border-top: 1px solid var(--ui-border);
   background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .st-status-item { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .st-status-path { flex: 0 1 auto; min-width: 0; }
@@ -1353,10 +1374,14 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-var-th { width: 100%; height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ui-text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .st-var-th:hover { background: var(--ui-row-hover); }
 .st-var-table tbody tr { cursor: pointer; }
-.st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+/* A5: a table cell ignores max-width, so the value sits in a box that does keep to it */
+.st-var-val { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 /* Phase 2.13: in a narrow Details panel the table scrolls sideways inside its box (its width never widens the panel)
    and the Name column stays in place */
-.st-var-table-wrap { width: 0; min-width: 100%; max-width: 100%; }
+.st-var-table-wrap { width: 0; min-width: 100%; max-width: 100%; container-type: inline-size; }
+/* A5: the frozen Name column takes at most about 40% of a narrow panel (the full name shows on hover), so the other
+   columns stay in view and scroll beside it */
+.st-var-name { display: inline-block; max-width: max(96px, 40cqw); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
 .st-var-table tbody tr { background: var(--ui-bg); }
 .st-var-table tbody tr:hover { background: var(--ui-row-hover); }
 .st-var-table th:first-child, .st-var-table td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: inset -1px 0 0 var(--ui-border); }
@@ -1464,3 +1489,37 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* Phase 2.10: the Actions panel's Toolkits and Snippets tabs, compact */
 .st-actions-tabs { height: 30px; flex: none; }
 .st-snippets { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }
+
+/* ---- F19 (owner's request, 17 Dec 2026): the steps list takes less height, so more steps show: 30 px rows (24 px
+   compact), 13 px text, 20 px marks, smaller pills, part headings and row tools; the row tools stay centred ---- */
+.st-agent-wrap { --ui-step: 30px; }
+.st-agent-wrap.is-compact { --ui-step: 24px; }
+.st-agent-wrap .st-step { font-size: 13px; }
+.st-section { height: 24px; }
+.is-compact .st-section { height: 20px; }
+.st-step-end { height: 20px; }
+.st-sum-pill { height: 18px; padding: 0 6px; }
+.is-compact .st-sum-pill { height: 16px; padding: 0 5px; }
+.st-step-tools { top: calc((var(--ui-step) - 24px) / 2); }
+.st-step-tools .ui-icon-btn { width: 24px; height: 24px; }
+.st-step-tools .st-run-here, .st-step-tools .st-add-here { height: 24px; padding: 0 7px; }
+.is-compact .st-step-tools { top: calc((var(--ui-step) - 20px) / 2); }
+.is-compact .st-step-tools .ui-icon-btn { width: 20px; height: 20px; }
+.is-compact .st-step-tools .st-run-here, .is-compact .st-step-tools .st-add-here { height: 20px; padding: 0 6px; }
+
+/* ---- F20 (owner's request, 17 Dec 2026): a block (If, Loop, Try, a group) folds and unfolds from both sides of its
+   row: from the gutter beside the line number as well as from the row's tools on the right ---- */
+.st-fold-slot { width: 14px; flex: none; }
+.st-fold-left { position: absolute; z-index: 1; left: 42px; top: calc((var(--ui-step) - 18px) / 2); width: 14px; height: 18px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 3px; background: transparent;
+  color: var(--ui-text-2); cursor: pointer; }
+.st-fold-left:hover { border-color: var(--ui-accent); background: var(--ui-bg); color: var(--ui-text); }
+.is-compact .st-fold-left { left: 40px; }
+.st-inline-fields { padding-left: 96px; }
+
+/* ---- F22 (owner's request, 17 Dec 2026): no wasted room under the agent's name, so the steps get it. With an agent
+   open, Save, Run, Debug and Check in stay on the top bar's one line beside the name (the search gives way, as for
+   RU-002) instead of a second row; the open items' tabs and the console's light bar above them are lower ---- */
+.st-top .st-top-actions { flex: none; flex-wrap: nowrap; }
+.st-tabs { min-height: 32px; }
+.st-editbar { min-height: 36px; padding: 2px 12px; gap: 8px; }

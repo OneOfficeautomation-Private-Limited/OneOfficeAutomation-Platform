@@ -179,7 +179,7 @@ Claiming (`claimNext`) is atomic: the runner's oldest highest-priority `queued` 
 - re-checks the licence (it may have expired since queueing);
 - collects child agents (production versions, transitively), shared values (with the run-as user's own values where
   allowed), the run-as user's role, model connections the role may use, saved connections, repository files listed in
-  `requires.files`, Prompt Skills the agents name, and custom toolkit jars;
+  `requires.files`, Prompt skills the agents name, and custom toolkit jars;
 - checks that the runner has every toolkit used (`RUN.TOOLKIT_MISSING`).
 
 Any failure here fails the run with its reason before it starts.
@@ -414,14 +414,14 @@ not updated this way, and a build from source never offers updates.
 | Lifecycle | `Lifecycle` | Export/import bundles with checksums, all or nothing; promote to another One CommandCenter with an API key from the vault |
 | Git mirror | `GitSync` | One-way mirror to a Git remote |
 | Templates | `Templates` | Signed vendor catalogue and, in SaaS, the region's shared templates |
-| Folder permissions | `Folders` | view, run, edit, manage per folder for roles, teams and users |
+| Folder permissions | `Folders` | view, run, edit, manage per folder for roles, teams and users; a list is saved only at the version it was read at |
 
 ## 15. Settings
 
 Settings live in the `settings` table with defaults in `Platform.DEFAULTS`; a new setting needs only a default there
 to appear in the API. The current defaults include: `session_hours` 8, `max_upload_mb` 25, `queue_poll_seconds` 15,
 `max_sessions_per_user` 5, `password_min_length` 12, `password_history` 0, `password_max_days` 0, `mfa_required` 0,
-`production_approval` 0, `runner_auto_update` 0, `runner_secret_days` 30, `temporary_runner_hours` 8,
+`production_approval` 0, `production_approval_author` 0, `runner_auto_update` 0, `runner_secret_days` 30, `temporary_runner_hours` 8,
 `mcp_timeout_seconds` 120, `backup_hours` 0, `backup_keep_days` 7, `syslog_protocol` udp, `mail_smtp_port` 587,
 `mail_smtp_security` starttls, `git_branch` main, and empty values for `public_url`, `ip_allow_list`, `trusted_proxies`, the SSO and SAML
 settings, `mcp_agents`, `mcp_runner`, `mcp_oauth_audience`, `mcp_oauth_scope`, `git_remote_url`, `git_token_ref`,

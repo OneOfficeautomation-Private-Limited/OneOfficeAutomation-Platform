@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { CodeAnalysisReport, Problem } from "../api/client";
 import { Button, Select, TextInput } from "../components";
 import { helpLinks } from "../shell/helpCatalogue";
+import { enumWord } from "./enumWords";
 
 /*
  * Phase 2.8: the Problems tab. Check now finds the agent's schema problems (always errors) and runs code analysis: with
@@ -69,7 +70,7 @@ export function ProblemsPanel({ problems, checked, checking, onCheck, source, lo
           options={[{ value: "all", label: "Every severity" }, ...SEVERITIES.map((s) => ({ value: s, label: WORD[s][1][0].toUpperCase() + WORD[s][1].slice(1) }))]} />
         <Select aria-label="Show rule" value={rule} onChange={(e) => setRule(e.target.value)} searchable={false}
           options={[{ value: "all", label: "Every rule" }, ...(problems.some((p) => !p.rule) ? [{ value: "", label: "Agent checks (no rule)" }] : []),
-            ...rules.map((r) => ({ value: r, label: r }))]} />
+            ...rules.map((r) => ({ value: r, label: enumWord(r) }))]} />
         <TextInput type="search" aria-label="Search problems" placeholder="Search problems" value={text} onChange={(e) => setText(e.target.value)} />
         {filtered && <span className="st-muted">{shown.length} of {problems.length} shown</span>}
       </div>}
@@ -84,7 +85,7 @@ export function ProblemsPanel({ problems, checked, checking, onCheck, source, lo
                 <span className={"st-sev is-" + sev}>{WORD[sev][0].toUpperCase()}</span>
                 <span>{at.prefix}{p.message}{p.suggestedFix ? ` (${p.suggestedFix})` : ""}</span>
                 {p.rule && <a className="st-rule-chip" href={helpLinks("rule:" + p.rule).doc} target="_blank" rel="noopener noreferrer"
-                  title={"What the rule " + p.rule + " checks, and how to fix it"}>{p.rule}</a>}
+                  title={"What the rule " + enumWord(p.rule) + " checks, and how to fix it"}>{enumWord(p.rule)}</a>}
                 {at.go && p.stepId && <Button kind="plain" onClick={() => onGo(p.stepId!)}>{at.go}</Button>}
               </li>
             );

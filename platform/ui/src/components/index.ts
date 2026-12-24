@@ -9,7 +9,7 @@ export { HelpButton, HelpPanel, HelpProvider, type HelpItem, type HelpTopic } fr
 export { Icon, IconTile, ICONS, type IconName } from "./Icon";
 export { AiFeedback } from "./AiFeedback";
 export { BadgePill, Menu, pointerOf, type MenuBadge, type MenuItem, type MenuPoint } from "./Menu";
-export { placePopup, usePopupPlace, type Box, type PopupPlace } from "./placePopup";
+export { placePopup, rootZoom, usePopupPlace, type Box, type PopupPlace } from "./placePopup";
 export { Notice } from "./Notice";
 export { SearchSelect, type SearchOption } from "./SearchSelect";
 export { Splitter, usePanelSize } from "./Splitter";
@@ -36,3 +36,4 @@ export { FilterSummary, chipsOf, periodChip, type ChipDef, type FilterChip } fro
 export { Pager, ROWS_PER_PAGE, useRowsPerPage, clampPage, lastPage, pageRows } from "./Pager";
 export { groupRows, groupChoice, NO_VALUE, type GroupChoice, type RowGroup } from "./groupRows";
 export { GroupBy, groupedRows, useFolded } from "./GroupBy";
+export { csvCell, toCsv } from "./csv";

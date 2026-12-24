@@ -78,3 +78,36 @@ describe("the top bar and page heading (fix list 27 Nov 2026, round 2, item 1)",
       expect(css).toContain(at + (part.startsWith("::") ? "" : " ") + part);
   });
 });
+
+describe("lists and pages fit the window (full product test 23 Dec 2026)", () => {
+  const read = (p: string) => readFileSync(join(__dirname, p), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = read("console.css"), mail = read("mailAccounts.css");
+
+  it("keeps no empty column for a folder panel or a details panel that is not there (L1-01, L1-02)", () => {
+    expect(css).toMatch(/\.cc-explorer-body:has\(> \.cc-files-pane:first-child\)[^{]*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(mail).toMatch(/\.mail-split:not\(:has\(> \.mail-detail\)\)[^{]*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
+  it("shows every tab when the tab strip breaks into rows (L1-03)", () => {
+    expect(css).toMatch(/\.cc-app \.cc-group-tabs\.ov-tabs\s*\{[^}]*height:\s*auto/);
+  });
+  it("shortens a long folder name, never its count (L1-05)", () => {
+    expect(css).toMatch(/\.cc-tree-text[^{]*\{[^}]*text-overflow:\s*ellipsis/);
+    expect(css).toMatch(/\.cc-tree-n[^{]*\{[^}]*flex:\s*none/);
+  });
+  it("scrolls a wide table in its own box, not with the page (L1-06, L1-07)", () => {
+    expect(css).toMatch(/\.ov-panel:has\(> \.ov-t\)\s*\{[^}]*overflow-x:\s*auto/);
+    expect(css).toMatch(/\.cc-app \.cc-list-panel\s*\{[^}]*max-width:\s*100%/);
+  });
+  it("hides minor columns only on small screens, where they are", () => {
+    expect(css).toMatch(/@media \(max-width: 1440px\)\s*\{\s*\.cc-list-table \.cc-wide-only\s*\{\s*display:\s*none/);
+  });
+  it("never folds a tab strip to nothing in a window whose content scrolls (L2-01)", () => {
+    expect(css).toMatch(/(^|\})\s*\.ov-tabs\s*\{[^}]*min-height:\s*32px/);
+  });
+  it("breaks a permission's name beside its tick box (L3-04)", () => {
+    expect(css).toMatch(/\.cc-mx-ln\s*\{[^}]*white-space:\s*normal/);
+  });
+  it("keeps the editor's status bar from styling the status pills of a list (L2-05)", () => {
+    expect(read("../studio/studio.css")).not.toMatch(/(^|\})\s*\.st-status\s*\{/);
+  });
+});

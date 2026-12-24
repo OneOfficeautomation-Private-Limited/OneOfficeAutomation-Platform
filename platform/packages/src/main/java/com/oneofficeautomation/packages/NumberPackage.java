@@ -23,6 +23,7 @@ public final class NumberPackage {
             @Input(name = "decimals", type = OoaType.NUMBER, required = false, defaultValue = "0", description = "Decimal places.") int decimals,
             @Input(name = "mode", type = OoaType.STRING, required = false, defaultValue = "\"half_up\"", enumValues = {"half_up", "half_even", "up", "down"},
                     description = "Rounding mode; half_even is banker's rounding.") String mode) {
+        if (decimals < -1000 || decimals > 1000) throw new ActionException("NUMBER.BAD_DECIMALS", "Decimals must be between -1000 and 1000, got " + decimals, "Use 0 for whole numbers, 2 for cents; -3 rounds to thousands.");
         RoundingMode rm = switch (mode) { case "half_even" -> RoundingMode.HALF_EVEN; case "up" -> RoundingMode.UP; case "down" -> RoundingMode.DOWN; default -> RoundingMode.HALF_UP; };
         return Out.of("result", value.setScale(decimals, rm));
     }

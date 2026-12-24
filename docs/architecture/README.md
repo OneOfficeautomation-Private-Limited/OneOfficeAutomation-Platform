@@ -27,7 +27,7 @@ The other collections cover different ground:
 | 5 | [05-data-model.md](05-data-model.md) | Every database table by area, supported databases and schema-per-tenant |
 | 6 | [06-security-architecture.md](06-security-architecture.md) | Authentication, permissions, vault, masking, audit chain, TLS, runner trust, signing |
 | 7 | [07-toolkit-architecture.md](07-toolkit-architecture.md) | How toolkits are built, signed, versioned and shown in Studio |
-| 8 | [08-ai-architecture.md](08-ai-architecture.md) | Model connections, AI governance, AI agents, Prompt Skills, web agent, knowledge Q&A, MCP |
+| 8 | [08-ai-architecture.md](08-ai-architecture.md) | Model connections, AI governance, AI agents, Prompt skills, web agent, knowledge Q&A, MCP |
 | 9 | [09-multi-tenant-saas-and-regions.md](09-multi-tenant-saas-and-regions.md) | Tenants, regions, routing, the operator API and the directory |
 | 10 | [10-extensibility-and-integration.md](10-extensibility-and-integration.md) | REST API, MCP, webhooks, custom toolkits, connectors, Git mirror, templates |
 | 11 | [11-developer-guide.md](11-developer-guide.md) | Building from source, tests and CI, adding toolkits and features, Studio internals, known limits |

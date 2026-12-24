@@ -29,22 +29,32 @@ public final class Notifications {
     private final ArrayBlockingQueue<Map.Entry<String, Map<String, Object>>> queue = new ArrayBlockingQueue<>(QUEUE);
     final AtomicLong dropped = new AtomicLong();
 
-    public Notifications(ModuleContext ctx) { this.ctx = ctx; this.db = ctx.db(); this.preferences = new Preferences(ctx); }
+    /** N3: e-mail at once and the summaries. */
+    public final Mailings mailings;
+    /** N3: the events found by looking (licences, credentials, waiting runs, missed schedules, overdue queue items). */
+    public final Checks checks;
+
+    public Notifications(ModuleContext ctx) {
+        this.ctx = ctx; this.db = ctx.db(); this.preferences = new Preferences(ctx);
+        this.mailings = new Mailings(ctx, this);
+        this.checks = new Checks(ctx, this);
+    }
 
     /** Switched on (Settings > General > Notifications)? Off: nothing is kept and the bell works as before. */
     public boolean enabled() { return !"0".equals(String.valueOf(ctx.setting("notifications_on"))); }
 
     /** The kernel's event: queued when it is a catalogued one; never fails, never waits. */
     public void heard(String type, Map<String, Object> data) {
-        if (!Catalogue.has(type)) return;
+        // monitor review AL5: an alert that cleared clears its notice in the bell (not a notice of its own)
+        if (!Catalogue.has(type) && !type.equals("alert.cleared")) return;
         if (!queue.offer(Map.entry(type, data == null ? Map.of() : new LinkedHashMap<>(data)))) dropped.incrementAndGet();
     }
 
-    /** Writes the queued events (the module's worker, every second; tests call it). */
-    public void drain() {
+    /** Writes the queued events, one caller at a time (the module's worker, every second; tests call it): two at once could both open a runner's one notice. */
+    public synchronized void drain() {
         Map.Entry<String, Map<String, Object>> e;
         while ((e = queue.poll()) != null) {
-            try { if (enabled()) record(e.getKey(), e.getValue()); }
+            try { if (enabled() || e.getKey().equals("alert.cleared")) record(e.getKey(), e.getValue()); }
             catch (RuntimeException ex) { ctx.audit("system", "notification.record", "event", e.getKey(), String.valueOf(ex.getMessage()), "failed", null); }
         }
     }
@@ -61,7 +71,7 @@ public final class Notifications {
                 if (run == null) return;
                 String bot = (String) run.get("bot_path");
                 String why = errorText(run.get("error"), str(d.get("error_code")));
-                insert(type, ev.severity(), "Run failed: " + agentName(bot), why, "#/activity?run=" + runId, runId, bot, "agent", null);
+                keep(type, ev.severity(), "Run failed: " + agentName(bot), why, "#/activity?run=" + runId, runId, bot, "agent", null);
             }
             case "runner.offline" -> {
                 String id = str(d.get("runner_id"));
@@ -69,7 +79,7 @@ public final class Notifications {
                 // one open notice per runner: it stays until the runner is back
                 if (db.one("SELECT id FROM notifications WHERE event = 'runner.offline' AND subject = ? AND cleared IS NULL", id) != null) return;
                 String name = Objects.requireNonNullElse(str(d.get("name")), id);
-                insert(type, ev.severity(), "Runner stopped reporting: " + name, "Runs wait for it, or go to another runner of its pool.",
+                keep(type, ev.severity(), "Runner stopped reporting: " + name, "Runs wait for it, or go to another runner of its pool.",
                         "#/devices?runner=" + id, id, null, "runners", null);
             }
             case "runner.online" -> {
@@ -78,33 +88,78 @@ public final class Notifications {
                 int n = db.update("UPDATE notifications SET cleared = ? WHERE event = 'runner.offline' AND subject = ? AND cleared IS NULL", ControlRoom.now(), id);
                 if (n == 0) return;   // back after a restart, not after a notice: nothing to say
                 String name = Objects.requireNonNullElse(str(d.get("name")), id);
-                insert(type, ev.severity(), "Runner back: " + name, null, "#/devices?runner=" + id, id, null, "runners", null);
+                keep(type, ev.severity(), "Runner back: " + name, null, "#/devices?runner=" + id, id, null, "runners", null);
+            }
+            case "runner.restarted" -> {
+                String id = str(d.get("runner_id"));
+                if (id == null) return;
+                String name = Objects.requireNonNullElse(str(d.get("name")), id);
+                keep(type, ev.severity(), "Runner started again: " + name, "It had stopped: " + Objects.requireNonNullElse(str(d.get("reason")), "no reason given")
+                        + ". Its log (logs\\runner.log beside its configuration) has the details.", "#/devices?runner=" + id, id, null, "runners", null);
             }
             case "alert.raised" -> {
                 String severity = "critical".equals(d.get("severity")) ? "critical" : "warning";
                 String bot = str(d.get("bot_path"));
                 String rule = Objects.requireNonNullElse(str(d.get("rule")), "Alert");
                 String subject = str(d.get("subject"));
-                insert(type, severity, "Alert: " + rule + (subject == null || subject.equals(rule) ? "" : " (" + subject + ")"), str(d.get("message")),
-                        "#/alerts", str(d.get("alert_id")), bot, bot == null ? "monitor" : "agent", str(d.get("alert_id")));
+                // N4: the people and roles a rule names (user:, role:); a Notify me notice goes to its owner only
+                String to = recipients(d.get("to"));
+                boolean personal = Boolean.TRUE.equals(d.get("personal")) && to != null;
+                boolean only = personal || (Boolean.TRUE.equals(d.get("test")) && to != null);   // a rule's test goes to the people it names, nobody else
+                String about = rule + (subject == null || subject.equals(rule) ? "" : " (" + subject + ")");
+                keep(personal ? "notice.mine" : type, severity, (personal ? "Notice: " : "Alert: ") + about, str(d.get("message")),
+                        personal && str(d.get("link")) != null ? str(d.get("link")) : "#/alerts", str(d.get("alert_id")), bot,
+                        only ? "people" : bot == null ? "monitor" : "agent", str(d.get("alert_id")), to);
+            }
+            case "alert.cleared" -> {
+                String alertId = str(d.get("alert_id"));
+                if (alertId != null) db.update("UPDATE notifications SET cleared = ? WHERE alert_id = ? AND cleared IS NULL", ControlRoom.now(), alertId);
             }
             default -> { }
         }
     }
 
-    private void insert(String event, String severity, String title, String message, String link, String subject, String bot, String audience, String alertId) {
-        db.update("INSERT INTO notifications (id, event, severity, title, message, link, subject, bot_path, audience, alert_id, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                ControlRoom.id("ntf"), event, severity, cut(title, 300), cut(message, 1000), link, cut(subject, 400), bot, audience, alertId, ControlRoom.now());
+    /** An agent or folder moved: its notices follow, so they are shown to those who may see it where it is now. */
+    void pathMoved(String from, String to) {
+        for (Map<String, Object> r : db.query("SELECT DISTINCT bot_path FROM notifications WHERE bot_path = ? OR SUBSTRING(bot_path, 1, ?) = ?", from, from.length() + 1, from + "/")) {
+            String moved = ModuleContext.movedPath((String) r.get("bot_path"), from, to);
+            if (moved != null) db.update("UPDATE notifications SET bot_path = ? WHERE bot_path = ?", moved, r.get("bot_path"));
+        }
+    }
+
+    /** Keeps one notification, then e-mails it at once to the people who chose that (N3); returns its id. */
+    String keep(String event, String severity, String title, String message, String link, String subject, String bot, String audience, String alertId) {
+        return keep(event, severity, title, message, link, subject, bot, audience, alertId, null);
+    }
+
+    /** The same, also told to the people and roles in recipients (user:NAME, role:NAME, comma-separated; N4). */
+    String keep(String event, String severity, String title, String message, String link, String subject, String bot, String audience, String alertId, String recipients) {
+        return keep(event, severity, title, message, link, subject, bot, audience, alertId, recipients, ControlRoom.now());
+    }
+
+    private String keep(String event, String severity, String title, String message, String link, String subject, String bot, String audience, String alertId,
+                        String recipients, Instant created) {
+        String id = ControlRoom.id("ntf");
+        db.update("INSERT INTO notifications (id, event, severity, title, message, link, subject, bot_path, audience, alert_id, recipients, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                id, event, severity, cut(title, 300), cut(message, 1000), link, cut(subject, 400), bot, audience, alertId, cut(recipients, 2000), created);
+        mailings.later(id);
+        return id;
     }
 
     // ---------- who sees what ----------
 
     /** Whether the person may see this notification: their permissions and folders now, not when it was raised. */
     public boolean visible(User u, Map<String, Object> n) {
+        // monitor review AL1: being named does not show what the person may not see (an agent's folder, as they are now)
+        if (named(u, n.get("recipients"))) return n.get("bot_path") == null || ctx.mayView(u, (String) n.get("bot_path"));
         return switch (String.valueOf(n.get("audience"))) {
             case "agent" -> n.get("bot_path") != null && ctx.can(u, "runs.view") && ctx.mayView(u, (String) n.get("bot_path"));
             case "runners" -> ctx.can(u, "devices.manage");
             case "monitor" -> ctx.can(u, "analytics.view");
+            case "admins" -> ctx.can(u, "settings.manage");
+            case "vault" -> ctx.can(u, "lockers.manage");
+            case "queues" -> ctx.can(u, "queues.view");
+            case "people" -> false;   // only the people and roles named (above)
             default -> false;
         };
     }
@@ -140,7 +195,7 @@ public final class Notifications {
     }
 
     private List<Map<String, Object>> unreadRows(User u) {
-        return db.query("SELECT n.id, n.event, n.audience, n.bot_path FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.username = ? "
+        return db.query("SELECT n.id, n.event, n.audience, n.bot_path, n.recipients FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.username = ? "
                 + "WHERE r.notification_id IS NULL AND n.cleared IS NULL ORDER BY n.created DESC, n.id DESC LIMIT " + SCAN, u.username());
     }
 
@@ -151,7 +206,7 @@ public final class Notifications {
         if (ids != null) for (Object o : ids) wanted.add(String.valueOf(o));
         int n = 0;
         Instant now = ControlRoom.now();
-        for (Map<String, Object> row : db.query("SELECT n.id, n.audience, n.bot_path FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.username = ? "
+        for (Map<String, Object> row : db.query("SELECT n.id, n.audience, n.bot_path, n.recipients FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.username = ? "
                 + "WHERE r.notification_id IS NULL ORDER BY n.created DESC, n.id DESC LIMIT " + SCAN, u.username())) {
             String id = (String) row.get("id");
             if ((!all && !wanted.contains(id)) || !visible(u, row)) continue;
@@ -166,6 +221,58 @@ public final class Notifications {
         Instant before = ControlRoom.now().minus(Duration.ofDays(days));
         db.update("DELETE FROM notification_reads WHERE notification_id IN (SELECT id FROM notifications WHERE created < ?)", before);
         return db.update("DELETE FROM notifications WHERE created < ?", before);
+    }
+
+    /** Whether the person is one of the people or roles named (user:NAME, role:NAME). */
+    static boolean named(User u, Object recipients) {
+        if (recipients == null) return false;
+        for (String r : String.valueOf(recipients).split(",")) {
+            String t = r.trim();
+            if (t.equals("user:" + u.username()) || (u.role() != null && t.equals("role:" + u.role()))) return true;
+        }
+        return false;
+    }
+
+    /** The user: and role: entries of an event's list, comma-separated, or null. */
+    static String recipients(Object to) {
+        if (!(to instanceof java.util.Collection<?> c)) return null;
+        List<String> out = new ArrayList<>();
+        for (Object o : c) {
+            String t = String.valueOf(o).trim();
+            if ((t.startsWith("user:") || t.startsWith("role:")) && t.length() > 5 && !out.contains(t)) out.add(t);
+        }
+        return out.isEmpty() ? null : String.join(",", out);
+    }
+
+    /**
+     * N4, once: the alerts that went to Task inboxes as notification tasks (an alert rule's user: and role: recipients,
+     * Notify me) move to the bell, for the same people, and the tasks are completed as moved. Workflow and chat
+     * notification tasks stay. Runs on the module's clock while the bell's list is on, so tasks made while it was off
+     * move when it is switched on again; returns how many moved.
+     */
+    public int moveInboxAlerts() {
+        if (!enabled()) return 0;
+        int n = 0;
+        for (Map<String, Object> t : db.query("SELECT id, title, description, data, assignee, created FROM human_tasks WHERE kind = 'notification' AND status = 'open' "
+                + "AND workflow_run_id IS NULL AND stage IS NULL")) {
+            Map<?, ?> data;
+            try { data = JsonLite.parse(String.valueOf(t.get("data"))) instanceof Map<?, ?> m ? m : Map.of(); } catch (RuntimeException e) { continue; }
+            if (data.get("alert_id") == null) continue;   // not an alert
+            String title = String.valueOf(t.get("title"));
+            boolean critical = title.startsWith("Critical alert: ");
+            String rule = title.replaceFirst("^(Critical alert|Alert): ", "");
+            boolean mine = rule.startsWith("My notice: ");
+            String link = data.get("link") == null || String.valueOf(data.get("link")).isBlank() ? "#/alerts" : String.valueOf(data.get("link"));
+            Instant created = t.get("created") instanceof Instant i ? i : Mailings.instant(t.get("created"));
+            keep(mine ? "notice.mine" : "alert.raised", critical ? "critical" : "warning", (mine ? "Notice: " + rule.substring("My notice: ".length()) : "Alert: " + rule),
+                    str(t.get("description")), link, "task:" + t.get("id"), null, "people", String.valueOf(data.get("alert_id")), str(t.get("assignee")),
+                    created == null ? ControlRoom.now() : created);
+            db.update("UPDATE human_tasks SET status = 'completed', outcome = ?, completed = ?, completed_by = ? WHERE id = ? AND status = 'open'",
+                    "moved_to_bell", ControlRoom.now(), "system", t.get("id"));
+            n++;
+        }
+        if (n > 0) ctx.audit("system", "notification.move_inbox", "notifications", null, Map.of("moved", n), "ok", null);
+        return n;
     }
 
     // ---------- small helpers ----------

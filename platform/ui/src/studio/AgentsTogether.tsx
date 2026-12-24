@@ -64,7 +64,7 @@ export function explainSteps(steps: FlowStep[] | undefined, packages: PackageMan
 }
 
 /**
- * What this agent needs to run (child agents, scripts, Prompt Skills, files) and which agents use it, each opening
+ * What this agent needs to run (child agents, scripts, Prompt skills, files) and which agents use it, each opening
  * from here. Read from the saved file: unsaved changes show after Save.
  */
 export function DependenciesPanel({ api, path, dirty, onOpen, onStep }:
@@ -90,7 +90,7 @@ export function DependenciesPanel({ api, path, dirty, onOpen, onStep }:
       {error ? <p className="st-error st-pad" role="alert">{error}</p> : !deps ? <p className="st-muted st-pad">Looking through the workspace…</p> : <>
         {group("Child agents and agent tools", deps.bots, "This agent does not call other agents.", { icon: "bolt", color: "#6d28d9" })}
         {group("Scripts", deps.scripts, "No script files.", { icon: "code", color: "#0f766e" })}
-        {group("Prompt Skills", deps.skills, "No Prompt Skills.", { icon: "spark", color: "#a21caf" })}
+        {group("Prompt skills", deps.skills, "No Prompt skills.", { icon: "spark", color: "#a21caf" })}
         {group("Files", deps.files, "No workspace files referenced.", { icon: "doc", color: "#475569" })}
         {group("Used by", deps.usedBy, "No other agent in the workspace calls this agent.", { icon: "branch", color: "#1d4ed8" }, true)}
       </>}

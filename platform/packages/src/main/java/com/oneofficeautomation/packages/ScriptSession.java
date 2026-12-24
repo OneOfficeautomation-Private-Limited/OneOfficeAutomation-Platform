@@ -145,6 +145,8 @@ final class ScriptSession implements AutoCloseable {
 
     @Override public void close() {
         try { stdin.close(); } catch (IOException ignored) { }
+        // review of RU-032: the .NET host releases its COM objects when its input ends; give it a moment before it is stopped
+        if ("dotnet".equals(language)) try { process.waitFor(10, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         process.descendants().forEach(ProcessHandle::destroyForcibly);
         process.destroyForcibly();
         try { Files.deleteIfExists(host); } catch (IOException ignored) { }
@@ -312,7 +314,18 @@ final class ScriptSession implements AutoCloseable {
             $ErrorActionPreference = 'Stop'
             try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
             try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
-            $asm = $null; $objects = @{}
+            $asm = $null; $objects = @{}; $comStarted = @{}
+            # review of RU-032: every kept COM object is released (and Quit, when this session started its program) when the session closes
+            function Release-Com {
+              $n = 0
+              foreach ($k in @($objects.Keys)) { if ($k -like 'com:*') {
+                if ($comStarted[$k]) { try { [System.__ComObject].InvokeMember('Quit', [Reflection.BindingFlags]::InvokeMethod, $null, $objects[$k], $null) | Out-Null } catch { } }
+                try { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($objects[$k]) } catch { }
+                $objects.Remove($k); $comStarted.Remove($k); $n++
+              } }
+              [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+              return $n
+            }
             function Answer($d) { [Console]::Out.WriteLine('__OOA__' + (ConvertTo-Json -InputObject $d -Depth 6 -Compress)); [Console]::Out.Flush() }
             function Conv($v, [string]$t) {
               switch ($t) {
@@ -385,6 +398,28 @@ final class ScriptSession implements AutoCloseable {
                     } }
                     if (-not $done) { throw "No method $($req.method) of $($t.FullName) takes these arguments" }
                   }
+                  'com' {
+                    # RU-032: a COM object kept by its ProgID for the steps after this one
+                    $key = 'com:' + [string]$req.prog_id
+                    if (-not $objects.ContainsKey($key)) {
+                      # a program already running (attached to, not started) is never told to Quit when the session closes
+                      $running = $false; try { [void][Runtime.InteropServices.Marshal]::GetActiveObject([string]$req.prog_id); $running = $true } catch { }
+                      $objects[$key] = New-Object -ComObject ([string]$req.prog_id); $comStarted[$key] = -not $running
+                    }
+                    $target = $objects[$key]
+                    foreach ($s in @($req.path)) { if ($s) {
+                      $f = if ($s.call) { [Reflection.BindingFlags]'InvokeMethod,GetProperty' } else { [Reflection.BindingFlags]::GetProperty }
+                      $pa = if ($s.call) { [object[]]@($s.args) } else { $null }
+                      $target = [System.__ComObject].InvokeMember([string]$s.name, $f, $null, $target, $pa)
+                    } }
+                    $flag = if ($req.kind -eq 'get_property') { [Reflection.BindingFlags]::GetProperty } elseif ($req.kind -eq 'set_property') { [Reflection.BindingFlags]::SetProperty } else { [Reflection.BindingFlags]::InvokeMethod }
+                    $res = Plain ([System.__ComObject].InvokeMember([string]$req.member, $flag, $null, $target, [object[]]@($req.args)))
+                    if ($req.quit) {
+                      try { [System.__ComObject].InvokeMember('Quit', [Reflection.BindingFlags]::InvokeMethod, $null, $objects[$key], $null) | Out-Null } catch { }
+                      [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($objects[$key]); $objects.Remove($key); $comStarted.Remove($key)
+                    }
+                  }
+                  'release_com' { $res = Release-Com }
                   default { throw "unknown request $($req.op)" }
                 }
                 Answer @{ ok = $true; result = $res }
@@ -393,5 +428,6 @@ final class ScriptSession implements AutoCloseable {
                 Answer @{ ok = $false; type = $e.GetType().Name; message = $e.Message }
               }
             }
+            [void](Release-Com)
             """;
 }

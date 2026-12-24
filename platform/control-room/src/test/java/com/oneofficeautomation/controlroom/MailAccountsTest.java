@@ -222,6 +222,63 @@ class MailAccountsTest {
     }
 
     @Test @SuppressWarnings("unchecked")
+    void aMicrosoftSignInSendsOnlyWhenItAskedTo() throws Exception {
+        ControlRoom.User admin = cr.session(token);
+        List<String> seen = new CopyOnWriteArrayList<>();
+        String claims = Base64.getUrlEncoder().withoutPadding().encodeToString("{\"tid\":\"9188040d-6c67-4c5b-b112-36a304b66dad\",\"preferred_username\":\"notify.person@outlook.com\"}".getBytes(StandardCharsets.UTF_8));
+        HttpServer ms = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        ms.createContext("/", ex -> {
+            String path = ex.getRequestURI().getPath(), body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            seen.add(path + " " + body + " " + ex.getRequestHeaders().getFirst("Authorization"));
+            String out = path.equals("/consumers/oauth2/v2.0/devicecode") ? "{\"device_code\":\"DEV-S\",\"user_code\":\"SEND-0001\",\"expires_in\":900,\"interval\":1}"
+                    : path.equals("/consumers/oauth2/v2.0/token") ? "{\"access_token\":\"acc-s1\",\"refresh_token\":\"ref-s1\",\"expires_in\":3600,\"id_token\":\"x." + claims + ".y\"}"
+                    : path.equals("/v1.0/me/sendMail") ? "" : "{\"error\":\"unexpected\"}";
+            byte[] b = out.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            if (out.isEmpty()) ex.sendResponseHeaders(202, -1);
+            else { ex.sendResponseHeaders(out.contains("unexpected") ? 400 : 200, b.length); ex.getResponseBody().write(b); }
+            ex.close();
+        });
+        ms.start();
+        String url = "http://127.0.0.1:" + ms.getAddress().getPort();
+        System.setProperty("ooa.microsoft.login.url", url);
+        System.setProperty("ooa.microsoft.graph.url", url + "/v1.0");
+        List<Object> made = new ArrayList<>();
+        try {
+            cr.platform.updateSettings(admin, Map.of("microsoft_app_id", "11111111-2222-3333-4444-555555555555"), null);
+            for (boolean send : new boolean[] { false, true }) {
+                seen.clear();
+                Map<String, Object> started = call("POST", "/api/mail-accounts/ms-signin?audience=consumers" + (send ? "&send=true" : ""), Map.of(), token);
+                String sid = (String) started.get("id");
+                assertEquals(send, seen.get(0).contains("Mail.Send"), "Mail.Send is asked for only when sending is turned on: " + seen.get(0));
+                db.update("UPDATE ms_signins SET next_poll = ? WHERE id = ?", java.time.Instant.now().minusSeconds(5), sid);
+                assertEquals("signed_in", call("GET", "/api/mail-accounts/ms-signin/" + sid, null, token).get("status"));
+                Map<String, Object> a = call("POST", "/api/mail-accounts", Map.of("name", "Notify box " + send, "provider", "outlook_com", "address", "notify.person@outlook.com", "ms_signin", sid), token);
+                assertEquals(200, a.get("_status"), String.valueOf(a.get("_body")));
+                made.add(a.get("id"));
+                assertEquals(send, a.get("can_send"), "the account says whether it can send");
+                Map<String, Object> sender = cr.mailAccounts.senders().stream().filter(x -> a.get("id").equals(x.get("id"))).findFirst().orElseThrow();
+                assertEquals(send, sender.get("can_send"));
+                if (!send) {
+                    assertTrue(String.valueOf(sender.get("why")).contains("Allow sending e-mail"), "says what to do: " + sender.get("why"));
+                    OoaException e = assertThrows(OoaException.class, () -> cr.mailAccounts.send(String.valueOf(a.get("id")), List.of("ops@example.com"), "s", "b", "notifications"));
+                    assertEquals("MAIL.NOT_SET_UP", e.code());
+                } else {
+                    cr.mailAccounts.send(String.valueOf(a.get("id")), List.of("ops@example.com"), "Run failed", "Open the console", "notifications");
+                    String sent = seen.stream().filter(x -> x.startsWith("/v1.0/me/sendMail")).findFirst().orElseThrow();
+                    assertTrue(sent.endsWith("Bearer acc-s1") && sent.contains("ops@example.com") && sent.contains("Run failed"), sent);
+                }
+            }
+        } finally {
+            for (Object id : made) call("DELETE", "/api/mail-accounts/" + id, null, token);
+            System.clearProperty("ooa.microsoft.login.url");
+            System.clearProperty("ooa.microsoft.graph.url");
+            cr.platform.updateSettings(admin, Map.of("microsoft_app_id", ""), null);
+            ms.stop(0);
+        }
+    }
+
+    @Test @SuppressWarnings("unchecked")
     void aPersonalMicrosoftAccountSignsInAndIsRead() throws Exception {
         ControlRoom.User admin = cr.session(token);
         List<String> seen = new CopyOnWriteArrayList<>();

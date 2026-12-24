@@ -102,6 +102,13 @@ class NotificationsTest {
         cr.events.emit("runner.online", Map.of("runner_id", device, "name", "PC-1"));   // back without a notice: nothing to say
         n.drain();
         assertEquals(1, list(admin, Map.of()).stream().filter(x -> x.get("event").equals("runner.online")).count());
+        // RU-057: started again by its supervisor; the notice says why it had stopped
+        cr.events.emit("runner.restarted", Map.of("runner_id", device, "name", "PC-1", "reason", "2026-12-17T10:07:14 exit code 1: OutOfMemoryError"));
+        n.drain();
+        Map<String, Object> again = list(admin, Map.of()).get(0);
+        assertEquals("Runner started again: PC-1", again.get("title"));
+        assertTrue(String.valueOf(again.get("message")).contains("exit code 1: OutOfMemoryError"), String.valueOf(again));
+        assertTrue(list(carl, Map.of()).stream().noneMatch(x -> x.get("event").equals("runner.restarted")));
     }
 
     @Test @Order(4)
@@ -193,5 +200,156 @@ class NotificationsTest {
         p.setDefault(admin, Map.of("scope", "workspace", "event", "run.failed", "reset", true), null);
         assertEquals("person", p.forPerson(carl).get("run.failed").from());
         assertEquals(true, p.forPerson(carl).get("run.failed").inApp());
+    }
+
+    /**
+     * N3: e-mail goes through the mail account an administrator picks (none picked: nothing); a critical event is
+     * e-mailed at once; the summary brings what a person chose for it, once; the checks find an expiring credential,
+     * a waiting run and a missed schedule, each said once.
+     */
+    @Test @Order(8) @SuppressWarnings("unchecked")
+    void emailsGoThroughThePickedMailAccountAndChecksFindLateThings() throws Exception {
+        cr.platform.updateSettings(admin, Map.of("notifications_on", 1), null);
+        db.update("UPDATE users SET email = ? WHERE username = ?", "admin@example.com", "admin");
+        db.update("UPDATE users SET email = ? WHERE username = ?", "carl@example.com", "carl");
+        n.mailings.inline = true;
+        try (LicenseMailAndUsageTest.FakeSmtp smtp = new LicenseMailAndUsageTest.FakeSmtp()) {
+            cr.createLocker(admin, "notices", "Notification mailbox", "user:admin", null);
+            cr.setCredential(admin, "notices", "box", "password", "box-pw", null);
+            Map<String, Object> acct = cr.mailAccounts.save(admin, null, Map.of("name", "Notices", "provider", "imap", "address", "notices@example.com",
+                    "host", "127.0.0.1", "port", 993, "ssl", false, "secret_ref", "notices/box/password",
+                    "smtp_host", "127.0.0.1", "smtp_port", smtp.port(), "smtp_security", "none"), null);
+            String id = (String) acct.get("id");
+
+            // none picked yet: a critical event is kept but not e-mailed
+            assertFalse(n.mailings.ready());
+            cr.events.emit("runner.offline", Map.of("runner_id", "dev_mail1", "name", "PC-MAIL-1"));
+            n.drain();
+            assertTrue(smtp.messages.isEmpty());
+
+            Map<String, Object> picker = n.mailings.settings(admin);
+            Map<String, Object> mine = ((List<Map<String, Object>>) picker.get("accounts")).stream().filter(a -> id.equals(a.get("id"))).findFirst().orElseThrow();
+            assertEquals(true, mine.get("can_send"));
+            assertThrows(Exception.class, () -> n.mailings.settings(carl), "only administrators see the picker");
+            cr.platform.updateSettings(admin, Map.of("notification_mail_account", id), null);
+            assertTrue(n.mailings.ready());
+
+            // critical: e-mail at once to the people who see runners (admin), signed in as the account's user
+            cr.events.emit("runner.offline", Map.of("runner_id", "dev_mail2", "name", "PC-MAIL-2"));
+            n.drain();
+            assertEquals(1, smtp.messages.size());
+            assertEquals(List.of("admin@example.com"), smtp.rcpts);
+            assertEquals("Runner stopped reporting: PC-MAIL-2", LicenseMailAndUsageTest.subject(smtp.messages.get(0)));
+            assertTrue(smtp.messages.get(0).contains("From: notices@example.com"), smtp.messages.get(0));
+            assertEquals("\0notices@example.com\0box-pw", new String(Base64.getDecoder().decode(smtp.auths.get(0))));
+
+            // the summary: carl hourly; the first look starts it, the next brings what came since
+            n.preferences.setMine(carl, Map.of("event", "run.failed", "summary", true, "email_now", false));
+            n.mailings.setEvery(carl, "hourly");
+            assertThrows(Exception.class, () -> n.mailings.setEvery(carl, "weekly"));
+            db.update("UPDATE notification_mail SET last_sent = ? WHERE username = ?", Instant.now().minusSeconds(7200), "carl");
+            db.update("UPDATE notifications SET created = ?", Instant.now().minusSeconds(3 * 3600));   // the earlier tests' notices are older than the last summary
+            failedRun("Finance/Pay.flow.json");
+            int before = smtp.messages.size();
+            n.mailings.summaries();
+            List<String> toCarl = new ArrayList<>();
+            for (int i = before; i < smtp.messages.size(); i++) if (smtp.messages.get(i).contains("To: carl@example.com")) toCarl.add(smtp.messages.get(i));
+            assertEquals(1, toCarl.size(), "one summary for carl");
+            assertEquals("Summary: 1 notification", LicenseMailAndUsageTest.subject(toCarl.get(0)));
+            String text = new String(Base64.getMimeDecoder().decode(toCarl.get(0).substring(toCarl.get(0).indexOf("\n\n") + 2)), java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(text.contains("- Run failed: Pay (error)"), text);
+            assertTrue(text.contains("WEB.TIMEOUT: The page did not answer"), text);
+            assertTrue(text.matches("(?s).*\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC.*"), text);
+            int after = smtp.messages.size();
+            n.mailings.summaries();
+            assertEquals(after, smtp.messages.size(), "nothing new, nothing sent");
+            assertEquals("hourly", ((Map<String, Object>) ((Map<String, Object>) withMailOf(carl)).get("mail")).get("summary_every"));
+
+            // the checks: a credential ending tomorrow, a run waiting an hour, a schedule an hour late; each said once
+            db.update("UPDATE credential_meta SET expires = ? WHERE locker = 'notices' AND name = 'box'", java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1).toString());
+            db.update("INSERT INTO runs (id, bot_path, version, device_id, status, inputs, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "run_wait1", "Finance/Pay.flow.json", 1, device, "queued", "{}", "admin", "manual", Instant.now().minusSeconds(3600), false, false);
+            db.update("INSERT INTO schedules (id, name, bot_path, device_id, kind, every_minutes, time_zone, enabled, next_run, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    "sch_late1", "Morning pay", "Finance/Pay.flow.json", device, "every", 60, "UTC", true, Instant.now().minusSeconds(3600), "admin");
+            int kept = n.checks.run();
+            assertEquals(3, kept);
+            assertEquals(0, n.checks.run(), "each said once");
+            List<String> titles = list(admin, Map.of("limit", "50")).stream().map(x -> String.valueOf(x.get("title"))).toList();
+            assertTrue(titles.contains("Saved credential expires tomorrow: notices / box"), titles.toString());
+            assertTrue(titles.contains("Run waiting for a runner: Pay"), titles.toString());
+            assertTrue(titles.contains("Schedule did not start: Morning pay"), titles.toString());
+            // carl manages no vault folders: not told about the credential; he sees the agent: told about the run
+            List<String> carls = list(carl, Map.of("limit", "50")).stream().map(x -> String.valueOf(x.get("title"))).toList();
+            assertFalse(carls.contains("Saved credential expires tomorrow: notices / box"));
+            assertTrue(carls.contains("Run waiting for a runner: Pay"));
+
+            // a check switched off says nothing
+            cr.platform.updateSettings(admin, Map.of("notification_waiting_run_minutes", 0), null);
+            db.update("INSERT INTO runs (id, bot_path, version, device_id, status, inputs, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "run_wait2", "Finance/Pay.flow.json", 1, device, "queued", "{}", "admin", "manual", Instant.now().minusSeconds(3600), false, false);
+            assertEquals(0, n.checks.run());
+            db.update("DELETE FROM runs WHERE id IN ('run_wait1', 'run_wait2')");
+            db.update("DELETE FROM schedules WHERE id = 'sch_late1'");
+        } finally {
+            n.mailings.inline = false;
+            cr.platform.updateSettings(admin, Map.of("notification_mail_account", ""), null);
+        }
+    }
+
+    /**
+     * N4: an alert rule's named people and roles are told in the bell (only about agents they may see: monitor review AL1); a
+     * Notify me notice only its owner; alerts already in Task inboxes move to the bell once, other notification tasks stay.
+     */
+    @Test @Order(9) @SuppressWarnings("unchecked")
+    void namedPeopleAndNoticesReachTheBellAndInboxAlertsMoveOnce() {
+        cr.platform.updateSettings(admin, Map.of("notifications_on", 1), null);
+        // a rule naming vera (a viewer: no Monitor, may not open Secret) about a Secret agent
+        cr.events.emit("alert.raised", Map.of("alert_id", "al_n4a", "rule", "Payroll late", "severity", "warning", "subject", "Payroll",
+                "bot_path", "Secret/Payroll.flow.json", "to", List.of("user:vera", "nonsense")));
+        // carl's own Notify me notice
+        cr.events.emit("alert.raised", Map.of("alert_id", "al_n4b", "rule", "Pay fails", "severity", "warning", "subject", "Pay",
+                "bot_path", "Finance/Pay.flow.json", "to", List.of("user:carl"), "personal", true, "link", "#/activity?run=run_x"));
+        n.drain();
+        List<String> veras = list(vera, Map.of("limit", "50")).stream().map(x -> String.valueOf(x.get("title"))).toList();
+        // monitor review AL1: being named does not show vera an alert about an agent vera may not see
+        assertFalse(veras.contains("Alert: Payroll late (Payroll)"), veras.toString());
+        assertFalse(veras.contains("Notice: Pay fails (Pay)"));
+        Map<String, Object> notice = list(carl, Map.of("limit", "50")).stream().filter(x -> "Notice: Pay fails (Pay)".equals(x.get("title"))).findFirst().orElseThrow();
+        assertEquals("notice.mine", notice.get("event"));
+        assertEquals("#/activity?run=run_x", notice.get("link"));
+        // others who may see Pay are not told about carl's own notice
+        assertFalse(list(admin, Map.of("limit", "50")).stream().anyMatch(x -> "Notice: Pay fails (Pay)".equals(x.get("title"))));
+
+        // end-to-end test: a rule's test tells only the people it names
+        cr.events.emit("alert.raised", Map.of("alert_id", "al_t1", "rule", "Try", "severity", "warning", "subject", "Test", "to", List.of("user:carl"), "test", true));
+        n.drain();
+        assertTrue(list(carl, Map.of("limit", "50")).stream().anyMatch(x -> "Alert: Try (Test)".equals(x.get("title"))));
+        assertFalse(list(admin, Map.of("limit", "50")).stream().anyMatch(x -> "Alert: Try (Test)".equals(x.get("title"))));
+        // ... and a notice follows its agent, so the new folder's access counts
+        cr.folders.renameHooks.agentMoved("Finance", "Accounts");
+        assertEquals("Accounts/Pay.flow.json", db.one("SELECT bot_path FROM notifications WHERE alert_id = 'al_n4b'").get("bot_path"));
+        cr.folders.renameHooks.agentMoved("Accounts/Pay.flow.json", "Finance/Pay.flow.json");
+        assertEquals("Finance/Pay.flow.json", db.one("SELECT bot_path FROM notifications WHERE alert_id = 'al_n4b'").get("bot_path"));
+
+        // the move: an alert task for role:viewer moves; a workflow's notification task stays
+        db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, data, assignee, status, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "task_n4a", null, null, "notification", "Critical alert: Disk full", "The disk is full", JsonLite.write(Map.of("alert_id", "al_old", "link", "#/devices")),
+                "role:viewer", "open", Instant.now().minusSeconds(600));
+        db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, data, assignee, status, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "task_n4b", "wf_1", "s1", "notification", "Step done", "A workflow step", "{}", "user:vera", "open", Instant.now());
+        assertEquals(1, n.moveInboxAlerts());
+        assertEquals(0, n.moveInboxAlerts(), "once");
+        Map<String, Object> moved = list(vera, Map.of("limit", "50")).stream().filter(x -> "Alert: Disk full".equals(x.get("title"))).findFirst().orElseThrow();
+        assertEquals("critical", moved.get("severity"));
+        assertEquals("#/devices", moved.get("link"));
+        assertEquals("completed", db.one("SELECT status FROM human_tasks WHERE id = 'task_n4a'").get("status"));
+        assertEquals("moved_to_bell", db.one("SELECT outcome FROM human_tasks WHERE id = 'task_n4a'").get("outcome"));
+        assertEquals("open", db.one("SELECT status FROM human_tasks WHERE id = 'task_n4b'").get("status"));
+        // a person can turn their notices off in the app like any event
+        assertTrue(n.preferences.mine(carl).get("events").toString().contains("notice.mine"));
+    }
+
+    private Object withMailOf(ControlRoom.User u) {
+        return Map.of("mail", n.mailings.mine(u));
     }
 }

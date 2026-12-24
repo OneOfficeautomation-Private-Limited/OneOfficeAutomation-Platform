@@ -410,7 +410,8 @@ class TriggerApiTest {
         cr.folders.setPermissions(admin, "Ops", List.of(Map.of("principal", "user:admin", "access", "manage")), null);
         try {
             R hidden = call("GET", "/api/triggers/" + id + "/history", null, Map.of("Authorization", "Bearer " + vera));
-            assertEquals(403, hidden.status(), String.valueOf(hidden.body()));
+            // run review X1: a trigger of a folder the person may not see is not found, as its agent is
+            assertEquals(404, hidden.status(), String.valueOf(hidden.body()));
             assertEquals(200, call("GET", "/api/triggers/" + id + "/history", null).status(), "the folder's own people still may");
         } finally { cr.folders.setPermissions(admin, "Ops", List.of(), null); }
 

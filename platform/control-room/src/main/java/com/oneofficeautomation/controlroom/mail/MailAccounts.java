@@ -79,6 +79,7 @@ public final class MailAccounts {
             m.put("signed_in_as", s == null ? null : s.get("account"));
         }
         m.put("can_write", canWrite(a));
+        m.put("can_send", Boolean.TRUE.equals(sending(a).get("can_send")));
         m.put("can_use", canUse(by, a));
         m.put("can_change", canChange(by, a));
         m.put("used_by", usedBy(String.valueOf(a.get("id"))));
@@ -203,6 +204,23 @@ public final class MailAccounts {
                 if (region != null && !region.isBlank()) s.put("region", region);
                 String user = str(in, "user", (String) was.get("user"));
                 s.put("user", user == null || user.isBlank() ? address : user.trim());
+                // N3: its own outgoing server, when the vendor's (catalogue smtp) is not the one to use
+                String smtpHost = str(in, "smtp_host", (String) was.get("smtp_host"));
+                if (smtpHost != null && !smtpHost.isBlank()) {
+                    if (!smtpHost.trim().matches("[A-Za-z0-9.-]{1,253}")) throw bad("'" + smtpHost + "' is not a server name");
+                    s.put("smtp_host", smtpHost.trim());
+                }
+                Object smtpPort = in.get("smtp_port") != null ? in.get("smtp_port") : was.get("smtp_port");
+                if (smtpPort != null && !String.valueOf(smtpPort).isBlank()) {
+                    int sp = number(smtpPort, 0);
+                    if (sp < 1 || sp > 65535) throw bad("The outgoing port is a number from 1 to 65535");
+                    s.put("smtp_port", sp);
+                }
+                String smtpSecurity = str(in, "smtp_security", (String) was.get("smtp_security"));
+                if (smtpSecurity != null && !smtpSecurity.isBlank()) {
+                    if (!List.of("starttls", "ssl", "none").contains(smtpSecurity)) throw bad("Outgoing security is starttls, ssl or none");
+                    s.put("smtp_security", smtpSecurity);
+                }
                 secretRef = vaultRef(by, str(in, "secret_ref", old == null ? null : (String) old.get("secret_ref")), old,
                         signIn.equals("app_password") ? "the app password" : "the password");
             }
@@ -355,6 +373,89 @@ public final class MailAccounts {
             throw new OoaException("CR.BAD_INPUT", "The mail account '" + a.get("name") + "' signs in with Microsoft: the Email toolkit's steps read mail over IMAP",
                     "Use the Microsoft 365 toolkit's steps for it, or a mail account with an app password.");
         return secret(a, runUser);
+    }
+
+    // ------------------------------------------------------------------ sending (N3, 16 Dec 2026)
+
+    /**
+     * Whether an account can send, and if not why: a password or app password account sends over SMTP (the vendor's
+     * outgoing server, or its own); a Microsoft app sends through Microsoft Graph when the app has Mail.Send; a person's
+     * Microsoft sign-in sends through Microsoft Graph as that person when its sign-in asked for Mail.Send.
+     */
+    public Map<String, Object> sending(Map<String, Object> a) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", a.get("id"));
+        out.put("name", a.get("name"));
+        out.put("address", a.get("address"));
+        String why = switch (signIn(a)) {
+            case "microsoft" -> a.get("ms_signin") instanceof String sid && cr.microsoft.canSend(sid) ? null
+                    : "Its Microsoft sign-in did not ask to send e-mail. In Manage > Connections > Mail accounts, edit it, tick Allow sending e-mail and sign in again.";
+            case "microsoft_app" -> null;
+            default -> smtpOf(a).host().isBlank() ? "Give its outgoing (SMTP) server in Manage > Connections > Mail accounts." : null;
+        };
+        out.put("can_send", why == null);
+        if (why != null) out.put("why", why);
+        return out;
+    }
+
+    /** Every account with whether it can send (administrators choose the one notification e-mails go through). */
+    public List<Map<String, Object>> senders() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> a : cr.db.query("SELECT * FROM mail_accounts ORDER BY name")) out.add(sending(a));
+        return out;
+    }
+
+    private com.oneofficeautomation.controlroom.Mailer.Smtp smtpOf(Map<String, Object> a) {
+        Map<String, Object> s = settings(a);
+        Map<String, Object> p = providers.get(String.valueOf(a.get("provider")));
+        Map<String, Object> d = p == null ? Map.of("host", "", "port", 587, "security", "starttls") : providers.smtp(p, (String) s.get("region"));
+        String host = s.get("smtp_host") != null ? String.valueOf(s.get("smtp_host")) : String.valueOf(d.get("host"));
+        int port = number(s.get("smtp_port") != null ? s.get("smtp_port") : d.get("port"), 587);
+        String security = s.get("smtp_security") != null ? String.valueOf(s.get("smtp_security")) : String.valueOf(d.get("security"));
+        return new com.oneofficeautomation.controlroom.Mailer.Smtp(host, port, security, String.valueOf(s.get("user")), null, String.valueOf(a.get("address")));
+    }
+
+    /**
+     * Sends one plain-text e-mail from the account, for the system (notification e-mails): the secret is read as the
+     * account's owner, who lends the account; each send is audited as the account. Throws with the reason on failure.
+     */
+    public void send(String idOrName, List<String> to, String subject, String body, String purpose) {
+        Map<String, Object> a = find(idOrName);
+        if (a == null) throw new OoaException("MAIL.NOT_SET_UP", "The mail account '" + idOrName + "' is not there any more", "Choose another mail account for notification e-mails in Manage > Settings.");
+        Map<String, Object> can = sending(a);
+        if (!Boolean.TRUE.equals(can.get("can_send"))) throw new OoaException("MAIL.NOT_SET_UP", "The mail account '" + a.get("name") + "' cannot send: " + can.get("why"),
+                "Give it an outgoing server in Manage > Mail accounts, or choose another account for notification e-mails in Manage > Settings.");
+        String actor = "mail-account:" + a.get("id");
+        try {
+            if (signIn(a).equals("microsoft")) {
+                // a person's Microsoft sign-in that asked for Mail.Send: sent as that person
+                List<Map<String, Object>> rcpt = new ArrayList<>();
+                for (String t : to) rcpt.add(Map.of("emailAddress", Map.of("address", ControlRoom.mailAddressChecked(t))));
+                com.oneofficeautomation.controlroom.runs.PollHttp.json("POST", graphUrl() + "/me/sendMail",
+                        Map.of("Authorization", "Bearer " + cr.microsoft.accessToken(String.valueOf(a.get("ms_signin")))), Map.of("message", Map.of("subject", subject,
+                                "body", Map.of("contentType", "Text", "content", body), "toRecipients", rcpt), "saveToSentItems", false));
+            } else if (signIn(a).equals("microsoft_app")) {
+                Map<String, Object> s = settings(a);
+                String token = GraphMailSource.clientCredentialsToken(null, String.valueOf(s.get("tenant_id")), String.valueOf(s.get("client_id")), secret(a, String.valueOf(a.get("owner"))));
+                List<Map<String, Object>> rcpt = new ArrayList<>();
+                for (String t : to) rcpt.add(Map.of("emailAddress", Map.of("address", ControlRoom.mailAddressChecked(t))));
+                com.oneofficeautomation.controlroom.runs.PollHttp.json("POST", graphUrl() + "/users/" + com.oneofficeautomation.controlroom.runs.PollHttp.enc(String.valueOf(s.get("mailbox"))) + "/sendMail",
+                        Map.of("Authorization", "Bearer " + token), Map.of("message", Map.of("subject", subject, "body", Map.of("contentType", "Text", "content", body),
+                                "toRecipients", rcpt), "saveToSentItems", false));
+            } else {
+                com.oneofficeautomation.controlroom.Mailer.Smtp base = smtpOf(a);
+                NetGuard.check(cr, base.host(), "The mail account's outgoing server");
+                cr.mailer.deliver(new com.oneofficeautomation.controlroom.Mailer.Smtp(base.host(), base.port(), base.security(), base.user(), secret(a, String.valueOf(a.get("owner"))), base.from()),
+                        to, subject, body, List.of(), "Check the mail account's outgoing server in Manage > Connections > Mail accounts.");
+            }
+            cr.audit.record(actor, "mail_account.send", "mail_account", String.valueOf(a.get("id")), Map.of("to", to.size(), "purpose", purpose), "ok", null);
+        } catch (IOException e) {
+            cr.audit.record(actor, "mail_account.send", "mail_account", String.valueOf(a.get("id")), Map.of("to", to.size(), "purpose", purpose), "failed", null);
+            throw new OoaException("MAIL.FAILED", "The mail account '" + a.get("name") + "' could not send: " + message(e), "For a Microsoft app, give it the Mail.Send permission; for a Microsoft sign-in, the app it signs in with needs the delegated Mail.Send permission.");
+        } catch (RuntimeException e) {
+            cr.audit.record(actor, "mail_account.send", "mail_account", String.valueOf(a.get("id")), Map.of("to", to.size(), "purpose", purpose), "failed", null);
+            throw e;
+        }
     }
 
     /** Mail accounts as the Email toolkit's saved connections for a run's job: their server and user, the password as mail:ID. */

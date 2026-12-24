@@ -1,6 +1,7 @@
 """Runs unit-test agents on this computer with `ooa run` and prints their results.
 
-    python -I run.py "UT String" ["UT Excel" ...]      agent names (files in ../agents)
+    python -I run.py "UT String" ["UT Excel" ...]      agent names (see folders.py for where)
+    python -I run.py --jobs 4 --all                   the same, four at a time
     python -I run.py --all                            every agent whose group needs "local", "office", "standin" or "database"
 
 Runs in <data>/runs (the agent's work folder). Vault values are passed in memory as OOA_SECRET_... variables: the kit's
@@ -18,10 +19,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from groups import GROUPS  # noqa: E402
+from folders import place  # noqa: E402
 
 DATA = os.environ.get("UT_DATA", "C:/Users/virup/OOA Unit tests")
 OOA = os.environ.get("OOA_BAT", "C:/OOA/ooa-local-server/app/bin/ooa.bat")
 AGENTS = os.path.join(HERE, "..", "agents")
+PLACES = {g["name"]: place(k, g["name"]) for k, g in GROUPS.items()}
 
 
 def _read_env(p, e):
@@ -47,7 +50,7 @@ def env():
 def run(name: str, timeout=1800):
     runs = os.path.join(DATA, "runs", name)          # each agent its own work folder: helpers run in parallel
     os.makedirs(runs, exist_ok=True)
-    flow = os.path.join(AGENTS, name + ".flow.json")
+    flow = os.path.join(AGENTS, PLACES[name], name + ".flow.json")
     cmd = [OOA, "run", flow]
     if os.environ.get("UT_STANDIN"):                  # a helper's own stand-in (its plugins), e.g. http://127.0.0.1:8793
         cmd += ["-i", "standin_url=" + os.environ["UT_STANDIN"]]
@@ -74,8 +77,14 @@ def run(name: str, timeout=1800):
 
 
 if __name__ == "__main__":
-    names = sys.argv[1:]
+    args = sys.argv[1:]
+    jobs = int(args.pop(args.index("--jobs") + 1)) if "--jobs" in args else 1
+    names = [a for a in args if a != "--jobs"]
     if names == ["--all"]:
         names = [g["name"] for g in GROUPS.values() if g.get("needs", "local") in ("local", "office", "standin", "database")]
-    for n in names:
-        run(n)
+    from concurrent.futures import ThreadPoolExecutor      # each agent has its own work folder and process
+    with ThreadPoolExecutor(jobs) as pool:
+        done = list(pool.map(run, names))
+    good = sum(r.get("status") == "success" for r in done)
+    print(f"{good} of {len(done)} agents passed")
+    sys.exit(0 if good == len(done) else 1)

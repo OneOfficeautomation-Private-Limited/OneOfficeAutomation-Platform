@@ -46,6 +46,15 @@ public final class OcrPackage {
         return e == null || e.isBlank() ? "auto" : e.strip().toLowerCase(Locale.ROOT);
     }
 
+    /** Whether the file begins like a picture. Tesseract takes any other file for a list of pictures and prints its text back. */
+    static boolean looksLikePicture(Path p) {
+        byte[] b;
+        try (var in = Files.newInputStream(p)) { b = in.readNBytes(12); } catch (IOException e) { return false; }
+        String s = new String(b, java.nio.charset.StandardCharsets.ISO_8859_1);
+        return s.startsWith("\u0089PNG") || s.startsWith("\u00ff\u00d8") || s.startsWith("GIF8") || s.startsWith("BM") || s.startsWith("II*\0") || s.startsWith("MM\0*")
+                || s.startsWith("RIFF") && s.endsWith("WEBP") || s.matches("(?s)P[1-7]\\s.*") || s.startsWith("\0\0\0\fjP");
+    }
+
     private static ProcessRunner.Result tess(ActionContext ctx, Path image, String lang, int psm, boolean tsv, boolean enlarged) {
         checkLanguage(lang);
         if (engine().equals("windows")) return WindowsOcr.run(ctx, image, lang, tsv, enlarged);
@@ -66,6 +75,7 @@ public final class OcrPackage {
         }
         if (r.exitCode() != 0) {
             if (r.stderr().contains("Failed loading language")) throw new ActionException("OCR.LANGUAGE_MISSING", "Tesseract language data '" + lang + "' is not installed", "Install the language pack for Tesseract.");
+            if (!looksLikePicture(image)) throw new ActionException("OCR.UNSUPPORTED_IMAGE", "Not a readable image: " + image, "Use PNG, JPG, BMP, GIF, TIFF or WebP; read a PDF with the PDF commands.");
             throw new ActionException("OCR.FAILED", "Tesseract failed: " + ApplicationPackage.tail(r.stderr()), "Check the image is readable.");
         }
         return r;

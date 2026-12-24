@@ -104,8 +104,25 @@ The agent appears in the repository list with its version (`v3`).
 
 The repository path is the agent's path in your workspace. An agent you checked out goes back to the path it came from.
 
-If the check-in is refused, Studio says why ("Not checked in: …"). For validation problems, press **Check now** on the
+Names in the repository use letters, digits, spaces and . _ ( ) -; the check-in dialog names any other character (an
+apostrophe, for example) before you check in, so you can rename the item first. An agent you changed after checking it
+in checks in again without a check-out, as long as nobody else has it checked out and nobody checked in a newer version
+meanwhile. If the check-in is refused, Studio says why ("Not checked in: …"). For validation problems, press **Check now** on the
 **Problems** tab to list them, fix them and check in again.
+
+### 4.1 When someone checked in a newer version
+
+Studio remembers which version your copy was made from. If there is a newer one when you check in, nothing is checked in
+yet. Studio shows the newer version's number, who checked it in, when, and their comment:
+
+- **Compare** shows that version next to your copy.
+- **Replace version 5 with mine** checks your copy in as the next version. Their version stays under **Versions**.
+- **Cancel** checks nothing in. To keep both, add their changes to your copy, then check in again and replace the version.
+
+Studio does not merge the two for you. When you check in several items at once, one with a newer version is listed as
+not checked in: check it in on its own to compare and choose.
+
+**Revert edits** takes your copy back to the version you checked out, also when there is a newer one.
 
 ## 5. Check in workflows and forms
 
@@ -113,8 +130,8 @@ Workflows and forms are checked in like agents, from the **Private** tab of the 
 signed in (section 2):
 
 1. Find the workflow (or form) in its folder.
-2. Choose **Check in…** in its **⋯** menu (or tick several items, up to 10, and press **Check in…** in the bar above
-   the list).
+2. Choose **Check in…** in its **⋯** menu (or tick several items, any number, and press **Check in…** in the bar above
+   the list; a folder's **⋯** menu has **Check in folder**, for everything in it that can be checked in).
 3. Type what changed, tick **Make this the live version** so that it can be started, and press **Check in**. Studio
    says "Checked in <path> as version n; it is now the live version."
 
@@ -170,7 +187,8 @@ When an administrator switches on approval before production (**Manage > Setting
 2. A second person with the approval right opens **Production approvals** in the **Manage ▾** menu of **Build >
    Automation** and clicks **Approve** (the version becomes live: "vn of <agent> is live.") or **Reject**, with an
    optional **Note**. You can **Withdraw** your own request.
-3. Nobody can decide their own request. Every step is in Audit Trail.
+3. Nobody can decide their own request, and the person who checked the version in leaves it to someone else too,
+   unless an administrator allows it for a small team. Every step is in Audit trail.
 
 Until then, runs keep using the version that was live before.
 
@@ -180,7 +198,8 @@ Workbooks, templates and lists that your agent opens must be on the runner too:
 
 1. In One CommandCenter, open **Build > Agents**, choose the folder, and in **Files** below its agents press
    **Upload a file** (up to 25 MB; uploading again makes a new version).
-2. The agent lists the files it needs (its `requires.files`, for example `Finance/Templates/invoice.xlsx`). Before each
+2. In Studio, add the file to the agent under **Files from One CommandCenter** (in the agent's JSON: `files`, or
+   `requires.files`), for example `Finance/Templates/invoice.xlsx`. The files of agents it calls go along too. Before each
    run, the runner places each file at the same path in its workspace, so the agent opens it by that path.
 
 Keep the same folder layout in your Private workspace so the agent works the same in Studio and on runners.
@@ -196,7 +215,7 @@ From One CommandCenter (details in the [Operators guide](05-operators-guide.md))
   webhooks.
 - **Work queues**: one run per work item.
 - **Workflow**: agents as stages beside people's tasks and approvals.
-- **Agent Activity** (**In progress** and **Completed**): follow and inspect every run, with the step timeline, the
+- **Agent activity** (**In progress** and **Completed**): follow and inspect every run, with the step timeline, the
   log, the variables and the error with its suggested fix.
 
 People can also start agents in their own words from [One Chat](16-one-chat.md).

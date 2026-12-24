@@ -1,5 +1,6 @@
 package com.oneofficeautomation.cli;
 
+import com.oneofficeautomation.controlroom.repository.RepoNames;
 import com.oneofficeautomation.sdk.OoaException;
 
 import java.io.IOException;
@@ -29,8 +30,8 @@ final class Workspace {
     private static final List<String> EDITABLE = List.of(".form.json", ".process.json", ".doc.json", ".py", ".ps1", ".vbs", ".js", ".json",
             ".txt", ".csv", ".xml", ".md", ".sql", ".html", ".ini", ".yaml", ".yml");
     private static final Pattern KIND = Pattern.compile("\"kind\"\\s*:\\s*\"([A-Za-z]+)\"");
-    private static final Pattern NAME = Pattern.compile("^[A-Za-z0-9 _().&-][A-Za-z0-9 _().&-]{0,79}$");
-    private static final Pattern NAME_WITH_EXT = Pattern.compile("^[A-Za-z0-9 _().&-][A-Za-z0-9 _.()&-]{0,99}$");
+    private static final Pattern NAME = Pattern.compile("^[&" + RepoNames.NAME_CHARS + "]{1,80}$");
+    private static final Pattern NAME_WITH_EXT = Pattern.compile("^[&" + RepoNames.NAME_CHARS + "]{1,100}$");
 
     final Path root;
 
@@ -53,10 +54,12 @@ final class Workspace {
     String rel(Path p) { return root.relativize(p).toString().replace('\\', '/'); }
 
     static String checkName(String name, boolean allowExtension) {
-        String n = name == null ? "" : name.trim();
+        String n = name == null ? "" : RepoNames.composed(name).trim();
         if (!(allowExtension ? NAME_WITH_EXT : NAME).matcher(n).matches() || n.contains(".."))
-            throw new OoaException("WORKSPACE.BAD_NAME", "Invalid name '" + name + "'",
-                    "Use letters, digits, spaces and - _ ( ) &; up to 80 characters.");
+            throw new OoaException("WORKSPACE.BAD_NAME", n.isEmpty() ? "Type a name" : "Invalid name '" + (n.length() > 100 ? n.substring(0, 60) + "…" : n) + "'",
+                    "Use letters, digits, spaces and . - _ ( ) &; up to " + (allowExtension ? 100 : 80) + " characters.");
+        String why = RepoNames.newNameProblem(n, allowExtension ? 100 : 80);
+        if (why != null) throw new OoaException("WORKSPACE.BAD_NAME", why, "Choose another name.");
         return n;
     }
 
@@ -122,7 +125,7 @@ final class Workspace {
         Path dir;
         String file;
         Object content;
-        String id = base.trim().replaceAll("[^A-Za-z0-9_.-]+", "_");
+        String id = RepoNames.idFrom(base);
         switch (type) {
             case "form" -> {
                 dir = resolve(parent); file = base + ".form.json";
@@ -227,7 +230,7 @@ final class Workspace {
         if (!Files.isDirectory(dir)) throw new OoaException("WORKSPACE.NOT_FOUND", "Folder not found: " + parent, "Choose a folder that exists; reload the workspace if it was renamed or moved.");
         Path p = dir.resolve(base + BOT_SUFFIX);
         if (Files.exists(p)) throw new OoaException("WORKSPACE.EXISTS", "An agent named '" + base + "' already exists here", "Choose another name.");
-        String id = base.trim().replaceAll("[^A-Za-z0-9_.-]+", "_");
+        String id = RepoNames.idFrom(base);
         Map<String, Object> flow = new LinkedHashMap<>();
         flow.put("$schema", "https://schemas.oneofficeautomation.com/flow/v1.json");
         flow.put("kind", "ApiTask".equals(kind) ? "ApiTask" : "TaskBot");
@@ -333,8 +336,8 @@ final class Workspace {
     String upload(String parent, String name, byte[] content) throws IOException {
         Path dir = resolve(parent);
         if (!Files.isDirectory(dir)) throw new OoaException("WORKSPACE.NOT_FOUND", "Folder not found: " + parent, "Choose a folder that exists; reload the workspace if it was renamed or moved.");
-        String n = name == null ? "" : name.replace('\\', '/');
-        n = n.substring(n.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9 _.()&-]", "_").replaceAll("^[ .]+", "").trim();
+        String n = name == null ? "" : RepoNames.composed(name).replace('\\', '/');
+        n = n.substring(n.lastIndexOf('/') + 1).replaceAll("[^&" + RepoNames.NAME_CHARS + "]", "_").replaceAll("^[ .]+", "").trim();
         while (n.contains("..")) n = n.replace("..", ".");
         if (n.isEmpty()) n = "upload";
         if (n.length() > 100) { String ext = suffixOf(n, false); n = n.substring(0, Math.max(1, 100 - ext.length())) + ext; }

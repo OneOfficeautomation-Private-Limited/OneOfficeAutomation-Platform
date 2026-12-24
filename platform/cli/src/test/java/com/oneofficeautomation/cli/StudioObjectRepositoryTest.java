@@ -30,6 +30,9 @@ class StudioObjectRepositoryTest {
         assertEquals("objects", call(base, "GET", "/api/item?path=" + enc(repo), null).get("type"));
         assertTrue(Files.readString(root.resolve(repo)).replace(" ", "").contains("\"kind\":\"ObjectRepository\""));
 
+        // it has no versions of its own in One CommandCenter: said plainly, not as an error inside
+        assertEquals("STUDIO.BAD_INPUT", code(call(base, "POST", "/api/cr/checkin", Map.of("local", repo))));
+
         // a captured object goes in as Application / Screen / Element; the same name again needs replace
         Map<String, Object> ref = call(base, "POST", "/api/objects/add", Map.of("repository", repo, "application", "Portal", "screen", "Sign in", "name", "Name box", "object", OBJECT));
         assertEquals(repo, ref.get("repository"));

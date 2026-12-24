@@ -18,9 +18,10 @@ public final class Catalogue {
 
     /**
      * Who may be told: agent (may see the agent, and runs), runners (manages runner machines), monitor (sees Monitor's
-     * alerts). The person's permissions and folders decide, when the list is read, so a change of role applies at once.
+     * alerts), admins (changes Settings), vault (manages vault folders), queues (sees queues), people (only the people
+     * and roles a notification names, as a Notify me notice; any notification may also name people, N4). The person's permissions and folders decide, when the list is read, so a change of role applies at once.
      */
-    public static final List<String> AUDIENCES = List.of("agent", "runners", "monitor");
+    public static final List<String> AUDIENCES = List.of("agent", "runners", "monitor", "admins", "vault", "queues", "people");
 
     /** One catalogued event. */
     public record Event(String type, String label, String severity, String audience) { }
@@ -31,9 +32,19 @@ public final class Catalogue {
         add("run.failed", "A run failed", "error", "agent");
         add("runner.offline", "A runner stopped reporting", "critical", "runners");
         add("runner.online", "A runner is back", "success", "runners");
+        // RU-057: its supervisor started it again after it stopped unexpectedly; the notice says why it stopped
+        add("runner.restarted", "A runner stopped and was started again", "warning", "runners");
         // an alert rule (Monitor > Alerts) or an agent's Raise alert step; the severity is the rule's, the audience
         // the agent's viewers when it is about an agent, else the people who see Monitor's alerts
         add("alert.raised", "An alert was raised", "warning", "monitor");
+        // N3: found by looking (Checks), each with its own setting for how early or late
+        add("licence.expiring", "A license is about to expire", "warning", "admins");
+        add("credential.expiring", "A saved credential is about to expire", "warning", "vault");
+        add("run.waiting", "A run has waited long for a runner", "warning", "agent");
+        add("schedule.missed", "A schedule did not start", "error", "agent");
+        add("queue.overdue", "Queue items are overdue", "warning", "queues");
+        // N4: what a person asked to be told with Notify me (heard as alert.raised from a personal rule)
+        add("notice.mine", "A notice you asked for (Notify me)", "warning", "people");
     }
 
     private static void add(String type, String label, String severity, String audience) {

@@ -5,6 +5,9 @@ import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { roleName } from "./roleNames";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { csvCell } from "../components/csv";
+import { listDay } from "../components/time";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Roles (reviewed 31 Oct 2026): the roles with their kind, permissions and holders; create, copy, delete
@@ -32,13 +35,20 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "runs.view": { area: "Runs", kind: "see", label: "See runs" },
   "runs.start": { area: "Runs", kind: "run", label: "Start runs" },
   "runs.stop": { area: "Runs", kind: "run", label: "Pause and stop runs" },
-  "devices.view": { area: "Runner Machines", kind: "see", label: "See runners" },
-  "devices.manage": { area: "Runner Machines", kind: "admin", label: "Manage runners" },
-  "devices.choose_own": { area: "Runner Machines", kind: "change", label: "Choose own default runner" },
-  "devices.register_own": { area: "Runner Machines", kind: "change", label: "Connect own computer as a runner" },
-  "pools.manage": { area: "Runner Machines", kind: "admin", label: "Manage runner pools" },
-  "locks.manage": { area: "Runner Machines", kind: "admin", label: "Release environment locks" },
-  "ideas.manage": { area: "Agents", kind: "admin", label: "Assess automation ideas" },
+  "devices.view": { area: "Runner machines", kind: "see", label: "See runners" },
+  "devices.manage": { area: "Runner machines", kind: "admin", label: "Manage runners" },
+  "devices.choose_own": { area: "Runner machines", kind: "change", label: "Choose own default runner" },
+  "devices.register_own": { area: "Runner machines", kind: "change", label: "Connect own computer as a runner" },
+  "pools.manage": { area: "Runner machines", kind: "admin", label: "Manage runner pools" },
+  "locks.view": { area: "Runner machines", kind: "see", label: "See environment locks" },
+  "locks.manage": { area: "Runner machines", kind: "admin", label: "Release environment locks" },
+  "ideas.view": { area: "Automation ideas", kind: "see", label: "See automation ideas" },
+  "ideas.suggest": { area: "Automation ideas", kind: "change", label: "Suggest automation ideas" },
+  "ideas.assess": { area: "Automation ideas", kind: "change", label: "Assess automation ideas (score, approve, assign)" },
+  "ideas.build": { area: "Automation ideas", kind: "change", label: "Build automation ideas" },
+  "ideas.test": { area: "Automation ideas", kind: "run", label: "Test automation ideas (SIT, UAT)" },
+  "ideas.manage": { area: "Automation ideas", kind: "admin", label: "Manage automation ideas (any stage, any move)" },
+  "ideas.configure": { area: "Automation ideas", kind: "admin", label: "Change the ideas workflow and settings" },
   "apps.manage": { area: "Agents", kind: "change", label: "Make apps (they act with your rights)" },
   "data.view": { area: "Data store", kind: "see", label: "See the data store" },
   "data.edit": { area: "Data store", kind: "change", label: "Change data store records and files" },
@@ -59,8 +69,10 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "apitasks.manage": { area: "Agent APIs", kind: "change", label: "Manage Agent APIs" },
   "analytics.view": { area: "Insights", kind: "see", label: "See operational insights" },
   "alerts.manage": { area: "Insights", kind: "admin", label: "Manage alert rules" },
+  "alerts.acknowledge": { area: "Insights", kind: "run", label: "Acknowledge and take alerts" },
   "insights.design": { area: "Insights", kind: "admin", label: "Make and share dashboards" },
   "insights.admin": { area: "Insights", kind: "admin", label: "Set savings and the yearly goal" },
+  "chat.use": { area: "AI", kind: "run", label: "Use One Chat" },
   "skills.view": { area: "AI", kind: "see", label: "See prompt skills" },
   "skills.manage": { area: "AI", kind: "change", label: "Manage own prompt skills" },
   "skills.all": { area: "AI", kind: "admin", label: "Every prompt skill" },
@@ -68,18 +80,28 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "outside_tools.manage": { area: "AI", kind: "admin", label: "Manage outside tools (MCP servers, A2A agents)" },
   "toolkits.manage": { area: "Administration", kind: "admin", label: "Manage agent toolkits" },
   "teams.manage": { area: "Administration", kind: "admin", label: "Manage teams" },
-  "users.manage": { area: "Administration", kind: "admin", label: "Manage users and roles" },
+  "users.manage": { area: "Administration", kind: "admin", label: "Manage users and roles (gives each of the five below)" },
+  // manage review P11: the parts of "Manage users and roles", to give one without the others (for example a helpdesk that only unlocks)
+  "users.create": { area: "Administration", kind: "admin", label: "Create and import users" },
+  "users.edit": { area: "Administration", kind: "admin", label: "Change users (details, roles, enable and disable)" },
+  "users.delete": { area: "Administration", kind: "admin", label: "Delete users" },
+  "users.reset": { area: "Administration", kind: "admin", label: "Reset passwords and two-step sign-in, unlock" },
+  "roles.manage": { area: "Administration", kind: "admin", label: "Create and change roles" },
+  "runs.run_as_anyone": { area: "Runs", kind: "admin", label: "Start runs as anyone" },
+  "tasks.act_for": { area: "Administration", kind: "admin", label: "Act on other people's tasks (with a reason)" },
   "audit.view": { area: "Administration", kind: "admin", label: "See the audit trail" },
+  "audit.export": { area: "Administration", kind: "admin", label: "Export the audit trail and check all of its history" },
+  "ai_prompts.view": { area: "Administration", kind: "admin", label: "See prompt content: the prompts and answers full AI logging keeps" },
   "settings.manage": { area: "Administration", kind: "admin", label: "Change settings" },
 };
 /** Permissions that reach people, secrets or the whole system: marked in the matrix as high-risk. */
-const HIGH_RISK = new Set(["users.manage", "settings.manage", "lockers.manage", "repo.production", "repo.permissions", "lifecycle.import", "devices.manage"]);
+const HIGH_RISK = new Set(["users.manage", "users.edit", "users.reset", "roles.manage", "runs.run_as_anyone", "settings.manage", "lockers.manage", "repo.production", "repo.permissions", "lifecycle.import", "devices.manage"]);
 const KINDS: [Kind, string][] = [["see", "See"], ["run", "Run"], ["change", "Change"], ["admin", "Administer"]];
 /** The icon tile of each area in the matrix: a short mark on the area's colour (white text at least 4.5:1). */
 const AREA_LOOK: Record<string, [string, string]> = {
-  Agents: ["A", "#2f6fde"], Runs: ["R", "#0f766e"], "Runner Machines": ["M", "#0e7490"], "Schedules and triggers": ["S", "#b45309"],
+  Agents: ["A", "#2f6fde"], Runs: ["R", "#0f766e"], "Runner machines": ["M", "#0e7490"], "Schedules and triggers": ["S", "#b45309"],
   "Work queues": ["Q", "#7c3aed"], "Shared values and vault": ["V", "#be185d"], "Agent APIs": ["P", "#1d4ed8"], Insights: ["I", "#0369a1"],
-  AI: ["AI", "#6d28d9"], Administration: ["Ad", "#475569"],
+  AI: ["AI", "#6d28d9"], "Automation ideas": ["Id", "#9a5b00"], Administration: ["Ad", "#475569"],
 };
 const infoOf = (p: string) => PERMS[p] ?? { area: "Other", kind: "admin" as Kind, label: p };
 /** Permissions in a steady order (by area as in AREA_LOOK, then as listed in PERMS), whatever order the server sends. */
@@ -95,7 +117,7 @@ const BUILTIN_FOR: Record<string, string> = {
   viewer: "Sees agents, runs and insights; changes nothing",
 };
 const kindOf = (r: CrRole) => r.builtin ? (r.switched_off ? "Switched off" : "Built-in") : "Custom";
-const when = (t?: string | null) => t ? new Date(t).toLocaleDateString() : "";
+const when = listDay;
 
 const COLS: Col[] = [
   { key: "name", label: "Role", cell: (r) => roleName(r.name) },
@@ -105,7 +127,6 @@ const COLS: Col[] = [
   { key: "users", label: "Users", cell: (r) => String(r.users ?? 0) },
   { key: "created", label: "Created", cell: (r) => r.builtin ? "" : when(r.created) + (r.created_by ? " by " + r.created_by : "") },
 ];
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const LOCK = <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>;
 
@@ -306,12 +327,13 @@ function RolePage({ api, role, copyOf, all, roles, onClose, onCopy, onDelete, on
   const visible = (p: string) => (!text || (infoOf(p).label + " " + infoOf(p).area + " " + p).toLowerCase().includes(text)) && (!onlyTicked || perms.includes(p));
   const toggle = (p: string, on: boolean) => setPerms(on ? [...perms, p] : perms.filter((x) => x !== p));
   const risky = perms.filter((p) => HIGH_RISK.has(p)).length;
-  const save = () => api.saveRole(name.trim(), description, perms).then(() => onSaved((role ? "Saved" : "Created") + " the role " + name.trim() + "."), (e) => setError(message(e)));
+  // manage review P7: a new role is created (a name in use is refused); a change carries the version it was read at
+  const save = () => (role ? api.saveRole(name.trim(), description, perms, role.version) : api.createRole(name.trim(), description, perms)).then(() => onSaved((role ? "Saved" : "Created") + " the role " + name.trim() + "."), (e) => setError(message(e)));
   const title = role ? (readOnly ? "Built-in role " + roleName(role.name) : "Role " + role.name) : "Create role";
   const members = role?.members ?? [];
   const close = <CloseView onClick={onClose} to="the roles" />;
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={title}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={title}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Roles</button> ›</span>
         <h1>{role ? roleName(role.name) : "Create role"}</h1>
@@ -367,7 +389,7 @@ function RolePage({ api, role, copyOf, all, roles, onClose, onCopy, onDelete, on
             {!areas.some(([, ps]) => ps.some(visible)) && <tr><td colSpan={KINDS.length + 2} className="cc-none">No permission matches.</td></tr>}
           </tbody>
         </table>
-        <p className="cc-list-hint">Folder permissions (who may see or run what in each agent folder) are set on the folders in Agent Repository.</p>
+        <p className="cc-list-hint">Folder permissions (who may see or run what in each agent folder) are set on the folders in Agent repository.</p>
       </div>}
       {tab === "held" && <div className="cc-list-scroll">
         <table className="cc-list-table" aria-label="Held by">

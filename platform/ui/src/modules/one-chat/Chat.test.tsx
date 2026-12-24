@@ -18,7 +18,7 @@ function server(replies: Reply[], history: unknown[] = [], chats: unknown[] = []
       const r = replies.shift() ?? { body: { session_id: "s1", reply: "?", kind: "not_understood" } };
       return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
     }
-    if (url === "/api/chat") return new Response(JSON.stringify({ chats }), { status: 200 });
+    if (url.split("?")[0] === "/api/chat") return new Response(JSON.stringify({ chats, total: chats.length }), { status: 200 });
     if (url.startsWith("/api/chat/")) return new Response(JSON.stringify({ session_id: "s1", messages: history }), { status: 200 });
     if (url.startsWith("/api/runs/") && url.endsWith("/explain") && init.method === "POST") return new Response(JSON.stringify(explained(decodeURIComponent(url.split("/")[3]))), { status: 200 });
     if (url === "/api/ai/feedback" && init.method === "POST") return new Response(JSON.stringify({ id: "fb_1", kind: body.kind, rating: body.rating, changed: false }), { status: 200 });
@@ -51,7 +51,7 @@ describe("One Chat page", () => {
     const list = await screen.findByRole("navigation", { name: "Your chats" });
     await act(async () => { fireEvent.click(within(list).getByRole("button", { name: "show payables aging" })); });
     expect(await screen.findByText("Here is the aging report.")).toBeTruthy();
-    expect(s.calls.map((c) => c.method + " " + c.url)).toEqual(["GET /api/chat", "GET /api/chat/chat_7"]);
+    expect(s.calls.map((c) => c.method + " " + c.url)).toEqual(["GET /api/chat?offset=0&limit=20", "GET /api/chat/chat_7"]);
     type("again please");
     await waitFor(() => expect(s.calls.at(-1)?.body).toMatchObject({ session_id: "chat_7", message: "again please" }));
   });
@@ -83,10 +83,10 @@ describe("One Chat page", () => {
     expect((await screen.findByRole("group", { name: "Waiting for approval" })).textContent).toContain("task_9");
   });
 
-  it("is in the Run menu for people who may see runs", () => {
+  it("is in the Run menu for people who may use One Chat (run review C6)", () => {
     const ai = MENU_SECTIONS.find((s) => s.id === "run")!;
     expect(ai.pages.map((p) => p.label)).toContain("One Chat");
-    expect(ai.pages.find((p) => p.id === "chat")?.perm).toBe("runs.view");
+    expect(ai.pages.find((p) => p.id === "chat")?.perm).toBe("chat.use");
   });
 
   it("sends a message in the person's language and shows the reply; the next message continues the same chat", async () => {
@@ -104,7 +104,7 @@ describe("One Chat page", () => {
     expect((screen.getByRole("textbox", { name: "Message" }) as HTMLInputElement).value).toBe("");
   });
 
-  it("asks before running: Yes sends yes, and a started run offers Agent Runs", async () => {
+  it("asks before running: Yes sends yes, and a started run offers Agent activity", async () => {
     let opened = 0;
     const s = server([{ body: { session_id: "s1", reply: "Run Post invoices for Acme?", kind: "confirm" } },
       { body: { session_id: "s1", reply: "Started.", kind: "started", run_id: "r1" } }]);
@@ -114,7 +114,7 @@ describe("One Chat page", () => {
     await screen.findByText("Started.");
     expect(s.calls[1].body).toMatchObject({ message: "yes", session_id: "s1" });
     expect(screen.queryByRole("button", { name: "Yes, run it" })).toBeNull();   // only on the latest question
-    fireEvent.click(screen.getByRole("button", { name: "Open Agent Runs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Agent activity" }));
     expect(opened).toBe(1);
   });
 
@@ -158,7 +158,7 @@ describe("One Chat page", () => {
     expect(within(answer).getByText("Raise the run time limit.")).toBeTruthy();
     expect(within(within(answer).getByRole("group", { name: "AI-written explanation" })).getByText("The portal was slow for r1.")).toBeTruthy();
     expect(s.calls.find((c) => c.url === "/api/runs/r1/explain")?.method).toBe("POST");
-    expect(screen.getAllByRole("button", { name: "Open Agent Runs" })).toHaveLength(2);   // on the started and the failed message
+    expect(screen.getAllByRole("button", { name: "Open Agent activity" })).toHaveLength(2);   // on the started and the failed message
   });
 
   it("my failed runs gives one Why did it fail? button per run (Phase 4.12)", async () => {
@@ -169,7 +169,7 @@ describe("One Chat page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Why did it fail? (run_8)" }));
     expect(await screen.findByText("The portal was slow for run_8.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Why did it fail? (run_9)" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Open Agent Runs" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Agent activity" })).toBeNull();
   });
 
   it("an answer takes thumbs, kept with the question that asked (Phase 4.13)", async () => {

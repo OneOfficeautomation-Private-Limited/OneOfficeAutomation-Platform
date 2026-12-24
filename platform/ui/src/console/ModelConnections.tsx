@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrUser, ModelAlias, ModelConnection } from "../api/cr";
-import { Button, Dialog, Field, HelpButton, Select, TextInput, usePersistent, type HelpTopic, PageError } from "../components";
+import { CrFailure, type CrApi, type CrUser, type ModelAlias, type ModelConnection, type ModelConnectionUse } from "../api/cr";
+import { Button, Dialog, Field, HelpButton, Pager, Select, TextInput, pageRows, usePersistent, useListState, useRowsPerPage, type HelpTopic, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Model Connections (reviewed 31 Oct
+ * Manage > Model connections (reviewed 31 Oct
  * 2026): named connections to an AI model that agents use. Each shows its provider and model, the roles that may use
  * it, its key's vault reference, tokens used this month against the budget (limits), and its privacy
  * settings. Create in sections: model, where it runs and what it costs, key and access, privacy and safety, budget;
  * Test connection before saving.
  * Review round 2 (1 Nov 2026): one line per connection (its description and key reference in full on hover), a menu per
  * connection (Edit, Test connection, Copy the name, Delete asked first), and rows you cannot open shown as such.
- * The model catalogue (1 Dec 2026, board "DDI · Model Connections A"): Runs (local or cloud, with the region), prices per
+ * The model catalogue (1 Dec 2026, board "DDI · Model connections A"): Runs (local or cloud, with the region), prices per
  * million tokens, Retires, a strip for models retiring soon with the model names that use them; Roles, Key and Last
  * modified under Columns.
  */
@@ -33,7 +33,7 @@ export const DATA_REGIONS = ["European Union", "European Economic Area", "United
 const CURRENCIES = ["USD", "EUR", "GBP", "INR", "JPY", "AUD", "CAD", "CHF", "SGD", "AED", "SAR", "CNY"];
 const OTHER = "other";
 /** The page's own Help topic (HELP above is the hint for each provider). */
-const PAGE_HELP: HelpTopic = { title: "Model Connections", about: "Named connections to AI models that agents and services use through prompt skills, "
+const PAGE_HELP: HelpTopic = { title: "Model connections", about: "Named connections to AI models that agents and services use through prompt skills, "
   + "AI agents, generative AI actions and model names. Keys stay in the Credential vault; agents receive only the reference.",
   items: [
     { name: "Create connection", text: "Name the connection, pick the provider and model, give the vault reference of its API key, "
@@ -101,15 +101,19 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
   const [list, setList] = useState<ModelConnection[] | null>(null);
   const [aliases, setAliases] = useState<ModelAlias[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [provider, setProvider] = useState("");
-  const [runs, setRuns] = useState<"" | "local" | "cloud">("");
-  const [retiringOnly, setRetiringOnly] = useState(false);
+  // manage review CN9: the filters and page in the address
+  const filters = useListState({ page: "connections", keys: ["q", "provider", "runs", "retiring", "page"], text: ["q"] });
+  const q = filters.values.q ?? "", provider = filters.values.provider ?? "", runs = (filters.values.runs ?? "") as "" | "local" | "cloud", retiringOnly = filters.values.retiring === "yes";
+  const setQ = (x: string) => filters.set({ q: x }), setProvider = (x: string) => filters.set({ provider: x }), setRuns = (x: string) => filters.set({ runs: x }),
+    setRetiringOnly = (x: boolean) => filters.set({ retiring: x ? "yes" : "" });
+  const [size, setSize] = useRowsPerPage("connections", 50);
+  const [use, setUse] = useState<ModelConnectionUse | null>(null);   // CN6: what uses the connection asked about
   const [hidden, setHidden] = usePersistent<string[]>("connections.hidden.v1", ["roles", "key", "updated"]);
   const [choosing, setChoosing] = useState(false);
   const [dialog, setDialog] = useState<null | { c: ModelConnection | null }>(null);
   const [ask, setAsk] = useState<ModelConnection | null>(null);   // a connection to delete, asked first
   const manage = user.permissions.includes("connections.manage");
+  useEffect(() => { setUse(null); if (ask) api.modelConnectionUsedBy(ask.name).then(setUse, () => setUse(null)); }, [api, ask]);
   const load = useCallback(async () => {
     try { setList(await api.modelConnections()); setError(null); } catch (e) { setError(message(e)); }
     // the model names that use each connection, for the retiring strip (a page without them still works)
@@ -118,6 +122,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
   useEffect(() => { load(); }, [load]);
   const shown = useMemo(() => (list ?? []).filter((c) => (!provider || c.provider === provider) && (!runs || (runs === "local") === !!c.local) && (!retiringOnly || c.retiring)
     && (!q.trim() || (c.name + " " + (c.model ?? "") + " " + (c.description ?? "") + " " + (c.region ?? "") + " " + (c.data_region ?? "")).toLowerCase().includes(q.trim().toLowerCase()))), [list, q, provider, runs, retiringOnly]);
+  const page = pageRows(shown, filters.page, size);
   const retiring = (list ?? []).filter((c) => c.retiring);
   const usedBy = (name: string) => aliases.filter((a) => a.connection === name || a.fallbacks.includes(name))
     .map((a) => (a.connection === name ? "the first choice of " : "a fallback of ") + a.alias);
@@ -139,7 +144,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-mc-title">
       <header className="cc-list-head">
-        <PageTitle id="cc-mc-title" name="Model Connections" />
+        <PageTitle id="cc-mc-title" name="Model connections" />
         <HelpButton topic={PAGE_HELP} /><PageIntro k="page:connections" />
         {list && <span className="cc-list-count">{list.length} model connection{list.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
@@ -170,18 +175,18 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
       </div>
       <div className="cc-list-panel">
         {ask && <div className="cc-list-bulk" role="alert"><span>Delete the model connection {ask.name}? AI steps that use it fail until another is chosen.
-          {ask.fallback_of?.length ? " It is the fallback of " + ask.fallback_of.join(", ") + ": choose another for them first." : ""}</span>
+          {use ? usedText(use) : " Looking for what uses it…"}</span>
           <Button kind="danger" onClick={() => del(ask)}>Delete</Button><Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
         <div className="cc-list-scroll">
         <table className="cc-list-table" aria-label="Model connections list">
           <thead><tr><th scope="col">Connection</th>
             {show("model") && <th scope="col">Model</th>}{show("runs") && <th scope="col">Runs</th>}
-            {show("price") && <th scope="col">Price per million tokens, in / out</th>}{show("retires") && <th scope="col">Retires</th>}
+            {show("price") && <th scope="col" title="Per million tokens, sent in / answered">Price per million</th>}{show("retires") && <th scope="col">Retires</th>}
             {show("tokens") && <th scope="col">Tokens this month</th>}{show("privacy") && <th scope="col">Privacy</th>}
             {show("roles") && <th scope="col">Roles</th>}{show("key") && <th scope="col">Key</th>}{show("updated") && <th scope="col">Last modified</th>}
             <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
           <tbody>
-            {shown.map((c) => (
+            {page.map((c) => (
               <tr key={c.name} onClick={rowClick(() => { if (manage) setDialog({ c }); })} className={manage ? undefined : "is-static"}>
                 <td className="cc-clip" title={c.description || undefined}>{c.name}</td>
                 {show("model") && <td>{c.model ?? ""} <span className="cc-mc-dim">· {providerName(c.provider)}</span>{c.model_type === "fine_tuned" && <span className="cc-tag">fine-tuned</span>}</td>}
@@ -193,7 +198,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
                   {c.monthly_tokens ? <span className="cc-meter" role="img" aria-label={pct(c) + "% of the budget"}><span className={pct(c) >= 100 ? "is-full" : pct(c) >= 80 ? "is-high" : ""} style={{ width: pct(c) + "%" }} /></span> : null}</td>}
                 {show("privacy") && <td>{[c.pii_analyzer_url ? "Masks personal data" : "", c.content_check === "moderation" ? "Checks answers" : ""].filter(Boolean).join(", ") || (c.local ? "Stays on this network" : "None")}</td>}
                 {show("roles") && <td>{(c.allowed_roles ?? []).join(", ") || "Every role"}</td>}
-                {show("key") && <td className="ui-mono cc-clip" title={c.key_ref ?? undefined}>{c.key_ref ?? "None"}</td>}
+                {show("key") && <td className="ui-mono cc-clip" title={c.key_ref ?? undefined}>{c.hidden ? <span className="cc-none">Hidden</span> : c.key_ref ?? "None"}</td>}
                 {show("updated") && <td>{when(c.updated)}{c.updated_by ? " by " + c.updated_by : ""}</td>}
                 <td className="cc-list-menu"><RowMenu label={"Actions for " + c.name} items={rowMenu(c)} /></td>
               </tr>
@@ -203,7 +208,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
           </tbody>
         </table>
       </div>
-        {list && <div className="cc-list-pager"><span>{shown.length} of {list.length}</span></div>}</div>
+        {list && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}</div>
       <p className="cc-list-hint">Runs: Local when the endpoint is on this computer or network, else Cloud with the region you gave. Prices as providers publish them, per million tokens; each call's cost is worked out from them and shown in Monitor › AI governance.</p>
       {choosing && (
         <Dialog open title="Columns" width={360} onClose={() => setChoosing(false)} footer={<Button kind="primary" onClick={() => setChoosing(false)}>Done</Button>}>
@@ -219,6 +224,14 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
       {dialog && <ConnectionForm key={dialog.c?.name ?? "new"} api={api} c={dialog.c} others={(list ?? []).filter((x) => x.name !== dialog.c?.name)} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
     </section>
   );
+}
+
+/** CN6: what uses a connection, as the delete prompt says it (the delete is refused while anything does). */
+export function usedText(u: ModelConnectionUse) {
+  const parts = [...u.fallback_of.map((n) => "the fallback of " + n), ...u.model_names.map((n) => "model name " + n), ...(u.default ? ["the default connection"] : []),
+    ...(u.agents.length ? [u.agents.length + " agent" + (u.agents.length === 1 ? "" : "s") + " (" + u.agents.slice(0, 5).join(", ") + (u.agents.length > 5 ? " …" : "") + ")"] : []),
+    ...(u.hidden ? [u.hidden + " agent" + (u.hidden === 1 ? "" : "s") + " in folders you cannot see"] : [])];
+  return parts.length ? " It is used by " + parts.join(", ") + ": choose another connection for them first; the delete is refused until then." : " Nothing uses it.";
 }
 
 /** A number for the form: the price per million tokens, as typed. */
@@ -238,6 +251,10 @@ function ConnectionForm({ api, c, others, onClose, onSaved }: { api: CrApi; c: M
   const [preset, setPreset] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  // manage review CN1: the key going to another host is confirmed first
+  const [hostChange, setHostChange] = useState<string | null>(null);
+  const save = (confirmHost: boolean) => api.saveModelConnection(v.name.trim(), { ...body(), ...(confirmHost ? { confirm_host_change: true } : {}) })
+    .then(() => onSaved("Saved the model connection " + v.name.trim() + "."), (e) => { if (e instanceof CrFailure && e.code === "CR.CONFIRM") { setHostChange(e.error.message); setError(null); } else setError(message(e)); });
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   const local = isLocal(v.provider, v.base);
   /** A price per million tokens as typed, sent per 1,000 tokens (as the gateway works it out); empty is no price. */
@@ -253,9 +270,11 @@ function ConnectionForm({ api, c, others, onClose, onSaved }: { api: CrApi; c: M
       <Button kind="secondary" onClick={() => { setTest({ ok: true, text: "Testing…" }); api.testModelConnection({ name: v.name.trim(), ...body() })
         .then((r) => setTest({ ok: r.ok, text: r.ok ? "Connected in " + r.ms + " ms" + (r.answer ? ": " + r.answer : "") : r.message ?? "Failed" }), (e) => setTest({ ok: false, text: message(e) })); }}>Test connection</Button>
       <span className="st-bar-fill" /><Button kind="plain" onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!v.name.trim()} onClick={() => api.saveModelConnection(v.name.trim(), body()).then(() => onSaved("Saved the model connection " + v.name.trim() + "."), (e) => setError(message(e)))}>
+      <Button kind="primary" disabled={!v.name.trim()} onClick={() => save(false)}>
         {c ? "Save changes" : "Create connection"}</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
+      {hostChange && <div className="st-alert" role="alert"><span>{hostChange}.</span>
+        <Button kind="danger" onClick={() => { setHostChange(null); save(true); }}>Send the key to the new host</Button><Button kind="plain" onClick={() => setHostChange(null)}>Cancel</Button></div>}
       {test && <p className={test.ok ? "st-notice" : "st-alert"} role="status">{test.text}</p>}
       {confirm && <div className="st-alert" role="alert"><span>Delete {c!.name}? AI steps that use it fail until another is chosen.
         {c!.fallback_of?.length ? " It is the fallback of " + c!.fallback_of.join(", ") + ": choose another for them first." : ""}</span>

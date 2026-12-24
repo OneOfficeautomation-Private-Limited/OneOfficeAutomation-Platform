@@ -40,7 +40,7 @@ function server() {
 }
 const admin = { id: "1", username: "admin", display_name: "Admin", role: "admin", permissions: ["connections.manage"] } as unknown as CrUser;
 
-describe("Model Connections: the model catalogue (1 Dec 2026)", () => {
+describe("Model connections: the model catalogue (1 Dec 2026)", () => {
   it("works out prices per million tokens and whether a model runs locally, as the server does", () => {
     expect(priceText({ price_in_per_1k: 0.0004, price_out_per_1k: 0.0016, currency: "USD" })).toBe("USD 0.40 / 1.60");
     expect(priceText({ price_in_per_1k: 0, price_out_per_1k: 0 })).toBe("Free");
@@ -97,7 +97,7 @@ describe("Model Connections: the model catalogue (1 Dec 2026)", () => {
 
 describe("Model names (1 Dec 2026)", () => {
   it("is a page of Connections in the Manage menu, for people who manage connections", () => {
-    expect(MENU_SECTIONS.find((s) => s.id === "manage")!.pages).toContainEqual({ id: "aliases", label: "Model names", perm: "connections.manage" });
+    expect(MENU_SECTIONS.find((s) => s.id === "manage")!.pages).toContainEqual({ id: "aliases", label: "Model names", perm: "connections.view|connections.manage" });
     expect(MENU_GROUPS.find((g) => g.id === "g-connections")!.pages).toEqual(["savedconn", "connections", "aliases", "outside-tools"]);
   });
 

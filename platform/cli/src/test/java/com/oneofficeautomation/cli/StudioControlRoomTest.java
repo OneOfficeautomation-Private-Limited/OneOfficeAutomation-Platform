@@ -56,7 +56,8 @@ class StudioControlRoomTest {
             assertEquals(true, call(sa, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "alice", "password", "alice-Passw0rd-99"), null).get("connected"));
             assertEquals(true, call(sb, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "bob", "password", "bob-Passw0rd-99"), null).get("connected"));
 
-            // Phase 2.8: signed in, the Problems tab's code analysis uses the policy of the folder the agent checks in at
+            // Phase 2.8: signed in, the Problems tab's code analysis uses the policy of the folder the agent checks in at (a folder that exists)
+            call(crUrl, "POST", "/api/repo/folders", Map.of("path", "Strict"), admin);
             call(crUrl, "POST", "/api/policies", Map.of("name", "Strict bots", "kind", "code", "folders", List.of("Strict"), "rules", Map.of("rules",
                     Map.of("forbidden_actions", Map.of("enabled", true, "severity", "error", "params", Map.of("actions", List.of("core/log")))))), admin);
             Map<String, Object> logFlow = Map.of("kind", "TaskBot", "id", "chk", "name", "Check", "steps", List.of(Map.of("id", "s1", "action", "core/log", "args", Map.of("message", "hi"))));
@@ -268,6 +269,7 @@ class StudioControlRoomTest {
             String t0 = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", pw), null).get("token");
             call(crUrl, "POST", "/api/auth/password", Map.of("current", pw, "new", "Admin-Passw0rd-2026"), t0);
             String admin = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", "Admin-Passw0rd-2026"), null).get("token");
+            assertEquals(200, call(crUrl, "POST", "/api/repo/folders", Map.of("path", "Service"), admin).get("_status"));
             Map<String, Object> saved = call(crUrl, "POST", "/api/outside-tools", Map.of("name", "tickets", "kind", "mcp", "url", "https://tickets.example.com/mcp",
                     "folder", "Service", "tools", List.of("find_ticket"), "description", "The service desk"), admin);
             assertEquals(200, saved.get("_status"), String.valueOf(saved));
@@ -279,6 +281,84 @@ class StudioControlRoomTest {
             assertEquals("Service", tools.get(0).get("folder"));
             assertFalse(tools.get(0).containsKey("url"), "the picker gets no address");
         } finally { server.stop(); }
+    }
+
+    /**
+     * RU-061: an edited copy of an agent checked out by nobody checks in without a manual check-out, while the copy is
+     * based on the latest version; a newer version from someone else is never overwritten, and a refused check-in
+     * leaves the agent unlocked.
+     */
+    @SuppressWarnings("unchecked")
+    @Test void editedCopyChecksInWithoutAManualCheckOut() throws Exception {
+        Path data = Files.createTempDirectory("ooa-cr-ru061"), wsA = Files.createTempDirectory("ooa-ru061A"), wsB = Files.createTempDirectory("ooa-ru061B");
+        Db db = Db.embedded(data);
+        ControlRoom cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
+        String pw = cr.bootstrap();
+        ControlRoomServer server = new ControlRoomServer(cr, "127.0.0.1", 0);
+        server.start();
+        String crUrl = "http://127.0.0.1:" + server.port();
+        int pa = freePort(), pb = freePort();
+        new StudioServer(wsA, pa, Path.of("/nonexistent")).start();
+        new StudioServer(wsB, pb, Path.of("/nonexistent")).start();
+        String sa = "http://127.0.0.1:" + pa, sb = "http://127.0.0.1:" + pb;
+        try {
+            String t0 = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", pw), null).get("token");
+            call(crUrl, "POST", "/api/auth/password", Map.of("current", pw, "new", "Admin-Passw0rd-2026"), t0);
+            String admin = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", "Admin-Passw0rd-2026"), null).get("token");
+            String tmp = (String) call(crUrl, "POST", "/api/users", Map.of("username", "bob", "role", "bot_creator"), admin).get("temporary_password");
+            String tb = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "bob", "password", tmp), null).get("token");
+            call(crUrl, "POST", "/api/auth/password", Map.of("current", tmp, "new", "bob-Passw0rd-99"), tb);
+            assertEquals(true, call(sa, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "admin", "password", "Admin-Passw0rd-2026"), null).get("connected"));
+            assertEquals(true, call(sb, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "bob", "password", "bob-Passw0rd-99"), null).get("connected"));
+            Files.createDirectories(wsA.resolve("Desk"));
+            Path copy = wsA.resolve("Desk/Order.flow.json");
+            Files.writeString(copy, "{\"kind\":\"TaskBot\",\"id\":\"order_bot\",\"name\":\"Order\",\"variables\":[],\"steps\":[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"v1\"}}]}");
+            assertEquals(200, call(sa, "POST", "/api/cr/checkin", Map.of("local", "Desk/Order.flow.json", "comment", "first"), null).get("_status"));
+            // changed afterwards, never checked out: before RU-061 this was CR.NOT_CHECKED_OUT
+            Files.writeString(copy, Files.readString(copy).replace("\"v1\"", "\"v2\""));
+            assertEquals("edited", stateOf(sa, "Desk/Order.flow.json"));
+            Map<String, Object> in2 = call(sa, "POST", "/api/cr/checkin", Map.of("local", "Desk/Order.flow.json", "comment", "second"), null);
+            assertEquals(2, ((Number) in2.get("version")).intValue(), String.valueOf(in2));
+            assertEquals("checked_in", stateOf(sa, "Desk/Order.flow.json"), "checked in and not left checked out");
+            // a refused check-in gives the check-out made on the way back
+            Files.writeString(copy, Files.readString(copy).replace("\"v2\"", "\"$nope\""));
+            assertEquals("CR.INVALID_BOT", ((Map<String, Object>) call(sa, "POST", "/api/cr/checkin", Map.of("local", "Desk/Order.flow.json"), null).get("error")).get("code"));
+            assertNull(((Map<String, Object>) ((List<Object>) call(sa, "GET", "/api/cr/repo", null, null).get("bots")).get(0)).get("locked_by"));
+            // Bob checks in v3; the admin's copy is still based on v2, so it is not checked in over Bob's version
+            assertEquals(200, call(sb, "POST", "/api/cr/checkout", Map.of("path", "Desk/Order.flow.json"), null).get("_status"));
+            Path bobs = wsB.resolve("Desk/Order.flow.json");
+            Files.writeString(bobs, Files.readString(bobs).replace("\"v2\"", "\"v3 by bob\""));
+            assertEquals(200, call(sb, "POST", "/api/cr/checkin", Map.of("local", "Desk/Order.flow.json", "comment", "bob"), null).get("_status"));
+            Files.writeString(copy, Files.readString(copy).replace("\"$nope\"", "\"mine\""));
+            Map<String, Object> stale = call(sa, "POST", "/api/cr/checkin", Map.of("local", "Desk/Order.flow.json"), null);
+            assertEquals("STUDIO.CR_NEWER_VERSION", ((Map<String, Object>) stale.get("error")).get("code"), String.valueOf(stale));
+            assertEquals(3, ((List<Object>) call(sa, "GET", "/api/cr/versions?path=Desk/Order.flow.json", null, null).get("versions")).size());
+            assertNull(((Map<String, Object>) ((List<Object>) call(sa, "GET", "/api/cr/repo", null, null).get("bots")).get(0)).get("locked_by"));
+
+            // the race: Bob checks in a newer version between Studio reading the latest one and checking it out for the
+            // admin; the check-in carries the version the copy was made from, so Bob's version is refused, not overwritten
+            Path race = wsA.resolve("Desk/Race.flow.json");
+            Files.writeString(race, "{\"kind\":\"TaskBot\",\"id\":\"race_bot\",\"name\":\"Race\",\"variables\":[],\"steps\":[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"v1\"}}]}");
+            assertEquals(200, call(sa, "POST", "/api/cr/checkin", Map.of("local", "Desk/Race.flow.json", "comment", "first"), null).get("_status"));
+            Files.writeString(race, Files.readString(race).replace("\"v1\"", "\"admin's v2\""));
+            ControlRoomLink.beforeCheckOut = () -> {
+                try {
+                    assertEquals(200, call(sb, "POST", "/api/cr/checkout", Map.of("path", "Desk/Race.flow.json"), null).get("_status"));
+                    Path theirs = wsB.resolve("Desk/Race.flow.json");
+                    Files.writeString(theirs, Files.readString(theirs).replace("\"v1\"", "\"bob's v2\""));
+                    assertEquals(200, call(sb, "POST", "/api/cr/checkin", Map.of("local", "Desk/Race.flow.json", "comment", "bob"), null).get("_status"));
+                } catch (Exception e) { throw new IllegalStateException(e); }
+            };
+            try {
+                Map<String, Object> raced = call(sa, "POST", "/api/cr/checkin", Map.of("local", "Desk/Race.flow.json", "comment", "admin"), null);
+                assertEquals("CR.CONFLICT", ((Map<String, Object>) raced.get("error")).get("code"), String.valueOf(raced));
+            } finally { ControlRoomLink.beforeCheckOut = () -> { }; }
+            assertEquals(2, ((List<Object>) call(sa, "GET", "/api/cr/versions?path=Desk/Race.flow.json", null, null).get("versions")).size());
+            assertTrue(JsonLite.write(call(sa, "GET", "/api/cr/version?path=Desk/Race.flow.json", null, null).get("flow")).contains("bob's v2"), "Bob's version stays the latest");
+            Map<String, Object> raceRow = ((List<Map<String, Object>>) call(sa, "GET", "/api/cr/repo", null, null).get("bots")).stream()
+                    .filter(x -> "Desk/Race.flow.json".equals(x.get("path"))).findFirst().orElseThrow();
+            assertNull(raceRow.get("locked_by"), "the check-out made on the way is given back");
+        } finally { server.stop(); db.close(); }
     }
 
     @SuppressWarnings("unchecked")

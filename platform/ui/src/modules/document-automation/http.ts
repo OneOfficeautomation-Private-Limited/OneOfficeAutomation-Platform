@@ -9,6 +9,7 @@ import {
   NOT_RELEASABLE, type EngineCall, type HeldFile, type HeldUpload, type ValueEvent, type ValueHistory,
 } from "./api";
 import { evidenceOf, textViewOf, type V2Document } from "./review/evidence";
+import { listTime } from "../../components/time";
 
 /**
  * The real DocFlow client: the Command Center forwards /api/docflow/… to the DocFlow service (/api/docs/v1/…) with the
@@ -271,6 +272,9 @@ export class HttpError extends Error {
 
 export class HttpDocFlowApi implements DocFlowApi {
   constructor(private readonly base = "/api/docflow", private readonly fetcher: typeof fetch = (...a) => fetch(...a)) {}
+  /** A1: DocFlow's admin settings are asked for only by people who may change engines (docs.engines); unknown: ask. */
+  private mayManageEngines = true;
+  setMayManageEngines(may: boolean): void { this.mayManageEngines = may; }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const form = body instanceof FormData;
@@ -715,7 +719,9 @@ export class HttpDocFlowApi implements DocFlowApi {
     const [prov, costs, settings, conns] = await Promise.all([
       this.call<{ providers: DfProvider[] }>("GET", "/providers"), this.call<DfCosts>("GET", "/costs"),
       // routing details are for people who may change engines; everyone else still sees the opt-in from /costs
-      this.call<{ defaults: DfSetting[]; engines?: Record<string, { fields: { key: string; value?: unknown }[] }> }>("GET", "/admin/settings").catch(() => null),
+      this.mayManageEngines
+        ? this.call<{ defaults: DfSetting[]; engines?: Record<string, { fields: { key: string; value?: unknown }[] }> }>("GET", "/admin/settings").catch(() => null)
+        : Promise.resolve(null),
       this.engineConnections().catch(() => null),
     ]);
     const v = (k: string, d: string) => settings?.defaults.find((s) => s.key === k)?.value ?? d;
@@ -903,7 +909,7 @@ export class HttpDocFlowApi implements DocFlowApi {
     return list.map((t) => {
       const usedBy = flows.filter((f) => f.rules.some((r) => r.type === "lookup" && r.params?.table === t.id)).map((f) => f.name);
       return {
-        id: t.id, name: t.name, rows: t.rowCount, columns: t.columns, updated: new Date(t.updatedAt).toLocaleString(), updatedAt: t.updatedAt, usedBy,
+        id: t.id, name: t.name, rows: t.rowCount, columns: t.columns, updated: listTime(t.updatedAt), updatedAt: t.updatedAt, usedBy,
         meta: usedBy.length ? `Used by ${usedBy.length} process${usedBy.length > 1 ? "es" : ""} · ${clock(t.updatedAt)}` : "Not used by any check",
       };
     });

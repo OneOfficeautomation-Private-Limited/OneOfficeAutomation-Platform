@@ -197,7 +197,7 @@ Write Base64 text (for example a PDF or image returned by a web service) to a fi
 
 `ooa.file/get_from_command_center` (action)
 
-Copy a file kept in One CommandCenter (its Agents page, Files) to the runner, by its path there; the path may come from a variable.
+Copy a file kept in One CommandCenter (its Agents page, Files) to the runner, by its path there; the path may come from a variable. A checked-in agent, workflow or form (.flow.json, .process.json, .form.json) is copied as its JSON text, read only.
 
 **Settings**
 
@@ -206,6 +206,7 @@ Copy a file kept in One CommandCenter (its Agents page, Files) to the runner, by
 | Repository path | `repository_path` | Text | Yes |  | Main | The file's path in One CommandCenter, e.g. Templates/invoice.xlsx or $template$. Example: `Templates/invoice.xlsx` |
 | Save to | `save_to` | File path | No |  | Main | File or folder on the runner; the run's temporary folder when empty (the path is returned). |
 | Overwrite | `overwrite` | Yes/No | No | Yes | More options | Replace a file already there; when off, an existing file stops the step. |
+| Version | `version` | Text | No |  | More options | For a checked-in agent, workflow or form: which version, latest (when empty), production, a version number or a label. Example: `production` |
 
 **Results**
 
@@ -213,6 +214,8 @@ Copy a file kept in One CommandCenter (its Agents page, Files) to the runner, by
 | --- | --- | --- |
 | `path` | File path | Where the file was saved on the runner. |
 | `size` | Number | Size in bytes. |
+| `version` | Number | For a checked-in agent, workflow or form: the version copied; empty for other files. |
+| `production_version` | Number | For a checked-in agent, workflow or form: its live production version, empty when none is live (it is not deployed). |
 
 *Time limit 120 s; needs: filesystem, network.*
 

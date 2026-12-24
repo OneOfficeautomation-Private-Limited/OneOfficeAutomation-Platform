@@ -106,8 +106,9 @@ public final class AiGateway {
     /** Every alias: {alias, connection, fallbacks, description, provider, model, local, retiring, updated, updated_by}. */
     public List<Map<String, Object>> aliases() {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> a : cr.db.query("SELECT alias, connection, fallbacks, description, updated, updated_by FROM ai_model_aliases ORDER BY alias")) {
+        for (Map<String, Object> a : cr.db.query("SELECT alias, connection, fallbacks, description, unavailable, updated, updated_by FROM ai_model_aliases ORDER BY alias")) {
             Map<String, Object> m = new LinkedHashMap<>(a);
+            m.put("unavailable", Boolean.TRUE.equals(a.get("unavailable")));   // manage review CN7
             m.put("fallbacks", list(a.get("fallbacks")));
             Map<String, Object> conn = cr.db.one("SELECT provider, model, base_url, retires_on FROM model_connections WHERE name = ?", a.get("connection"));
             if (conn != null) {
@@ -131,7 +132,7 @@ public final class AiGateway {
         if (fallbacks.size() > 5) throw new OoaException("CR.BAD_INPUT", "An alias takes at most 5 fallback connections");
         for (String name : concat(conn, fallbacks))
             if (cr.db.one("SELECT name FROM model_connections WHERE name = ?", name) == null)
-                throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + name + "'", "Create it under One Model Connections first.");
+                throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + name + "'", "Create it under One Model connections first.");
         String description = body.get("description") == null ? null : cut(String.valueOf(body.get("description")).trim(), 500);
         String fb = fallbacks.isEmpty() ? null : JsonLite.write(fallbacks);
         if (cr.db.update("UPDATE ai_model_aliases SET connection = ?, fallbacks = ?, description = ?, updated = ?, updated_by = ? WHERE alias = ?",
@@ -153,11 +154,14 @@ public final class AiGateway {
     List<String> route(String alias, String connection) {
         if (connection != null && !connection.isBlank()) return List.of(connection.trim());
         if (alias != null && !alias.isBlank()) {
-            Map<String, Object> a = cr.db.one("SELECT connection, fallbacks FROM ai_model_aliases WHERE alias = ?", alias.trim());
+            Map<String, Object> a = cr.db.one("SELECT connection, fallbacks, unavailable FROM ai_model_aliases WHERE alias = ?", alias.trim());
+            // manage review CN7: a model name kept as unavailable answers an error instead of going to the default connection
+            if (a != null && Boolean.TRUE.equals(a.get("unavailable")))
+                throw new OoaException("AI.UNAVAILABLE", "The model name '" + alias.trim() + "' is switched off", "Ask an administrator to make it available again in Model names, or use another model name.");
             if (a != null) return concat((String) a.get("connection"), list(a.get("fallbacks")));
         }
         String d = defaultConnection();
-        if (d == null) throw new OoaException("AI.NO_CONNECTION", "No One Model Connection is set up", "An administrator adds one in One Model Connections, and maps the alias to it.");
+        if (d == null) throw new OoaException("AI.NO_CONNECTION", "No One Model Connection is set up", "An administrator adds one in One Model connections, and maps the alias to it.");
         return List.of(d);
     }
 
@@ -195,11 +199,9 @@ public final class AiGateway {
     public List<Map<String, Object>> aliasesWithUsage() {
         java.time.Instant month = java.time.LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
         Map<String, Map<String, Object>> use = new LinkedHashMap<>();
-        Map<String, String> currency = new HashMap<>();
-        for (Map<String, Object> r : cr.db.query("SELECT name, currency FROM model_connections"))
-            currency.put((String) r.get("name"), r.get("currency") == null ? "" : String.valueOf(r.get("currency")));
-        for (Map<String, Object> r : cr.db.query("SELECT alias, connection, caller, COUNT(*) AS n, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS t, SUM(cost) AS c "
-                + "FROM ai_calls WHERE alias IS NOT NULL AND ts >= ? GROUP BY alias, connection, caller", month)) {
+        // monitor review AG5: each call's cost in the currency stored with it ("": unknown)
+        for (Map<String, Object> r : cr.db.query("SELECT alias, connection, caller, currency, COUNT(*) AS n, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS t, SUM(cost) AS c "
+                + "FROM ai_calls WHERE alias IS NOT NULL AND ts >= ? GROUP BY alias, connection, caller, currency", month)) {
             Map<String, Object> u = use.computeIfAbsent((String) r.get("alias"), k -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("calls", 0L); m.put("tokens", 0L); m.put("cost", new LinkedHashMap<String, Double>()); m.put("byConnection", new LinkedHashMap<String, Long>()); m.put("askedBy", new ArrayList<String>());
@@ -213,7 +215,7 @@ public final class AiGateway {
             if (!conn.isEmpty()) by.merge(conn, n, Long::sum);
             if (r.get("c") instanceof Number cost) {
                 @SuppressWarnings("unchecked") Map<String, Double> costs = (Map<String, Double>) u.get("cost");
-                costs.merge(currency.getOrDefault(conn, ""), Math.round(cost.doubleValue() * 1_000_000) / 1_000_000.0, Double::sum);
+                costs.merge(r.get("currency") == null ? "" : String.valueOf(r.get("currency")), Math.round(cost.doubleValue() * 1_000_000) / 1_000_000.0, Double::sum);
             }
             String caller = (String) r.get("caller");
             Caller known = caller == null ? null : callers.get(caller);
@@ -275,7 +277,7 @@ public final class AiGateway {
                 ActionContext ctx = context(conn, runId, work);
                 Map<String, Object> r = AiBridge.chat(ctx, new AiBridge.Settings(name, null, null, null, null, temperature, maxTokens, mask, null, null, timeout),
                         messages, json, options, purpose);
-                record(c, work, conn, alias, documentId, processId, pages);
+                record(c, work, conn, alias, documentId, processId, pages, i + 1);
                 recorded = true;
                 Map<String, Object> out = new LinkedHashMap<>(r);
                 out.put("alias", alias);
@@ -291,7 +293,7 @@ public final class AiGateway {
                 throw new OoaException("AI.WORKDIR", "Cannot prepare the AI call: " + e.getMessage(), "Check that the server's data folder has space and that the service account may write there.");
             } finally {
                 if (work != null) {
-                    if (!recorded) record(c, work, conn, alias, documentId, processId, pages);   // a failed attempt that reached the model is kept too
+                    if (!recorded) record(c, work, conn, alias, documentId, processId, pages, i + 1);   // a failed attempt is kept too, with its outcome (monitor review AG7)
                     try (var files = Files.walk(work)) { files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); } catch (IOException ignored) { }
                 }
             }
@@ -303,6 +305,8 @@ public final class AiGateway {
     Map<String, Object> connection(String name) {
         Map<String, Object> c = cr.db.one("SELECT * FROM model_connections WHERE name = ?", name);
         if (c == null) return null;
+        // B1: the gateway calls from the server, so on the cloud an internal address is refused here too (saved before the check)
+        if (c.get("base_url") instanceof String u) cr.platform.checkModelAddress(u, "The model");
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("name", c.get("name")); m.put("provider", c.get("provider"));
         if (c.get("model") != null) m.put("model", c.get("model"));
@@ -339,8 +343,8 @@ public final class AiGateway {
         return new ActionContext(runId, "ai-gateway", null, work, new HashMap<>(), services, new AtomicBoolean(), List::of, null);
     }
 
-    /** The attempt's governance record as ai_calls rows, with the caller, the alias asked for, document, process, pages and cost. */
-    private void record(Caller c, Path work, Map<String, Object> conn, String alias, String documentId, String processId, Integer pages) {
+    /** The attempt's governance record as ai_calls rows, with the caller, the alias asked for, document, process, pages, cost and which attempt of the alias it was. */
+    private void record(Caller c, Path work, Map<String, Object> conn, String alias, String documentId, String processId, Integer pages, int attempt) {
         Path log = work.resolve("ai-governance.jsonl");
         if (!Files.exists(log)) return;
         try {
@@ -353,6 +357,7 @@ public final class AiGateway {
                 call.put("document_id", documentId);
                 call.put("process_id", processId);
                 call.put("pages", pages);
+                call.put("attempt", attempt);
                 call.put("cost", cost(conn, call.get("input_tokens"), call.get("output_tokens")));
                 calls.add(call);
             }

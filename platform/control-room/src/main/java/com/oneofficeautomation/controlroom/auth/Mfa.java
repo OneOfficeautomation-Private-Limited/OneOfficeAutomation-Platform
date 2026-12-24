@@ -20,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * HMAC-SHA1, 30-second steps, one step of clock drift either way), or a one-time recovery code. The secret is kept
  * encrypted with the vault key; recovery codes only as SHA-256 hashes. A code is accepted once (the last used step is
  * remembered). Setting {@code mfa_required}: 0 optional, 1 required for administrators, 2 required for everyone who
- * signs in with a password. People who sign in through single sign-on are left to the identity provider; API keys are
+ * signs in with a password, 3 (G4) required for the roles in {@code mfa_required_roles}; on the cloud it is 1 until an
+ * administrator changes it. People who sign in through single sign-on are left to the identity provider; API keys are
  * not affected.
  */
 public final class Mfa {
@@ -41,7 +42,13 @@ public final class Mfa {
     boolean requiredFor(User u) {
         if (u.sso()) return false;
         int level = cr.platform.intSetting("mfa_required");
-        return level >= 2 || (level == 1 && (u.role().equals("admin") || cr.permissionsOf(u).contains("settings.manage")));
+        if (level == 3) {
+            Set<String> roles = new HashSet<>();
+            for (String r : String.valueOf(cr.platform.setting("mfa_required_roles")).split(",")) if (!r.isBlank()) roles.add(r.trim());
+            for (String r : cr.rolesOf(u.username(), u.role())) if (roles.contains(r)) return true;
+            return false;
+        }
+        return level == 2 || (level == 1 && (u.role().equals("admin") || cr.permissionsOf(u).contains("settings.manage")));
     }
 
     /** True when the setting requires two-step sign-in for this person and they have not set it up yet. */
@@ -118,7 +125,9 @@ public final class Mfa {
         byte[] secret = new byte[20];
         Security.RANDOM.nextBytes(secret);
         String b32 = base32Encode(secret);
-        db.update("UPDATE users SET mfa_secret = ?, mfa_last_step = NULL WHERE id = ?", cr.vault.encrypt(b32, "mfa:" + u.id()), u.id());
+        try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            db.update("UPDATE users SET mfa_secret = ?, mfa_last_step = NULL WHERE id = ?", cr.vault.encrypt(b32, "mfa:" + u.id()), u.id());
+        }
         String label = URLEncoder.encode(ISSUER + ":" + u.username(), StandardCharsets.UTF_8).replace("+", "%20");
         String uri = "otpauth://totp/" + label + "?secret=" + b32 + "&issuer=" + ISSUER + "&algorithm=SHA1&digits=6&period=30";
         cr.audit.record(u.username(), "user.mfa_setup", "user", u.username(), null, "ok", ip);
@@ -157,15 +166,11 @@ public final class Mfa {
         cr.audit.record(u.username(), "user.mfa_disable", "user", u.username(), null, "ok", ip);
     }
 
-    /** An administrator resets someone's two-step sign-in (a lost phone); they set it up again at their next sign-in. */
-    public void reset(User by, String userIdOrName, String ip) {
-        if (!cr.can(by, "users.manage")) throw cr.denied("reset two-step sign-in");
-        Map<String, Object> r = db.one("SELECT id, username FROM users WHERE id = ? OR username = ?", userIdOrName, userIdOrName);
-        if (r == null) throw ControlRoom.notFound("User " + userIdOrName);
-        clear((String) r.get("id"));
-        db.update("DELETE FROM sessions WHERE user_id = ?", r.get("id"));
-        cr.audit.record(by.username(), "user.mfa_reset", "user", (String) r.get("username"), null, "ok", ip);
-    }
+    /**
+     * An administrator resets someone's two-step sign-in (a lost phone); they set it up again at their next sign-in.
+     * Manage review P2: users.reset, a reason, the person told by e-mail; someone with more rights needs an administrator.
+     */
+    public void reset(User by, String userIdOrName, String reason, String ip) { cr.people.resetTwoStep(by, userIdOrName, reason, ip); }
 
     public void clear(String userId) {
         db.update("UPDATE users SET mfa_enabled = FALSE, mfa_secret = NULL, mfa_recovery = NULL, mfa_last_step = NULL WHERE id = ?", userId);

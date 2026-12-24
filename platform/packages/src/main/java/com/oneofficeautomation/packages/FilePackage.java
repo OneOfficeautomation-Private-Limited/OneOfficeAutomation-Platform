@@ -538,19 +538,24 @@ public final class FilePackage {
 
     /**
      * G2: "Copy Control Room file" with the repository path known only while the agent runs (from a
-     * variable). One CommandCenter checks the run's user may view the file's folder and records it in the Audit Trail.
+     * variable). One CommandCenter checks the run's user may view the file's folder and records it in the Audit trail.
      */
     @Action(id = "get_from_command_center", name = "Get file from One CommandCenter", category = "Files", timeoutSeconds = 120, capabilities = {"filesystem", "network"},
-            description = "Copy a file kept in One CommandCenter (its Agents page, Files) to the runner, by its path there; the path may come from a variable.",
-            panel = "repository_path, save_to | overwrite")
+            description = "Copy a file kept in One CommandCenter (its Agents page, Files) to the runner, by its path there; the path may come from a variable. "
+                    + "A checked-in agent, workflow or form (.flow.json, .process.json, .form.json) is copied as its JSON text, read only.",
+            panel = "repository_path, save_to | overwrite, version")
     @Output(name = "path", type = OoaType.FILE, description = "Where the file was saved on the runner.")
     @Output(name = "size", type = OoaType.NUMBER, description = "Size in bytes.")
+    @Output(name = "version", type = OoaType.NUMBER, description = "For a checked-in agent, workflow or form: the version copied; empty for other files.")
+    @Output(name = "production_version", type = OoaType.NUMBER, description = "For a checked-in agent, workflow or form: its live production version, empty when none is live (it is not deployed).")
     public Map<String, Object> getFromCommandCenter(ActionContext ctx,
             @Input(name = "repository_path", type = OoaType.STRING, example = "Templates/invoice.xlsx", description = "The file's path in One CommandCenter, e.g. Templates/invoice.xlsx or $template$.") String repoPath,
             @Input(name = "save_to", type = OoaType.FILE, required = false,
                     description = "File or folder on the runner; the run's temporary folder when empty (the path is returned).") String saveTo,
             @Input(name = "overwrite", type = OoaType.BOOLEAN, required = false, defaultValue = "true", newStepDefault = "false",
-                    description = "Replace a file already there; when off, an existing file stops the step.") boolean overwrite) {
+                    description = "Replace a file already there; when off, an existing file stops the step.") boolean overwrite,
+            @Input(name = "version", type = OoaType.STRING, required = false, example = "production",
+                    description = "For a checked-in agent, workflow or form: which version, latest (when empty), production, a version number or a label.") String version) {
         if (repoPath == null || repoPath.isBlank()) throw new ActionException("FILE.NO_PATH", "Give the file's path in One CommandCenter", "For example Templates/invoice.xlsx.");
         @SuppressWarnings("unchecked")
         java.util.function.Function<Map<String, Object>, Map<String, Object>> cc;
@@ -563,11 +568,24 @@ public final class FilePackage {
         Path target = ctx.outputPath(saveTo, name.substring(name.lastIndexOf('/') + 1));
         if (Files.exists(target) && !overwrite)
             throw new ActionException("FILE.EXISTS", "The file " + target + " is already there", "Turn on overwrite, or save it somewhere else.");
-        Map<String, Object> r = cc.apply(Map.of("call", "repo_file", "args", Map.of("path", name)));
+        // RU-066: a checked-in item may be asked for at a version
+        Map<String, Object> r = cc.apply(Map.of("call", "repo_file", "args", version == null || version.isBlank() ? Map.of("path", name) : Map.of("path", name, "version", version.strip())));
         byte[] b = java.util.Base64.getDecoder().decode(String.valueOf(r.get("content")));
         try { Files.write(target, b); }
         catch (IOException e) { throw new ActionException("FILE.IO_ERROR", "Cannot write " + target + ": " + e.getMessage(), "Check that the folder exists and may be written."); }
-        return Out.of("path", target.toString(), "size", java.math.BigDecimal.valueOf(b.length));
+        if (version != null && !version.isBlank() && r.get("version") == null)
+            ctx.warn("Version " + version.strip() + " was not used: " + name + " is a file, not a checked-in agent, workflow or form, so its one copy was taken");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("path", target.toString());
+        out.put("size", java.math.BigDecimal.valueOf(b.length));
+        out.put("version", r.get("version") == null ? null : com.oneofficeautomation.runner.Values.toNumber(r.get("version")));
+        out.put("production_version", r.get("production_version") == null ? null : com.oneofficeautomation.runner.Values.toNumber(r.get("production_version")));
+        return out;
+    }
+
+    /** Get file from One CommandCenter without a version (the signature before RU-066). */
+    public Map<String, Object> getFromCommandCenter(ActionContext ctx, String repoPath, String saveTo, boolean overwrite) {
+        return getFromCommandCenter(ctx, repoPath, saveTo, overwrite, null);
     }
 
     @Action(id = "copy", name = "Copy", category = "Files", capabilities = "filesystem",
@@ -1059,6 +1077,11 @@ public final class FilePackage {
         return link;
     }
 
+    /** RU-034: what the runner needs for a symbolic link, in the help and in the error. */
+    static final String LINK_RIGHTS = "On Windows the Windows account the agent runs as needs the right to create symbolic links: "
+            + "administrators have it when the runner runs elevated, Developer Mode (Settings, For developers) gives it to every account, "
+            + "or an administrator can grant the 'Create symbolic links' user right to the runner's account. Other systems need write access only.";
+
     static void symlink(String areaCode, Path link, Path target) {
         try { Files.createSymbolicLink(link, target); }
         catch (UnsupportedOperationException e) {
@@ -1067,7 +1090,7 @@ public final class FilePackage {
             String m = String.valueOf(e.getMessage());
             if (m.contains("privilege") || m.contains("1314") || e instanceof AccessDeniedException)
                 throw new ActionException(areaCode + ".LINK_NOT_PERMITTED", "Not allowed to create a symbolic link at " + link,
-                        "On Windows, turn on Developer Mode or run the agent with administrator rights; or use Create shortcut.");
+                        LINK_RIGHTS + " Or use Create shortcut, which needs no extra right.");
             throw io("link", link, e);
         } catch (IOException e) { throw io("link", link, e); }
     }
@@ -1104,7 +1127,7 @@ public final class FilePackage {
     }
 
     @Action(id = "create_symbolic_link", name = "Create symbolic link", category = "Files", capabilities = "filesystem",
-            description = "Create a symbolic link that points to a file; on Windows this needs Developer Mode or administrator rights.",
+            description = "Create a symbolic link that points to a file. " + LINK_RIGHTS,
             panel = "path, link | overwrite")
     @Output(name = "path", type = OoaType.FILE, description = "Created link.")
     public Map<String, Object> createSymbolicLink(ActionContext ctx,

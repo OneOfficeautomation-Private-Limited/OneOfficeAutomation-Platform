@@ -109,6 +109,21 @@ class ArchitectureTest {
         assertEquals(List.of(), violations("control-room", concat), "SQL is built only from constants and placeholders");
     }
 
+    /** Words SQL Server reserves that read like column names. "external" and "plan" are bracketed by SqlServerDialect. */
+    private static final Pattern RESERVED_COLUMN = Pattern.compile("(?:ADD COLUMN |[(,\"] ?)(add|all|any|authorization|backup|begin|between|browse|bulk|by|cascade|case|check|checkpoint|close|"
+            + "column|commit|compute|contains|continue|convert|create|current|cursor|database|default|delete|deny|desc|disk|distributed|double|drop|dump|end|errlvl|escape|except|exec|execute|exists|"
+            + "exit|fetch|file|for|from|full|function|goto|grant|group|having|identity|in|index|inner|insert|into|is|join|key|kill|left|like|lineno|load|merge|national|not|null|of|off|offsets|"
+            + "on|open|option|or|order|outer|over|percent|pivot|precision|print|proc|procedure|public|read|references|replication|restore|restrict|return|revert|revoke|right|rollback|"
+            + "rowcount|rule|save|schema|select|set|shutdown|some|statistics|table|then|to|top|tran|transaction|trigger|truncate|union|unique|update|use|user|values|varying|view|when|"
+            + "where|while|with|within) (VARCHAR|TEXT|CLOB|BOOLEAN|INT|INTEGER|BIGINT|TIMESTAMP|DOUBLE|DECIMAL|DATE|BLOB)\\b");
+
+    @Test void columnNamesAreNotReservedBySqlServer() throws IOException {
+        List<String> out = new ArrayList<>(violations("control-room", RESERVED_COLUMN));
+        for (String m : FEATURE_MODULES) out.addAll(violations(m, RESERVED_COLUMN));
+        assertEquals(List.of(), out, "choose another column name, or add it to RESERVED in SqlServerDialect");
+        assertTrue(RESERVED_COLUMN.matcher("\"ALTER TABLE ideas ADD COLUMN order INT\"").find());
+    }
+
     @Test void packagesNeverPrintToTheConsole() throws IOException {
         List<String> v = new ArrayList<>(violations("packages", Pattern.compile("System\\.(out|err)\\.print")));
         for (String m : OPTIONAL) v.addAll(violations(m, Pattern.compile("System\\.(out|err)\\.print")));

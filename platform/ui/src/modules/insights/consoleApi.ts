@@ -10,7 +10,7 @@ export type Operations = { totals: RunStats; duration_distribution: { bucket: st
   most_run: (RunStats & { bot_path: string })[]; longest: (RunStats & { bot_path: string })[];
   most_failed: (RunStats & { bot_path: string; failure_rate: number; top_errors: string[] })[];
   failure_reasons?: { code: string; runs: number; agents: number; agent: string | null; last: string }[];
-  by_runner: (RunStats & { runner: string })[]; by_source: (RunStats & { source: string })[]; period: { runs_counted: number; capped: boolean };
+  by_runner: (RunStats & { runner: string })[]; by_source: (RunStats & { source: string })[]; period: { runs_counted: number; capped: boolean; counting?: boolean; from?: string; to?: string };
   /** Runs and failed runs per weekday (Monday first) and hour, in the time zone asked for. */
   by_hour?: { time_zone: string; runs: number[][]; failed: number[][] };
   /** The same totals for the period just before, as long as this one. */
@@ -30,7 +30,8 @@ export type AuditFigures = { from: string; to: string; time_zone: string; entrie
   by_result: { result: string; entries: number }[]; by_day: { day: string; entries: number }[]; busiest_day: { day: string; entries: number } | null;
   not_done: AuditRecord[] };
 export type ValueReport = { currency: string; hourly_cost: number; default_minutes_saved: number; successful_runs: number; hours: number; money: number; full_time_people: number;
-  previous_hours: number; previous_money: number; agents: (ValueRow & { bot_path: string; minutes_each: number; own_value: boolean;
+  previous_hours: number; previous_money: number; counting?: boolean; from?: string; to?: string;
+  agents: (ValueRow & { bot_path: string; minutes_each: number; own_value: boolean; /** monitor review BU5: when its minutes saved or cost last changed in the period */ rate_changed?: string | null;
     /** Business (step 2): its own cost of an hour, and the runs a month expected (estimated against actual hours a month). */
     hourly_cost?: number; own_cost?: boolean; estimated_runs_month?: number | null; estimated_hours_month?: number | null; actual_hours_month?: number })[];
   folders: (ValueRow & { folder: string })[]; by_day: (ValueRow & { day: string })[];
@@ -43,6 +44,10 @@ export type DashMail = { id: string; recipients: string; every: "day" | "week" |
   created: string; next_send: string; last_sent?: string | null; last_error?: string | null };
 /** Business > Agents: an agent whose runs return values. */
 export type BusinessAgent = { bot_path: string; values: string[]; kpis: string[]; runs: number; runs_with_values: number; last_run?: string | null };
+/** Monitor review BU10: one page of Business > Agents, sorted and searched on the server. */
+export type BusinessAgentsPage = { agents: BusinessAgent[]; total: number };
+/** Monitor review OP7: a runner's online and offline spans in a period, from its samples (kept false: none kept). */
+export type RunnerHistory = { device_id: string; from: string; to: string; kept: boolean; online_share: number | null; spans: { from: string; to: string; state: "online" | "offline" }[] };
 /** A dashboard: its owner's, or shared with roles, teams, users or everyone (*). */
 export type CustomDashboard = { id: string; name: string; description?: string | null; owner: string; shared_with: string[]; widgets: DashWidget[]; can_edit: boolean; updated?: string };
 /** A widget with its figures: value for a number, points for the others, or why it could not be worked out. */
@@ -58,7 +63,17 @@ export type VariableProfile = { runs: number; variables: { variable: string; run
   recent?: { id: string; status: string; created: string; outputs: Record<string, unknown> }[] };
 /** An alert rule: one condition watched once a minute, and who hears of it (Monitor > Alerts). */
 export type AlertRule = { id: string; name: string; kind: AlertKind; scope?: string | null; threshold?: number | null; window_minutes?: number | null; notify_to: string[];
-  webhook_url?: string | null; severity: "warning" | "critical"; enabled: boolean; created_by?: string; updated?: string; updated_by?: string; last_checked?: string | null; open?: number };
+  /** Monitor review AL2: whether a webhook is set (rule managers only); its address is never listed. */
+  has_webhook?: boolean; severity: "warning" | "critical"; enabled: boolean; created_by?: string; updated?: string; updated_by?: string; last_checked?: string | null; open?: number;
+  /** AL8: snoozed until; quiet hours (days, from-to, time zone); escalation after minutes not acknowledged; held: why nobody is told now. */
+  snooze_until?: string | null; quiet_days?: string[]; quiet_from?: string | null; quiet_to?: string | null; quiet_zone?: string | null;
+  escalate_minutes?: number | null; escalate_to?: string[]; held?: string;
+  /** AL9: an "any agent" failure rate counts agents with at least this many finished runs (default 3). */
+  min_runs?: number | null };
+/** AL11: what a rule would match now (event rules: in the last 24 hours), as the person may see it. */
+export type AlertPreview = { matches: { kind: string; subject: string; bot_path?: string | null; message: string }[]; count: number; hidden?: number; looked_at: string };
+/** AL4: one step in an alert's life. */
+export type AlertEvent = { at: string; actor: string; action: string; detail?: string | null };
 /** Run figures of a group: counts, success rate (of finished runs) and timing. */
 export type RunStats = { runs: number; success: number; failed: number; stopped: number; active: number; success_rate: number | null; total_ms: number;
   avg_ms: number | null; p95_ms: number | null; max_ms: number | null };
@@ -66,27 +81,54 @@ export type RunStats = { runs: number; success: number; failed: number; stopped:
 export type ValueRow = { runs: number; minutes: number; hours: number; money: number; run_hours: number };
 /** A dashboard widget: a figure from the runs or from a KPI agents record, shown as a number, bars, a line, a table or a pie. */
 export type DashWidget = { title?: string; type?: "number" | "bars" | "line" | "table" | "pie"; source?: "kpi" | "runs" | "output"; kpi?: string; agg?: "sum" | "avg" | "count" | "min" | "max" | "last";
-  metric?: "runs" | "success_rate" | "failed" | "avg_seconds" | "hours_saved"; bot?: string; group?: "none" | "day" | "week" | "month" | "agent" | "value"; by?: string; days?: number };
+  metric?: "runs" | "success_rate" | "failed" | "avg_seconds" | "hours_saved"; bot?: string; group?: "none" | "day" | "week" | "month" | "agent" | "value"; by?: string; days?: number;
+  /** Monitor review BU1: a widget about an agent the viewer may not see: a placeholder; saved back, it keeps what it was (ref: its place). */
+  hidden?: boolean; ref?: number };
+/** BU7: a deleted dashboard, kept 30 days with its e-mail schedules. */
+export type DeletedDashboard = { id: string; name: string; owner: string; deleted: string; deleted_by?: string; schedules: number };
 
 /** Notify me (29 Nov 2026): one of a person's own notices, about an agent's runs or one run. */
-export type MyNotice = { id: string; name: string; kind: "run_failed" | "run_succeeded" | "run_ended"; scope: string; created?: string };
+export type MyNotice = { id: string; name: string; kind: "run_failed" | "run_succeeded" | "run_ended" | "run_long" | "run_waiting"; scope: string; created?: string; window_minutes?: number | null };
+
+/** Run review U1: one run coming up (a schedule's run, or the time a workflow's Wait step goes on), with its mark. */
+export type UpcomingRun = { source: "schedule" | "workflow"; at: string; bot_path: string; schedule_id?: string; schedule?: string; kind?: string;
+  where?: string; where_name?: string; priority?: number | null; run_as?: string | null; time_zone?: string;
+  mark?: "skipped" | "moved" | "holiday" | "missed" | null; reason?: string | null; by?: string | null; change_id?: string; moved_from?: string; moves_to?: string;
+  may_change?: boolean; can_change_one?: boolean; workflow_run_id?: string; stage?: string | null };
+/** GET schedules/upcoming: a page of runs, how many in all (more: cut at the server's cap), counts by mark, missed schedules, the places to filter by. */
+export type UpcomingPage = { items: UpcomingRun[]; total: number; more: boolean; counts: Record<string, number>; missed: UpcomingRun[];
+  places: { value: string; label: string }[]; can_manage: boolean; from: string; to: string };
 
 declare module "../../api/cr" {
   interface CrApi {
-    /** Be told in one's own task inbox when the agent's runs fail, succeed or either, or when one run ends. */
-    notifyMe(target: { agent: string; on: "failure" | "success" | "either" } | { run: string }): Promise<{ ids: string[]; notices: MyNotice[] }>;
+    /** Be told (in the bell, or one's own task inbox when its list is off) when the agent's runs fail, succeed or either, or when one run ends. */
+    notifyMe(target: { agent: string; on: "failure" | "success" | "either" | "long" | "waiting"; window_minutes?: number } | { run: string }): Promise<{ ids: string[]; notices: MyNotice[] }>;
     myNotices(): Promise<MyNotice[]>;
     removeNotice(id: string): Promise<void>;
-    acknowledgeAlerts(ids: string[]): Promise<{
+    acknowledgeAlerts(ids: string[], comment?: string): Promise<{
       acknowledged: number;
     }>;
+    /** Monitor review AL4: undo an acknowledgement, say who is on it, comment, and the alert's history. */
+    undoAlert(id: string): Promise<unknown>;
+    takeAlert(id: string, release?: boolean): Promise<{ taken_by?: string | null }>;
+    commentAlert(id: string, comment: string): Promise<unknown>;
+    alertHistory(id: string): Promise<{ alert: Alert; history: AlertEvent[] }>;
+    /** AL11: the alerts list as CSV, with its filters. */
+    alertsCsv(params: Record<string, string>): Promise<string>;
+    previewAlertRule(b: Record<string, unknown>): Promise<AlertPreview>;
+    /** AL8: snooze a rule for minutes (0: wake it). */
+    snoozeAlertRule(id: string, minutes: number): Promise<{ snooze_until: string }>;
     alertRules(): Promise<AlertRule[]>;
     saveAlertRule(id: string | null, b: Record<string, unknown>): Promise<{
       id: string;
+      /** AL10: the webhook's signing secret, shown once when it is made. */
+      webhook_secret?: string;
     }>;
     setAlertRuleEnabled(id: string, enabled: boolean): Promise<void>;
     deleteAlertRule(id: string): Promise<void>;
     testAlertRule(id: string): Promise<{
+      /** N4: told in the bell (the bell's list is on). */
+      bell?: string[];
       inbox?: string[];
       emailed?: string[];
       not_emailed?: string[];
@@ -104,10 +146,15 @@ declare module "../../api/cr" {
       description?: string;
       shared_with: string[];
       widgets: DashWidget[];
+      /** BU8: the version changed; a save after someone else's is refused (DASHBOARD.CHANGED). */
+      updated?: string;
     }): Promise<{
       id: string;
+      updated?: string;
     }>;
     deleteDashboard(id: string): Promise<void>;
+    deletedDashboards(): Promise<DeletedDashboard[]>;
+    restoreDashboard(id: string): Promise<{ id: string; schedules: number }>;
     dashboardMail(id: string): Promise<DashMail[]>;
     addDashboardMail(id: string, b: {
       recipients: string;
@@ -129,6 +176,10 @@ declare module "../../api/cr" {
     }>;
     value(params: Record<string, string>): Promise<ValueReport>;
     businessAgents(params: Record<string, string>): Promise<BusinessAgent[]>;
+    businessAgentsPage(params: Record<string, string>): Promise<BusinessAgentsPage>;
+    runnerHistory(device: string, params: Record<string, string>): Promise<RunnerHistory>;
+    /** Monitor review OV5: the person's Overview kept as their own dashboard (made the first time), to e-mail on a schedule. */
+    overviewDashboard(days: number): Promise<CustomDashboard>;
     agentStatsFor(params: Record<string, string>): Promise<AgentStats>;
     agentVariablesFor(params: Record<string, string>): Promise<VariableProfile>;
     capacity(params: Record<string, string>): Promise<Capacity>;
@@ -139,15 +190,29 @@ declare module "../../api/cr" {
     operationsCsv(report: string, params: Record<string, string>): Promise<string>;
     /** Operations figures for a period (days, or from and to) and filters (bot, device, user, source): only agents the caller may see. */
     operations(params: Record<string, string>): Promise<Operations>;
+    /** Run review U1-U7: every run schedules (and, asked for, workflow waits) will start in a range, paged; missed times apart. */
+    upcomingRuns(params: Record<string, string>): Promise<UpcomingPage>;
   }
 }
 
-CrApi.prototype.acknowledgeAlerts = function (ids: string[]) { return this.request<{ acknowledged: number }>("POST", "alerts/acknowledge", { ids }); };
+CrApi.prototype.acknowledgeAlerts = function (ids: string[], comment?: string) { return this.request<{ acknowledged: number }>("POST", "alerts/acknowledge", comment?.trim() ? { ids, comment: comment.trim() } : { ids }); };
+CrApi.prototype.undoAlert = function (id: string) { return this.request("POST", "alerts/" + encodeURIComponent(id) + "/undo"); };
+CrApi.prototype.takeAlert = function (id: string, release = false) { return this.request<{ taken_by?: string | null }>("POST", "alerts/" + encodeURIComponent(id) + "/take", { release }); };
+CrApi.prototype.commentAlert = function (id: string, comment: string) { return this.request("POST", "alerts/" + encodeURIComponent(id) + "/comment", { comment }); };
+CrApi.prototype.alertHistory = function (id: string) { return this.request<{ alert: Alert; history: AlertEvent[] }>("GET", "alerts/" + encodeURIComponent(id) + "/history"); };
+CrApi.prototype.alertsCsv = async function (params: Record<string, string>) {
+  const res = await this.fetcher(this.base + "alerts/export?" + new URLSearchParams(params).toString(), { method: "GET", credentials: "same-origin" });
+  const text = await res.text();
+  if (!res.ok) { let e: CrError = { code: "HTTP." + res.status, message: res.statusText || "Export failed" }; try { e = JSON.parse(text).error ?? e; } catch { /* not JSON */ } throw new CrFailure(res.status, e); }
+  return text;
+};
+CrApi.prototype.previewAlertRule = function (b: Record<string, unknown>) { return this.request<AlertPreview>("POST", "alert-rules/preview", b); };
+CrApi.prototype.snoozeAlertRule = function (id: string, minutes: number) { return this.request<{ snooze_until: string }>("POST", "alert-rules/" + encodeURIComponent(id) + "/snooze", { minutes }); };
 CrApi.prototype.notifyMe = function (target: Record<string, unknown>) { return this.request<{ ids: string[]; notices: MyNotice[] }>("POST", "alerts/notify-me", target); };
 CrApi.prototype.myNotices = async function () { return (await this.request<{ notices?: MyNotice[] }>("GET", "alerts/mine")).notices ?? []; };
 CrApi.prototype.removeNotice = async function (id: string) { await this.request("DELETE", "alerts/mine/" + encodeURIComponent(id)); };
 CrApi.prototype.alertRules = async function () { return (await this.request<{ rules?: AlertRule[] }>("GET", "alert-rules")).rules ?? []; };
-CrApi.prototype.saveAlertRule = function (id: string | null, b: Record<string, unknown>) { return this.request<{ id: string }>(id ? "PUT" : "POST", "alert-rules" + (id ? "/" + encodeURIComponent(id) : ""), b); };
+CrApi.prototype.saveAlertRule = function (id: string | null, b: Record<string, unknown>) { return this.request<{ id: string; webhook_secret?: string }>(id ? "PUT" : "POST", "alert-rules" + (id ? "/" + encodeURIComponent(id) : ""), b); };
 CrApi.prototype.setAlertRuleEnabled = async function (id: string, enabled: boolean) { await this.request("PATCH", "alert-rules/" + encodeURIComponent(id), { enabled }); };
 CrApi.prototype.deleteAlertRule = async function (id: string) { await this.request("DELETE", "alert-rules/" + encodeURIComponent(id)); };
 CrApi.prototype.testAlertRule = function (id: string) { return this.request<NonNullable<Alert["delivery"]>>("POST", "alert-rules/" + encodeURIComponent(id) + "/test"); };
@@ -155,8 +220,10 @@ CrApi.prototype.testAlertRule = function (id: string) { return this.request<NonN
 
 CrApi.prototype.dashboards = async function () { return (await this.request<{ dashboards?: CustomDashboard[] }>("GET", "dashboards")).dashboards ?? []; };
 CrApi.prototype.dashboardKpis = async function () { return (await this.request<{ kpis?: { bot_path: string; name: string; n: number }[] }>("GET", "dashboards/kpis")).kpis ?? []; };
-CrApi.prototype.saveDashboard = function (id: string | null, b: { name: string; description?: string; shared_with: string[]; widgets: DashWidget[] }) {
-  return this.request<{ id: string }>(id ? "PUT" : "POST", "dashboards" + (id ? "/" + encodeURIComponent(id) : ""), b); };
+CrApi.prototype.deletedDashboards = async function () { return (await this.request<{ dashboards?: DeletedDashboard[] }>("GET", "dashboards/deleted")).dashboards ?? []; };
+CrApi.prototype.restoreDashboard = function (id: string) { return this.request<{ id: string; schedules: number }>("POST", "dashboards/" + encodeURIComponent(id) + "/restore"); };
+CrApi.prototype.saveDashboard = function (id: string | null, b: { name: string; description?: string; shared_with: string[]; widgets: DashWidget[]; updated?: string }) {
+  return this.request<{ id: string; updated?: string }>(id ? "PUT" : "POST", "dashboards" + (id ? "/" + encodeURIComponent(id) : ""), b); };
 CrApi.prototype.deleteDashboard = async function (id: string) { await this.request("DELETE", "dashboards/" + encodeURIComponent(id)); };
 CrApi.prototype.dashboardMail = async function (id: string) { return (await this.request<{ schedules?: DashMail[] }>("GET", "dashboards/" + encodeURIComponent(id) + "/mail")).schedules ?? []; };
 CrApi.prototype.addDashboardMail = function (id: string, b: { recipients: string; every: string; at_time: string; weekday?: string; time_zone: string }) {
@@ -166,6 +233,9 @@ CrApi.prototype.sendDashboardMail = function (schedule: string) { return this.re
 CrApi.prototype.dashboardData = function (id: string, tz?: string) { return this.request<{ id: string; name: string; widgets: WidgetData[] }>("GET", "dashboards/" + encodeURIComponent(id) + "/data" + (tz ? "?tz=" + encodeURIComponent(tz) : "")); };
 CrApi.prototype.value = function (params: Record<string, string>) { return this.request<ValueReport>("GET", "analytics/value?" + new URLSearchParams(params).toString()); };
 CrApi.prototype.businessAgents = async function (params: Record<string, string>) { return (await this.request<{ agents?: BusinessAgent[] }>("GET", "analytics/business-agents?" + new URLSearchParams(params).toString())).agents ?? []; };
+CrApi.prototype.businessAgentsPage = function (params: Record<string, string>) { return this.request<BusinessAgentsPage>("GET", "analytics/business-agents?" + new URLSearchParams(params).toString()); };
+CrApi.prototype.overviewDashboard = function (days: number) { return this.request<CustomDashboard>("POST", "dashboards/overview", { days }); };
+CrApi.prototype.runnerHistory = function (device: string, params: Record<string, string>) { return this.request<RunnerHistory>("GET", "analytics/runner-history?" + new URLSearchParams({ ...params, device }).toString()); };
 CrApi.prototype.agentStatsFor = function (params: Record<string, string>) { return this.request<AgentStats>("GET", "analytics/agent?" + new URLSearchParams(params).toString()); };
 CrApi.prototype.agentVariablesFor = function (params: Record<string, string>) { return this.request<VariableProfile>("GET", "analytics/variables?" + new URLSearchParams(params).toString()); };
 CrApi.prototype.capacity = function (params: Record<string, string>) { return this.request<Capacity>("GET", "analytics/capacity?" + new URLSearchParams(params).toString()); };
@@ -183,3 +253,5 @@ CrApi.prototype.operationsCsv = async function (report: string, params: Record<s
 /** Operations figures for a period (days, or from and to) and filters (bot, device, user, source): only agents the caller may see. */
 
 CrApi.prototype.operations = function (params: Record<string, string>) { return this.request<Operations>("GET", "analytics?" + new URLSearchParams(params).toString()); };
+
+CrApi.prototype.upcomingRuns = function (params: Record<string, string>) { return this.request<UpcomingPage>("GET", "schedules/upcoming?" + new URLSearchParams(params).toString()); };

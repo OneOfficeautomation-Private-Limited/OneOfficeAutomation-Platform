@@ -69,7 +69,8 @@ The UI tests need Node.js with `jsdom` on the module path.
 | `build-test` | Windows | The whole build and every Java test on H2, a short load test, the customer zip and setup package (no vendor files; Java, installer and SBOM present), the SBOM as an artefact |
 | `sqlserver`, `postgres` | Linux | One CommandCenter tests against throwaway SQL Server 2022 and PostgreSQL 16 containers |
 | `python` | Linux | The Python reference runner's tests, conformance cases included |
-| `headless` | Linux on every push, macOS on `master` | One CommandCenter and a headless runner end to end, the runner and SDK tests and the conformance cases |
+| `modules-db` | Linux, PostgreSQL and SQL Server | The feature modules' own tests on both databases (`gradlew featureModuleTests`); when a feature module or the kernel changed, always on `master` |
+| `headless` | Linux; macOS on `master` in its own workflow, `macos.yml` | One CommandCenter and a headless runner end to end, the runner and SDK tests and the conformance cases |
 | `native` | Linux and Windows | The GraalVM executable gives the same answers as the Java program |
 | `container` | Linux | The image alone and with PostgreSQL, backup and restore into another database, a SaaS region with two tenants |
 | `ui` | Linux | The console and Studio UI tests against servers started from the build |

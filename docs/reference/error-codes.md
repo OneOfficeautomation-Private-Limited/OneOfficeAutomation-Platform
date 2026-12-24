@@ -10,9 +10,9 @@ Generated from the code by `docs/research/tools/make-error-catalogue.py`; do not
   (CommandFixes); an error One CommandCenter sends without one gets the one for its code where the API answers (ServerFixes).
 - An internal error of One CommandCenter shows a reference such as `ERR-…`: give it to an administrator, who finds the details beside it in the server log.
 
-1847 codes in 156 areas.
+1899 codes in 160 areas.
 
-Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [ALERT](#alert), [APP](#app), [APPLICATION](#application), [ASANA](#asana), [ASSISTANT](#assistant), [AWS_AI](#aws_ai), [AZURE_AI](#azure_ai), [AZURE_DEVOPS](#azure_devops), [AZURE_VM](#azure_vm), [BOOLEAN](#boolean), [BOX](#box), [BROWSER](#browser), [CALENDAR](#calendar), [CHILD](#child), [CLI](#cli), [CLIPBOARD](#clipboard), [CODE](#code), [COMMAND](#command), [COMMS](#comms), [CONNECTION](#connection), [CONNECTOR](#connector), [CONVERT](#convert), [CR](#cr), [CREDMAN](#credman), [CRYPTO](#crypto), [CSV](#csv), [CURRENCY](#currency), [DATA](#data), [DATABRICKS](#databricks), [DATATABLE](#datatable), [DATETIME](#datetime), [DB](#db), [DEBUG](#debug), [DELAY](#delay), [DESKTOP](#desktop), [DESKTOP_UI](#desktop_ui), [DICT](#dict), [DLL](#dll), [DOCS](#docs), [DOCUSIGN](#docusign), [DOTNET](#dotnet), [EC2](#ec2), [EMAIL](#email), [ENCODING](#encoding), [EVENTS](#events), [EXCEL](#excel), [EXCEL_DESKTOP](#excel_desktop), [EXCEL_OPEN](#excel_open), [EXCHANGE](#exchange), [EXPR](#expr), [FILE](#file), [FLOW](#flow), [FOLDER](#folder), [FORMS](#forms), [FUZZY](#fuzzy), [GITHUB](#github), [GLOBALS](#globals), [GOOGLE](#google), [GOOGLE_AI](#google_ai), [GOTO](#goto), [HTTP](#http), [IDP](#idp), [IMAGE](#image), [INSIGHTS](#insights), [INTERRUPT](#interrupt), [JAVA](#java), [JAVA_APPS](#java_apps), [JIRA](#jira), [JOBS](#jobs), [JSON](#json), [KAFKA](#kafka), [KNOWLEDGE](#knowledge), [LDAP](#ldap), [LICENSE](#license), [LIST](#list), [LOCK](#lock), [LOG](#log), [LONGRUN](#longrun), [LOOP](#loop), [M365](#m365), [MAIL](#mail), [MCP](#mcp), [MINING](#mining), [MOVE](#move), [NETWORK](#network), [NUMBER](#number), [OBJECT](#object), [OCR](#ocr), [OFFICE](#office), [OFFICE_ATTACH](#office_attach), [OKTA](#okta), [ONECHAT](#onechat), [OUTLOOK](#outlook), [OUTSIDE](#outside), [PDF](#pdf), [PGP](#pgp), [PKG](#pkg), [POWERPOINT_DESKTOP](#powerpoint_desktop), [PPT](#ppt), [PRINTER](#printer), [PROCESS](#process), [QUEUE](#queue), [RELEASE](#release), [REPO](#repo), [REST](#rest), [RULES](#rules), [RUN](#run), [RUN_CONTEXT](#run_context), [SAAS](#saas), [SALESFORCE](#salesforce), [SAP](#sap), [SAP_BAPI](#sap_bapi), [SCRIPT](#script), [SERVICE](#service), [SERVICENOW](#servicenow), [SERVICES](#services), [SESSION](#session), [SLACK](#slack), [SNMP](#snmp), [SNOWFLAKE](#snowflake), [SOAP](#soap), [SOUND](#sound), [SSO](#sso), [STATE](#state), [STEP](#step), [STORE](#store), [STRING](#string), [STUDIO](#studio), [SUBFLOW](#subflow), [SWITCH](#switch), [SYSTEM](#system), [TABLE](#table), [TEMPLATES](#templates), [TERMINAL](#terminal), [TRANSFER](#transfer), [TRIGGER](#trigger), [UI](#ui), [VAR](#var), [VAULT](#vault), [VISION](#vision), [WAIT](#wait), [WEBAGENT](#webagent), [WF](#wf), [WINDOW](#window), [WORD](#word), [WORD_OPEN](#word_open), [WORKDAY](#workday), [WORKSPACE](#workspace), [XML](#xml), [ZENDESK](#zendesk), [ZIP](#zip)
+Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [ALERT](#alert), [APP](#app), [APPLICATION](#application), [ASANA](#asana), [ASSISTANT](#assistant), [AWS_AI](#aws_ai), [AZURE_AI](#azure_ai), [AZURE_DEVOPS](#azure_devops), [AZURE_VM](#azure_vm), [BOOLEAN](#boolean), [BOX](#box), [BROWSER](#browser), [CALENDAR](#calendar), [CHAT](#chat), [CHILD](#child), [CLI](#cli), [CLIPBOARD](#clipboard), [CODE](#code), [COM](#com), [COMMAND](#command), [COMMS](#comms), [CONNECTION](#connection), [CONNECTOR](#connector), [CONVERT](#convert), [CR](#cr), [CREDMAN](#credman), [CRYPTO](#crypto), [CSV](#csv), [CURRENCY](#currency), [DASHBOARD](#dashboard), [DATA](#data), [DATABRICKS](#databricks), [DATATABLE](#datatable), [DATETIME](#datetime), [DB](#db), [DEBUG](#debug), [DELAY](#delay), [DESKTOP](#desktop), [DESKTOP_UI](#desktop_ui), [DICT](#dict), [DLL](#dll), [DOCS](#docs), [DOCUSIGN](#docusign), [DOTNET](#dotnet), [EC2](#ec2), [EMAIL](#email), [ENCODING](#encoding), [EVENTS](#events), [EXCEL](#excel), [EXCEL_DESKTOP](#excel_desktop), [EXCEL_OPEN](#excel_open), [EXCHANGE](#exchange), [EXPR](#expr), [FEEDBACK](#feedback), [FILE](#file), [FLOW](#flow), [FOLDER](#folder), [FORMS](#forms), [FUZZY](#fuzzy), [GITHUB](#github), [GLOBALS](#globals), [GOOGLE](#google), [GOOGLE_AI](#google_ai), [GOTO](#goto), [HTTP](#http), [IDP](#idp), [IMAGE](#image), [INSIGHTS](#insights), [INTERRUPT](#interrupt), [JAVA](#java), [JAVA_APPS](#java_apps), [JIRA](#jira), [JOBS](#jobs), [JSON](#json), [KAFKA](#kafka), [KNOWLEDGE](#knowledge), [LDAP](#ldap), [LICENSE](#license), [LIST](#list), [LOCK](#lock), [LOG](#log), [LONGRUN](#longrun), [LOOP](#loop), [M365](#m365), [MAIL](#mail), [MCP](#mcp), [MINING](#mining), [MOVE](#move), [NETWORK](#network), [NUMBER](#number), [OBJECT](#object), [OCR](#ocr), [OFFICE](#office), [OFFICE_ATTACH](#office_attach), [OKTA](#okta), [ONECHAT](#onechat), [OUTLOOK](#outlook), [OUTSIDE](#outside), [PDF](#pdf), [PGP](#pgp), [PKG](#pkg), [POWERPOINT_DESKTOP](#powerpoint_desktop), [PPT](#ppt), [PRINTER](#printer), [PROCESS](#process), [QUEUE](#queue), [RELEASE](#release), [REPO](#repo), [REST](#rest), [RULES](#rules), [RUN](#run), [RUN_CONTEXT](#run_context), [SAAS](#saas), [SALESFORCE](#salesforce), [SAP](#sap), [SAP_BAPI](#sap_bapi), [SCRIPT](#script), [SERVICE](#service), [SERVICENOW](#servicenow), [SERVICES](#services), [SESSION](#session), [SLACK](#slack), [SNMP](#snmp), [SNOWFLAKE](#snowflake), [SOAP](#soap), [SOUND](#sound), [SSO](#sso), [STATE](#state), [STEP](#step), [STORE](#store), [STRING](#string), [STUDIO](#studio), [SUBFLOW](#subflow), [SWITCH](#switch), [SYSTEM](#system), [TABLE](#table), [TEMPLATES](#templates), [TERMINAL](#terminal), [TRANSFER](#transfer), [TRIGGER](#trigger), [UI](#ui), [VAR](#var), [VAULT](#vault), [VISION](#vision), [WAIT](#wait), [WEBAGENT](#webagent), [WF](#wf), [WINDOW](#window), [WORD](#word), [WORD_OPEN](#word_open), [WORKDAY](#workday), [WORKSPACE](#workspace), [XML](#xml), [ZENDESK](#zendesk), [ZIP](#zip)
 
 ## A2A
 
@@ -97,10 +97,10 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `AGENT.LOGON_FAILED` | Windows could not sign the account in (error …) | Check the account on this computer. | agent |
 | `AGENT.LOGON_NOT_ALLOWED` | This account may not sign in to this computer | Give it the right to sign in locally on this computer. | agent |
 | `AGENT.MOVE_REFUSED` | One CommandCenter at … did not accept this runner: … | Copy or restore the old One CommandCenter's data there first (its runners come with it), or register this runner again | agent |
+| `AGENT.NOTHING_TO_DO` | The agent has no goal, no instructions and no tools | Give the agent a goal or instructions (and tools when it must act: an agent it may run, a form, a knowledge index, an MCP server or an outside tool). | toolkits/ai |
 | `AGENT.NOT_ADMIN` | Windows refused: run this from a Command Prompt or PowerShell opened as administrator | Open Command Prompt or PowerShell with Run as administrator and run the command again. | agent |
 | `AGENT.NOT_REGISTERED` | This runner is not registered (no …) | Run: ooa agent register --url <One CommandCenter URL> --key <registration key><br>Register the runner first: ooa agent register --url <One CommandCenter address> --key <registration key>. | agent |
 | `AGENT.NO_GOAL` | The agent has no goal<br>The goal file is empty: … | Type the goal, or choose a file holding it.<br>Write the goal into the file, or type it on the step. | toolkits/ai |
-| `AGENT.NO_TOOLS` | Give the agent at least one agent, form, knowledge index, MCP tool or outside tool to use | Add at least one tool in the step: an agent it may run, a form, a knowledge index, an MCP server or an outside tool. | toolkits/ai |
 | `AGENT.NO_VAULT` | No vault is available for the credential '…' | Run the agent where a vault is available (in One CommandCenter, or with the Private workspace's vault set up). | toolkits/ai |
 | `AGENT.OUTSIDE_WORKSPACE` | The form … is outside the workspace folder …<br>The knowledge index … is outside the workspace folder … | Move the form into the workspace folder, or choose another folder.<br>Move the index into the workspace folder, or choose another folder. | toolkits/ai |
 | `AGENT.PROXY_AUTH` | The proxy asks for a sign-in Windows cannot give for you (only Basic) | Set proxy_user and proxy_password with the proxy http://host:port instead of windows. | agent |
@@ -110,7 +110,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `AGENT.TOOL_NEEDS_SECRET` | Agent '…' needs the Credential input '…', which a model must never supply | Hand it over in the step's credentials under the name …, or read the credential inside the agent instead of taking it as an input. | toolkits/ai |
 | `AGENT.TOOL_UNDOCUMENTED` | Agent '…' has no description | Add a description under Properties in OneAgentStudio (with no step selected); the AI agent reads it to decide when to call this agent. | toolkits/ai |
 | `AGENT.TOO_DEEP` | Agents calling agents calling agents are nested too deeply | Simplify the agent's tools. | cli |
-| `AGENT.UNREACHABLE` | Cannot reach One CommandCenter at …: …<br>Cannot reach Command Center at …: … | Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall).<br>Check the URL and network; the agent keeps retrying. | agent |
+| `AGENT.UNREACHABLE` | Cannot reach One CommandCenter at …: … | Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall).<br>Check the URL and network; the agent keeps retrying. | agent |
 | `AGENT.UPDATE` | One CommandCenter sent an empty file list<br>Unexpected file name …<br>The downloaded … does not match its checksum; update stopped | Try the update again later; if it keeps failing, install the runner again from One CommandCenter. | agent |
 | `AGENT.WORKSPACE_NOT_FOUND` | The workspace folder does not exist: … | Create the folder first, or choose another one. | toolkits/ai |
 
@@ -119,6 +119,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `AI.AUTH_FAILED` | Google did not return an access token | Check that the service account is enabled and may use Vertex AI. | packages |
+| `AI.BAD_ANSWER` | The model did not answer with a skill<br>The model's draft is not a valid skill: … | Try again, or describe the task more precisely. | modules/ai-services |
 | `AI.BAD_CONNECTIONS` | Send {default, connections: [...]}<br>Each connection is an object<br>Connection names are unique and use letters, digits, . _ - (got '…') | Reload the page and save the model connections again.<br>Give each connection its own name of letters, digits, . _ and -.<br>Choose the API key's credential in the connection. | cli, packages |
 | `AI.BAD_IMAGE` | Cannot tell the picture type of …<br>Not a valid picture link: …<br>Pictures must be .png, .jpg, .gif or .webp: … | Use a .png, .jpg, .gif, .webp, .bmp or .tif file, or choose custom and give the content type.<br>Give a full http:// or https:// address, or a picture file.<br>Use a .png, .jpg, .gif or .webp picture. | packages |
 | `AI.BAD_JSON` | The model did not return valid JSON | Retry, lower the temperature or use a stronger model. | packages |
@@ -128,14 +129,15 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `AI.BAD_REGION` | '…' is not an AWS region name | For example eu-west-1. | packages |
 | `AI.BAD_RESPONSE` | The SageMaker endpoint answered in a format this client does not understand<br>The model returned … vectors for … texts<br>The model returned no vector | Use a container with the messages API (TGI 1.4+ or LMI), or one that returns generated_text.<br>Try again; if it keeps happening, check the model's name and that it supports this request. | packages |
 | `AI.BAD_SESSION` | Invalid chat session name '…' | Use letters, digits, spaces, . - and _. | packages |
-| `AI.BAD_SKILL` | Invalid skill name '…'<br>Skill '…' needs at least a "prompt" text<br>Skill '…' is not valid JSON: … | Use letters, digits, - and _.<br>Add a prompt text to the skill: the instruction the model follows.<br>Correct the skill's JSON (a missing comma or quote is the usual cause), or recreate it in Settings > AI skills. | toolkits/ai |
+| `AI.BAD_SKILL` | Invalid skill name '…'<br>Skill '…' needs at least a "prompt" text<br>Skill '…' is not valid JSON: … | Use letters, digits, - and _ (and @ with a version number to pin one).<br>Add a prompt text to the skill: the instruction the model follows.<br>Correct the skill's JSON (a missing comma or quote is the usual cause), or recreate it in Settings > AI skills. | toolkits/ai |
 | `AI.BAD_URL` | Invalid SageMaker URL: …<br>Invalid AWS URL: … | Check the region, endpoint name and base_url.<br>Check the region, model and base_url. | packages |
 | `AI.BAD_VIDEO` | Videos must be .mp4, .mov, .mpeg, .mpg, .avi, .wmv, .webm, .flv or .3gp: … | Use a video in one of those formats. | packages |
+| `AI.BLOCKED` | Prompt Skill '…' was not run: the question has a blocked word or topic (…)<br>Prompt Skill '…' answered with a blocked word or topic (…) | Change the values given to the skill, or the skill's guardrails.<br>Change the skill's instructions so the model avoids it, or the skill's guardrails. | toolkits/ai |
 | `AI.BODY_TOO_LARGE` | The body file is larger than 25 MB<br>The data file is larger than 25 MB | SageMaker real-time endpoints take at most 25 MB; use an asynchronous endpoint for larger requests.<br>Send a smaller file. | packages |
-| `AI.BUDGET_REACHED` | …blocked… | An administrator raises the budget in Model Connections, or the budget starts again next month. | packages |
-| `AI.CALL_LIMIT` | This run reached the limit of … calls through the model connection '…' | An administrator raises Calls a run in Model Connections. | packages |
+| `AI.BUDGET_REACHED` | …blocked… | An administrator raises the budget in Model connections, or the budget starts again next month. | packages |
+| `AI.CALL_LIMIT` | This run reached the limit of … calls through the model connection '…' | An administrator raises Calls a run in Model connections. | packages |
 | `AI.CONTENT_FLAGGED` | The model's answer was flagged by the content check……: …, … | Rephrase the prompt, or have a person review this case. | packages |
-| `AI.DISABLED` | AI is switched off in One CommandCenter | Ask an administrator to switch it on (Manage > Settings > AI). | control-room, modules/one-chat, packages |
+| `AI.DISABLED` | AI is switched off in One CommandCenter | Ask an administrator to switch it on (Manage > Settings > AI). | control-room, modules/ai-services, modules/one-chat, packages |
 | `AI.EMPTY` | The model returned no text | Retry or raise max_tokens. | packages, toolkits/ai |
 | `AI.EMPTY_MESSAGE` | The message is empty | Fill in the message to send. | packages |
 | `AI.EMPTY_PROMPT` | Describe the picture<br>The request body is empty<br>The payload is empty | Describe the picture to make.<br>Type the body, or choose a file holding it.<br>Type the JSON payload, or choose a data file. | packages |
@@ -143,47 +145,65 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `AI.IMAGE_NOT_FOUND` | Picture not found: … | Check the path; the file may have been moved or renamed. | packages |
 | `AI.IMAGE_TOO_LARGE` | Pictures are at most 20 MB: … | Make the picture smaller than 20 MB. | packages |
 | `AI.KEY_IN_FILE` | API keys are never stored in connections | Use api_key_env (an environment variable name) or a vault credential reference. | cli |
-| `AI.KEY_REFUSED` | Only the model connection's own key can be read here | Nothing to do; only the model connection reads its own key. | control-room, modules/one-chat |
+| `AI.KEY_REFUSED` | Only the model connection's own key can be read here<br>Only a model connection's own key can be read here | Nothing to do; only the model connection reads its own key. | control-room, modules/ai-services, modules/one-chat |
 | `AI.LABEL_NOT_ALLOWED` | The model answered '…', which is not one of … | Retry or describe the labels more clearly. | packages |
 | `AI.MEMORY_FULL` | One Chat already remembers … notes for you | Forget some in My account > AI assistants first. | modules/one-chat |
-| `AI.MODEL_NOT_ALLOWED` | …A model set on the action…The model connection '…'… is not allowed by the AI guardrails '…name…' | Use one of these model connections: …, ……. | packages |
+| `AI.MODEL_NOT_ALLOWED` | This skill may only use the model connections …, …<br>…A model set on the action…The model connection '…'… is not allowed by the AI guardrails '…name…'<br>Prompt Skill '…' may only use the model connections …, … | Choose one of them, or change Allowed model connections in the skill's Safety section.<br>Use one of these model connections: …, …….<br>Use one of them in the step's connection, or change the skill's Safety section. | modules/ai-services, packages, toolkits/ai |
 | `AI.NOT_SUPPORTED` | Videos can be sent to Gemini models only, not to …<br>Amazon Bedrock takes pictures as files, not web links<br>Picture generation is not available for … | Choose the google_vertex provider and a Gemini model, or leave videos empty.<br>Download the picture first and give its file.<br>Use openai, azure_openai, openai_compatible, google_vertex or aws_bedrock. | packages |
 | `AI.NO_ACCESS_KEY` | The AWS access key id from the vault is required | Map aws_access_key_id to a Credential, or store the key as ACCESS_KEY_ID:SECRET in one Credential. | packages |
-| `AI.NO_CONNECTION` | No One Model Connection is set up<br>None of the alias's model connections exists any more<br>No One Model Connection is available to you | An administrator adds one in One Model Connections, and maps the alias to it.<br>An administrator maps the alias to a model connection again.<br>An administrator adds one in One Model Connections, or allows your role on one. | control-room, modules/one-chat, packages |
+| `AI.NO_CITATION` | Prompt Skill '…' answered without citing the documents it was given | Ask the model to cite passages like [1] in the skill's instructions, or switch off required citations in its guardrails. | toolkits/ai |
+| `AI.NO_CONNECTION` | No One Model Connection is set up<br>None of the alias's model connections exists any more<br>The embedding connection … is not available to … | An administrator adds one in One Model connections, and maps the alias to it.<br>An administrator maps the alias to a model connection again.<br>Choose an embedding connection … may use in the base's Settings, or leave it empty to search by words only. | control-room, modules/ai-services, modules/one-chat, packages |
 | `AI.NO_ENDPOINT` | Azure OpenAI needs base_url (your resource endpoint)<br>Vertex AI needs base_url: the location's API root | Example: https://myresource.openai.azure.com<br>For example https://europe-west4-aiplatform.googleapis.com/v1/projects/my-project/locations/europe-west4<br>Fill in base_url with your Azure OpenAI resource's endpoint, for example https://NAME.openai.azure.com. | packages |
+| `AI.NO_GUARDRAILS` | The guardrails '…' this skill uses no longer exist | Choose other guardrails in the skill, or ask an administrator to make them again in AI building blocks > Guardrails. | modules/ai-services |
 | `AI.NO_IMAGE` | The model returned no picture | The provider may have refused the description; change it and retry. | packages |
 | `AI.NO_IMAGES` | Give at least one picture or video | Add at least one picture, or a video for a Gemini model. | packages |
 | `AI.NO_KEY` | An API key from the vault is required<br>A Hugging Face access token from the vault is required<br>The AWS secret access key from the vault is required | Choose the API key's credential in the step's connection (Manage > Credentials holds it).<br>Map api_key to a Credential variable.<br>Map api_key to a Credential holding your hf_... token. | packages |
 | `AI.NO_LABELS` | Give at least one label | Add at least one label to choose from. | packages |
-| `AI.NO_MODEL` | No model chosen<br>The fallback '…name…' names no model<br>Skill '…' names no model | Pick a Model Connection, or set provider and model on this action.<br>Choose its model in Model Connections.<br>Add "model" or "connection" to the skill, or set the model input. | packages, toolkits/ai |
+| `AI.NO_MODEL` | No model chosen<br>The fallback '…name…' names no model<br>Skill '…' names no model | Pick a Model Connection, or set provider and model on this action.<br>Choose its model in Model connections.<br>Add "model" or "connection" to the skill, or set the model input. | packages, toolkits/ai |
+| `AI.NO_MODEL_TASK` | There is no model name '…' | An administrator adds it under Connections > Model names, or choose another one in the skill. | modules/ai-services |
 | `AI.NO_MODERATION` | The content check uses an OpenAI-style moderation endpoint; … has none | Turn the content check off for this connection. | packages |
 | `AI.NO_REGION` | The AWS region is required | Set aws_region, for example eu-west-1. | packages |
 | `AI.NO_VAULT` | No vault is available for the connection's API key | Run the agent where a vault is available (in One CommandCenter, or with the Private workspace's vault set up). | packages |
+| `AI.OUTPUT_SHAPE` | Prompt Skill '…' answered in another shape: …; … | Make the prompt ask for these fields, or change the skill's output fields. | toolkits/ai |
 | `AI.PERSON_LIMIT` | You have used your AI allowance for …chat…One Chat…Studio's assistant… this month (… of … tokens) | Ask an administrator to raise Tokens per person in Settings > AI assistants. | modules/one-chat |
 | `AI.PROMPT_INJECTION` | The AI agent was stopped: the … looks like an attempt to take it over (…, …) | Check where that text comes from. If it is safe, ask an administrator to set the prompt-injection check of the folder's AI guardrails policy to Log only. | packages |
 | `AI.REGION_NOT_ALLOWED` | …A model…The model connection '…name…'… … | Give the connection a fallback in an allowed data region, or ask an administrator to allow its data region in the folder's AI guardrails policy (Manage > Policies). | packages |
 | `AI.SECRET_IN_PROMPT` | A Credential cannot be put into a prompt | Pass non-secret values only. | packages |
-| `AI.SKILL_NOT_FOUND` | Prompt Skill '…' not found | Create ai-skills/….json in the workspace. | toolkits/ai |
+| `AI.SKILL_COST_CAP` | The Prompt Skill … reached its monthly cost cap (… of …) | The owner raises the cap in the skill's Safety section, or it runs again next month. | modules/ai-services |
+| `AI.SKILL_NOT_FOUND` | Prompt Skill '…' not found | Check the skill's name and that the version exists (Versions on the skill's page).<br>Create ai-skills/….json in the workspace. | toolkits/ai |
 | `AI.TOOL_BLOCKED` | The AI agent was stopped: tool rule … of the AI guardrails policy…… '…'… blocks … | Take the tool out of the AI agent step, or ask an administrator to change the policy's tool rules (Manage > Policies). | toolkits/ai |
 | `AI.TOO_LARGE` | The request is larger than the AI gateway takes (…ai_gateway_max_mb… MB) | Send fewer or smaller page images, or raise Settings > AI gateway largest request. | control-room |
 | `AI.TOO_MANY_IMAGES` | Send at most 10 pictures at a time | Send at most 10 pictures in one step. | packages |
 | `AI.TOO_MANY_VIDEOS` | Send at most 5 videos at a time | Send at most 5 videos in one step. | packages |
+| `AI.TRY_FAILED` | The try stopped: … | Try again; if it keeps failing, tell your administrator. | modules/ai-services |
+| `AI.TRY_UNAVAILABLE` | Trying is not available on this server: … | Ask an administrator to check that the AI toolkits are installed with One CommandCenter. | modules/ai-services |
+| `AI.UNAVAILABLE` | The model name '…' is switched off | Ask an administrator to make it available again in Model names, or use another model name. | control-room |
 | `AI.VIDEO_NOT_FOUND` | Video not found: … | Check the path; the file may have been moved or renamed. | packages |
 | `AI.VIDEO_TOO_LARGE` | Videos are at most 20 MB: … | Shorten the video or lower its quality to under 20 MB. | packages |
-| `AI.WORKDIR` | Cannot prepare the AI call: … | Check that the server's data folder has space and that the service account may write there.<br>Check that the server's data folder has space and that the service account may read and write there. | control-room, modules/one-chat |
+| `AI.WORKDIR` | Cannot prepare the AI call: …<br>Cannot prepare the try: … | Check that the server's data folder has space and that the service account may write there.<br>Check that the server's data folder has space and that the service account may read and write there. | control-room, modules/ai-services, modules/one-chat |
 
 ## ALERT
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `ALERT.NO_MESSAGE` | The alert has no message | Say what happened, e.g. the invoice and why it needs a person.<br>Say what happened and what a person should do. | modules/insights, packages |
+| `ALERT.NO_WEBHOOK` | The rule no longer has a webhook | Give the rule a webhook address again, or ignore this post. | modules/insights |
+| `ALERT.OUTSIDE_NEEDS_ALL_FOLDERS` | A rule about any agent that sends to e-mail addresses outside, Teams or a webhook needs access to every folder | Choose one agent you may see, send only to people and roles (each is told only what they may see), or ask someone who sees every folder to make the rule. | modules/insights |
+| `ALERT.RULE_CHANGED` | Someone changed this alert rule after you opened it | Close it, open the rule again and make your changes there. | modules/insights |
+| `ALERT.TEAMS_ADDRESS` | The vault value … is not an https address | Keep the channel's Teams Workflows or incoming-webhook address (https) in that vault credential. | modules/insights |
 | `ALERT.TOO_MANY` | This run has already raised … alerts | Raise one alert for many items, or look at why the agent raises so many. | modules/insights |
+| `ALERT.WEBHOOK_REF` | The vault value … is not a web address | Keep the webhook's http or https address in that vault credential. | modules/insights |
 
 ## APP
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `APP.PUBLISHER_GONE` | The person who published the app …name… is no longer active | Ask an app maker to publish it again. | modules/low-code |
+| `APP.BAD_LINK` | The link this button opens is not a valid web address | Check the fields it uses. | modules/low-code |
+| `APP.FIELD` | …: … | Correct the field and try again. | modules/low-code |
+| `APP.NO_RECORD` | That record is no longer there<br>That record is no longer in the list<br>Choose the record to change first | Refresh the list; someone may have changed it.<br>Refresh the list; someone may have deleted it already.<br>Pick a row, or fill in the field that names the record. | modules/low-code |
+| `APP.PUBLISHER_GONE` | The owner of the app …name… (…owner…) is no longer active<br>The person who published the app …name… is no longer active | Ask an app maker to name a new owner for it in Build > Apps (Owner…).<br>Ask an app maker to name an owner for it in Build > Apps (Owner…), or to publish it again. | modules/low-code |
+| `APP.REPEATED` | This press was already sent | See My submissions for what it did; change the form or reload the page to send a new one. | modules/low-code |
+| `APP.UNAVAILABLE` | The Task inbox is not offered to apps here<br>Document Automation is not running on this One CommandCenter<br>Workflows are not running on this One CommandCenter | An administrator switches on the Task inbox module in Manage > Modules.<br>An administrator sets up Document Automation in Manage > Settings, or remove this action from the app.<br>An administrator switches on the workflow module in Manage > Modules, or remove this action from the app. | modules/low-code |
 
 ## APPLICATION
 
@@ -306,7 +326,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `BOOLEAN.BAD_FORMULA` | The formula '…' cannot be worked out: … | Check the formula; Help > Formulas lists what it may use. | packages |
 | `BOOLEAN.BAD_OPERATOR` | Unknown operator '…' | Use equal or not_equal. | packages |
 | `BOOLEAN.EMPTY` | The value is empty | Give a value, or choose what an empty value means. | packages |
-| `BOOLEAN.INVALID` | '…' is not a yes/no value<br>… is neither 1 nor 0 | Use true/false, yes/no or 1/0.<br>Use the non-zero rule, or check the number. | packages |
+| `BOOLEAN.INVALID` | '…' is not a yes/no value<br>… is neither 1 nor 0 | Use true/false, yes/no, y/n, on/off or 1/0.<br>Use true/false, yes/no or 1/0.<br>Use the non-zero rule, or check the number. | packages |
 
 ## BOX
 
@@ -356,7 +376,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `BROWSER.NO_DOWNLOAD` | Clicking … did not start a download within … s | Check the element starts a download (not a new page or tab), or raise start_timeout_ms. | packages-browser |
 | `BROWSER.NO_ELEMENT` | Give the captured object or a selector<br>Give the captured item or a selector<br>Give the captured Next button or its selector | Use Capture in OneAgentStudio, or type a selector.<br>Use Pick or Capture in OneAgentStudio, or type a selector.<br>Capture the element (Capture in the step), or fill in its selector. | packages-browser |
 | `BROWSER.NO_FIELDS` | Name at least one field to read from each item | Fields: {"Name": "h3", "Price": ".price"} | packages-browser |
-| `BROWSER.NO_TAB` | No matching tab among … open tab(s) | Check the tab number or title text. | packages-browser |
+| `BROWSER.NO_TAB` | No matching tab among … open tab(s) | Check the tab number or title text.<br>Check the tab number or title text, or wait longer (wait_seconds). | packages-browser |
 | `BROWSER.OBJECT_NOT_FOUND` | No element matches the captured object … within … ms | Open the step's captured object and loosen the properties (contains, wildcard), use Test to check it, or recapture. | packages-browser |
 | `BROWSER.PAGE_TIMEOUT` | The page did not finish loading within … ms | Raise wait_for_page_ms, or set if_not_found to continue. | packages-browser |
 | `BROWSER.PORT_IN_USE` | Port … is used by another program that is not a browser<br>Port … is used by another program | Choose another port.<br>Close that program, or set keep_open to false. | packages-browser |
@@ -371,6 +391,14 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `CALENDAR.NOT_FOUND` | There is no holiday calendar '…' in One CommandCenter | Check the name under Run > Schedules > Holiday calendars, or give the holidays and weekend on the step. | control-room |
+
+## CHAT
+
+| Code | What it means | What to do | Where |
+|---|---|---|---|
+| `CHAT.APPROVAL_CHANGED` | This request's inputs are not the ones … confirmed, so it cannot run; it is closed | Ask … to ask One Chat again. | modules/one-chat |
+| `CHAT.APPROVAL_EXPIRED` | This request expired at …, so it can no longer be approved; it is closed | Ask … to ask One Chat again if the work is still needed. | modules/one-chat |
+| `CHAT.REQUESTER_DISABLED` | …'s account is disabled, so their request cannot run; it is closed | Nothing more to do. If the work is still needed, someone with access asks again. | modules/one-chat |
 
 ## CHILD
 
@@ -387,16 +415,19 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `CLI.BAD_INPUT` | No folder …<br>--for is claude, codex or both, not …<br>AGENTS.md has only one of the coding-skills marks | Give --dir an existing folder: the workspace with the agent files.<br>Give --for claude, --for codex or --for claude,codex.<br>Remove the left-over mark line from … (or put both back), then install again. | cli |
+| `CLI.BAD_PATH` | '…' is not a file name this computer accepts: … | Write the path as C:/folder/file.flow.json, and put a name with spaces or ' in double quotes. | cli |
 | `CLI.BAD_RESPONSE` | One CommandCenter answered HTTP … without JSON | Check the address; a proxy or another web server may have answered. | cli |
+| `CLI.FILE_NOT_FOUND` | File not found: … | Check the name and folder. In Git Bash put a name with spaces or ' in double quotes ("Bob's invoices.flow.json"); C:/folder/file and /c/folder/file paths both work. | cli |
+| `CLI.NO_FILE` | No file given | Name the file, e.g. ooa run invoices.flow.json. | cli |
 | `CLI.NO_KEY` | No API key in the environment variable … | Make a key in One CommandCenter (My account > Your API keys; Repository only for a pipeline), keep it in your pipeline's secret store and give it to the command as …. | cli |
-| `CLI.UNREACHABLE` | Cannot reach One CommandCenter at ……: …<br>Interrupted while waiting for One CommandCenter | Check --url (or OOA_URL), the network and --proxy; for a company certificate give --ca.<br>Run the command again. | cli |
+| `CLI.UNREACHABLE` | Cannot reach One CommandCenter at …: …<br>Interrupted while waiting for One CommandCenter | Check --url (or OOA_URL), the network and --proxy; for a company certificate give --ca.<br>Run the command again. | cli |
 | `CLI.USAGE` | Migrate from json or xaml | Run ooa migrate json <folder> or ooa migrate xaml <folder>. | cli |
 
 ## CLIPBOARD
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `CLIPBOARD.BUSY` | Clipboard unavailable: … | Close programs that hold the clipboard (some remote-desktop tools do), then run the step again. | packages |
+| `CLIPBOARD.BUSY` | Clipboard unavailable after … tries: …interrupted…<br>Clipboard unavailable: … | Another program held the clipboard; close programs that keep it (some remote-desktop tools do), then run the step again.<br>Close programs that hold the clipboard (some remote-desktop tools do), then run the step again. | packages |
 
 ## CODE
 
@@ -409,6 +440,14 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `CODE.NO_CODE` | Give the module's file or its code | Fill in either Module file or Code. | packages |
 | `CODE.NO_RUNNER` | Toolkit commands can only be called while the agent runs | Call toolkit commands only from code that the agent runs. | packages |
 | `CODE.TOOLKIT_NOT_LISTED` | The code called …, but … is not in the step's Toolkits it may call | Add … to Toolkits it may call. | packages |
+
+## COM
+
+| Code | What it means | What to do | Where |
+|---|---|---|---|
+| `COM.BAD_PATH` | Cannot read the arguments of path step '…' | Write them as JSON values, e.g. Item(1) or GetFile("C:/data/a.txt"). | packages |
+| `COM.ERROR` | The COM call failed: … | Check the ProgID, the path, the member and the arguments. | packages |
+| `COM.SESSION_IN_USE` | The session name '…' is already used by another kind of session in this run | Give this COM session a name of its own, such as com. | packages |
 
 ## COMMAND
 
@@ -492,19 +531,20 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `CR.APPROVAL_REQUIRED` | Production versions need approval | Ask for approval; another person with the approval right decides. | control-room |
 | `CR.BACKUP` | The backup failed: …<br>Reading … failed: …<br>… is not a ONEOFFICEAUTOMATION backup | Check the backup folder exists and the server may write to it.<br>Check that the database is running; then run the backup again.<br>Choose a backup file made by ONEOFFICEAUTOMATION (Manage > Settings > Data > Backups). | control-room |
 | `CR.BAD_BUNDLE` | This is not an agent bundle<br>The bundle was made by a newer One CommandCenter<br>The bundle's checksum does not match: it was changed or damaged | Export one with Lifecycle > Export in One CommandCenter.<br>Update this One CommandCenter first.<br>Export the bundle again from the source One CommandCenter; do not change it on the way. | control-room |
-| `CR.BAD_INPUT` | The address is a web address, for example https://ooa-dr.example.com<br>You cannot disable yourself<br>Say which … you mean | Give the address people and runners use at this site.<br>Ask another administrator.<br>Say which kind of AI answer the feedback is about. | cli, control-room, conversation, modules/ai-services, modules/coe, modules/document-automation, modules/governance, modules/insights, modules/integration, modules/low-code, modules/one-chat, modules/orchestration, modules/runner-management, packages |
+| `CR.BAD_INPUT` | The address is a web address, for example https://ooa-dr.example.com<br>You cannot disable yourself<br>Say which … you mean | Give the address people and runners use at this site.<br>Ask another administrator.<br>Say which kind of AI answer the feedback is about. | cli, control-room, conversation, modules/ai-services, modules/coe, modules/document-automation, modules/feedback, modules/governance, modules/insights, modules/integration, modules/low-code, modules/notifications, modules/one-chat, modules/orchestration, modules/preferences, modules/runner-management, modules/search, packages |
 | `CR.BAD_ITEM` | …: the field '…' is required<br>…: the field '…' must be a number, not '…'<br>…: the field '…' must be true or false, not '…' | Fill in the field the message names.<br>Give a number in the field the message names.<br>Give true or false in the field the message names. | control-room |
 | `CR.BAD_JSON` | Request body is not valid JSON<br>Expected a JSON object<br>The callback body is not valid JSON | Send the request body as JSON (Content-Type: application/json).<br>Send a JSON object ({ ... }), not a list or a single value.<br>Send the callback body as JSON. | control-room |
-| `CR.BAD_PATH` | Invalid agent repository path '…'<br>The copy keeps the kind of file: …<br>Invalid folder '…' | Use folders and a name ending in .flow.json, e.g. Finance/Invoice approval.flow.json<br>Keep the same ending in the copy's name (.flow.json for an agent, .form.json for a form).<br>Use names with letters, digits, spaces and . _ ( ) -, separated by /. | control-room |
-| `CR.BAD_REGISTRATION_KEY` | The registration key is wrong, expired or already used | Create a new key in One CommandCenter > Runner Machines.<br>Make a new one with Connect to my computer, or Register a runner. | control-room |
-| `CR.BAD_SCHEDULE` | No next run could be computed<br>kind must be every, daily, weekly, monthly or cron<br>every_minutes must be at least 1 | Correct the schedule in Run > Start agents and save it again.<br>Set the kind to every, daily, weekly, monthly or cron.<br>Set every_minutes to 1 or more. | control-room |
+| `CR.BAD_PATH` | Invalid agent repository path '…'…<br>The copy keeps the kind of file: …<br>…Type the folder's name…Invalid folder '…' | Rename it in OneAgentStudio: use letters, digits, spaces and . _ ( ) -, folders separated by /, and a name ending in .flow.json, e.g. Finance/Invoice approval.flow.json<br>Keep the same ending in the copy's name (.flow.json for an agent, .form.json for a form).<br>Use names with letters, digits, spaces and . _ ( ) -, separated by /. | control-room |
+| `CR.BAD_REGISTRATION_KEY` | The registration key is wrong, expired or already used | Create a new key in One CommandCenter > Runner machines.<br>Make a new one with Connect to my computer, or Register a runner. | control-room |
+| `CR.BAD_SCHEDULE` | No next run could be computed<br>kind must be once, every, daily, weekly, monthly or cron<br>run_at must be a time such as 2027-01-15T09:00:00Z | Correct the schedule in Run > Start agents > Schedules and save it again.<br>Set the kind to once, every, daily, weekly, monthly or cron.<br>Choose the date and time to run it. | control-room |
 | `CR.BAD_TRIGGER` | Trigger … is not a runner trigger<br>Not a supported JSON path: …<br>… | Choose a trigger of the kind This runner watches in Run > Triggers.<br>Examples: $.items[*], $.data.results, value<br>Correct the trigger's settings the message names. | control-room, modules/document-automation |
-| `CR.CONFLICT` | Another user has the e-mail address …<br>There is already an agent at …<br>Runner … is the default runner of several people | Use another e-mail address, or change the other user's address first.<br>Choose another name or folder, or delete the agent that is there first.<br>Give them other default runners first, or keep it multi-user. | control-room, modules/ai-services, modules/governance, modules/integration, modules/low-code, modules/one-chat, modules/orchestration |
+| `CR.CONFIRM` | The connection's key would now be sent to … instead of …<br>This change weakens protection: … …<br>…Changing … to … and not…Not… letting people set their own value of … removes …Changing … to … removes … that do not fit | Check the new address, then confirm the change and save again.<br>Confirm it with your password; the other administrators are told.<br>Confirm to remove them, or keep the value as it was. | control-room |
+| `CR.CONFLICT` | A … called '…' already exists<br>Another user has the e-mail address …<br>… has a newer version (v…latest_version…) than v…, the one this copy was made from | Choose another name, or open the one that has it.<br>Use another e-mail address, or change the other user's address first.<br>Check it out again (your changes are kept), compare it with the latest version under Versions, then check it in. | control-room, modules/ai-services, modules/coe, modules/governance, modules/insights, modules/integration, modules/low-code, modules/one-chat, modules/orchestration |
 | `CR.COPY_TO_PRIVATE` | Copies are made in your Private workspace | Use Copy to Private on the agent in OneAgentStudio's Public tab, change it there, then check it in. | control-room |
 | `CR.CSRF` | Missing request header X-OOA-Request | Send the header X-OOA-Request: 1 with every change request; the console does this itself, so reload the page. | control-room |
 | `CR.DB_CONFIG` | A Windows account is DOMAIN\name (a gMSA ends in $): …<br>… may hold only letters, digits, '.', '-' and '_': …<br>Cannot write …: … | Write the account as DOMAIN\name (a gMSA ends in $).<br>Use only letters, digits, '.', '-' and '_'.<br>Check that you may write the configuration folder (run the command as an administrator). | cli, control-room |
 | `CR.DB_COPY` | Copying … failed: …<br>Reading … failed: … | Check that the new database is reachable and empty, then copy again.<br>Check that the old database is reachable, then copy again. | cli |
-| `CR.DB_ERROR` | Cannot remove schema …: …<br>Database error: …\n… | Check that the database user may drop the schema, and that nothing else is using it.<br>Check that the database is running and reachable; the server log has the full error. | control-room |
+| `CR.DB_ERROR` | Cannot remove schema …: …<br>The database could not do this | Check that the database user may drop the schema, and that nothing else is using it.<br>Check that the database is running and reachable; the server log has the full error. | control-room |
 | `CR.DB_NEWER` | The database holds schema version … of module …, made by a newer release of it; this one knows version …<br>The database holds schema version …, made by a newer release; this release knows version … | Install the module's newer release, or restore a backup taken before the upgrade<br>Start the release that upgraded the database, or restore a backup taken before the upgrade | control-room |
 | `CR.DB_SETUP` | Cannot create the database with …: …<br>Cannot give … access: … | The setup account needs the right to create databases (dbcreator on SQL Server)<br>Create the login … on the server first (a DBA task) | cli |
 | `CR.DB_UNAVAILABLE` | Cannot open the database: …<br>Cannot create the test database: …<br>Cannot create schema …: … | Check the database settings (config\ooa-db.properties or --db-url), the user and password, and that the database server is running.<br>Check that the test database (H2) can be created in the data folder.<br>Check that the database user may create schemas (CREATE on the database). | control-room |
@@ -513,16 +553,16 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `CR.DEVICE_DISABLED` | That runner is disabled<br>The runner of the run is disabled | Enable the runner in Run > Runners, or choose another runner.<br>Enable the runner in Run > Runners, or let the run go on on another runner. | control-room |
 | `CR.DR_NOT_READY` | This site cannot take over yet: … failed | … | cli |
 | `CR.DR_RECORD` | Could not write the record …: … | Check the data folder can be written. | cli |
-| `CR.DUPLICATE_ID` | Agent id '…' is already used by …path…<br>Agent id '…bot_id…' is already used here by …path… | Give this agent its own id: in OneAgentStudio, select no step and change Agent id under Properties. Copy and Duplicate give a copy its own id.<br>Give one of the two agents another id (the Agent id in its details), then import again. | control-room |
+| `CR.DUPLICATE_ID` | Agent id '…' is already used by …path…path…an agent in a folder you cannot see…<br>Agent id '…bot_id…' is already used here by …path… | Give this agent its own id: in OneAgentStudio, select no step and change Agent id under Properties. Copy and Duplicate give a copy its own id.<br>Give one of the two agents another id (the Agent id in its details), then import again. | control-room |
 | `CR.DUPLICATE_REFERENCE` | The queue already has an item with reference '…' | Use a new reference, or update the item that has it.<br>Give each item its own reference, or add it with if_exists skip or update. | control-room |
 | `CR.FILE_TYPE_BLOCKED` | Programs and scripts (.exe, .dll, .msi, .bat, .ps1 and similar) may not be uploaded | An administrator can allow them in Settings | control-room |
-| `CR.FORBIDDEN` | This service is set up for another tenant<br>You do not have permission to …<br>This API key may only use the repository | Point the service at its own tenant's One CommandCenter.<br>Ask One CommandCenter administrator for the right role.<br>Send it as a Bearer token to the /api/repo routes (ooa repo does this); a Repository-only key is not exchanged for a session token. | control-room, modules/ai-services, modules/coe, modules/document-automation, modules/governance, modules/insights, modules/integration, modules/low-code, modules/one-chat |
+| `CR.FORBIDDEN` | This service is set up for another tenant<br>… address … is not on the list of model hosts<br>You do not have permission to … | Point the service at its own tenant's One CommandCenter.<br>Use a host on the list, or ask an administrator to add it in Settings > AI (Model hosts).<br>Ask a One CommandCenter administrator for the right role. | control-room, modules/ai-services, modules/coe, modules/document-automation, modules/governance, modules/insights, modules/integration, modules/low-code, modules/notifications, modules/one-chat |
 | `CR.GIT` | The branch … is not in Git yet<br>In the SaaS service the Git remote is an https:// or SSH address<br>The Git server refused the push: …… (…)… | Sync to Git first, so the branch holds the agents.<br>Use the address your Git server shows for cloning.<br>Check the token's write access to the branch. | modules/integration |
 | `CR.HTTPS_REQUIRED` | Runners connect to One CommandCenter only over HTTPS | Point the runner at the https:// address of One CommandCenter. | control-room |
-| `CR.INTERNAL` | Cannot make the Teams package: …<br>… | Try again; if it keeps happening, an administrator can look in the server log. | modules/low-code |
+| `CR.INTERNAL` | Cannot make the chat app package: …<br>… | Try again; if it keeps happening, an administrator can look in the server log. | modules/low-code |
 | `CR.INVALID_BOT` | … validation problem(s): …message… | Fix the problems in OneAgentStudio (Check now lists them) before checking in.<br>Open the agent in the source One CommandCenter, fix the problems Check now lists, and export it again. | control-room |
-| `CR.IN_USE` | … still owns …, …<br>The agent is used by …, …<br>Workflows name this agent by path: …, … | Hand those to someone else first, or disable the user instead.<br>Delete or change those first.<br>Change those workflows after moving. | control-room |
-| `CR.IO` | Cannot store the file: …<br>The stored content of … is missing: …<br>Cannot note the installed template: … | Check that the server's data folder has space and that the service account may write there.<br>Upload the file again.<br>Check that the server's data folder has space and that the service account may read and write there. | control-room, modules/ai-services |
+| `CR.IN_USE` | The model connection '…' is used by …, …<br>… still owns …, …<br>The agent is used by …, … | Choose another connection for those first.<br>Hand those to someone else first, or disable the user instead.<br>Delete or change those first. | control-room, modules/integration, modules/low-code |
+| `CR.IO` | Cannot store the file: …<br>The stored content of … is missing: …<br>Cannot save the template folders: … | Check that the server's data folder has space and that the service account may write there.<br>Upload the file again.<br>Check that the server's data folder has space and that the service account may read and write there. | control-room, modules/ai-services, modules/coe |
 | `CR.IP_BLOCKED` | This address may not use One CommandCenter | Ask an administrator to add your network address to the allowed list (Manage > Policies > IP allow list). | control-room |
 | `CR.LICENSE_CITIZEN` | A Citizen Developer seat does not include … (step …id…) | Ask a developer to check this agent in, or build it without that toolkit. | control-room |
 | `CR.LICENSE_EXPIRED` | …<br>A licensed installation runs on Microsoft SQL Server; this one uses the built-in database<br>…evaluation_ended…The ONEOFFICEAUTOMATION evaluation has ended…The ONEOFFICEAUTOMATION license has expired | An administrator installs a license issued for this install id in Manage > Licenses<br>…<br>An administrator installs a license in Manage > Licenses | control-room |
@@ -532,7 +572,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `CR.LINK_EXPIRED` | This approval link has expired | Open the task in One CommandCenter (Workflows > Tasks). | control-room |
 | `CR.LINK_INVALID` | This approval link is not valid | Open the task in One CommandCenter (Workflows > Tasks). | control-room |
 | `CR.LOCKED` | Checked out by … since …locked_at…<br>Checked out by …locked_by… since …locked_at…<br>Only …locked_by… or an administrator can undo this check-out | Ask them to check it in, or an administrator to undo the check-out.<br>Ask the person who checked it out to check it in, or ask an administrator to undo the check-out.<br>Ask them to check it in first. | cli, control-room |
-| `CR.LOCKED_OUT` | Too many failed sign-ins; try again after …<br>Too many failed sign-ins; try again after …locked_until… | Wait …lockout_minutes… minutes, or ask an administrator to unlock your account. | control-room |
+| `CR.LOCKED_OUT` | Too many failed sign-ins; try again after …<br>Too many failed sign-ins; try again after …locked_until…<br>Too many wrong passwords; try again after … | Wait …lockout_minutes… minutes, or ask an administrator to unlock your account.<br>Wait until then, or ask another administrator to unlock your account.<br>Wait until then, or ask an administrator to unlock your account. | control-room |
 | `CR.LOGIN_FAILED` | Wrong user name or password<br>Unknown, expired or revoked API key<br>The current password is wrong | Check the user name and password; after several tries the account is locked for a while.<br>Make a new API key in My account > Your API keys (the menu under your name) and use it in place of the old one.<br>Type your current password again; Forgot password on the sign-in page resets it if you no longer know it. | control-room |
 | `CR.MAIL_NOT_READ` | Could not read the mail account '…name…': … | … | control-room |
 | `CR.MAIL_NOT_SENT` | Could not hand the email to rule '…name…': … | Check that what the rule sends emails to is running (a process needs Document Automation), then send the email again from Not matched. | control-room |
@@ -546,7 +586,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `CR.NOT_AN_AGENT` | … is not an agent | Start workflows from Workflow; forms run inside workflows. | control-room |
 | `CR.NOT_ASKED` | Nothing was asked of this runner | Press Check in My devices first, then let the runner answer.<br>Ask the runner for its logs or screen first (Run > Runners). | control-room |
 | `CR.NOT_CHECKED_OUT` | …locked_by…Check the agent out before checking in a new version…Checked out by …locked_by… | Use Agent check-out first, so two people never overwrite each other's work. | control-room |
-| `CR.NOT_FOUND` | There is no alias named '…'<br>… not found<br>There is no user called … | Check the alias name in the list of model aliases.<br>Reload the page and choose it again; it may have been renamed, moved or deleted.<br>Check the user name in Manage > Users. | control-room, conversation, modules/ai-services, modules/document-automation, modules/insights, modules/low-code |
+| `CR.NOT_FOUND` | There is no alias named '…'<br>… not found<br>There is no user called … | Check the alias name in the list of model aliases.<br>Reload the page and choose it again; it may have been renamed, moved or deleted.<br>Check the user name in Manage > Users. | control-room, conversation, modules/ai-services, modules/coe, modules/document-automation, modules/insights, modules/low-code |
 | `CR.NOT_SERVERLESS` | The agent uses …, …, which serverless runs cannot use | Run it on a runner, or keep to web services and data toolkits (REST, SOAP, the cloud apps, Excel, PDF, JSON and the like). | control-room |
 | `CR.NO_DEFAULT_RUNNER` | … has no default runner | Set one in Users (Default runner), or choose a runner.<br>Set one in Users, or choose a runner. | control-room |
 | `CR.NO_PRODUCTION` | Agent … has no live production version | Set a live production version in the agent repository. | control-room |
@@ -556,21 +596,25 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `CR.POLICY_VIOLATION` | … code analysis error(s): …message… | Fix them, or ask an administrator about the code analysis policy '…name…'. | modules/governance |
 | `CR.PORT_IN_USE` | Port … is already in use; another One CommandCenter may still be running | Stop it, or start with --port …. | control-room |
 | `CR.PROMOTE_FAILED` | Cannot reach …: … | Check the address and that the other One CommandCenter is running. | control-room |
-| `CR.RATE_LIMITED` | OneChat has sent this person … notices in the last hour, the most allowed | Put several things in one notice. | modules/one-chat |
-| `CR.REGISTRATION_CLOSED` | New runners cannot register now | An administrator opens registrations in Settings > Runner Machines. | control-room |
+| `CR.RATE_LIMITED` | At most … feedback requests an hour<br>This API task takes at most … calls a minute<br>OneChat has sent this person … notices in the last hour, the most allowed | Try again later, or use Help > Get support.<br>Wait a minute and call again, or raise the limit of the API task in Run > Start agents > Agent APIs.<br>Put several things in one notice. | modules/feedback, modules/integration, modules/one-chat |
+| `CR.REAUTH_FAILED` | Wrong password | Type the password you sign in with; after several wrong tries your account is locked for a while. | control-room |
+| `CR.REAUTH_NEEDED` | This change needs a recent sign-in, and you sign in through single sign-on or the directory | Sign out and sign in again, then save within 15 minutes. | control-room |
+| `CR.REAUTH_UNAVAILABLE` | Showing a value needs your password, and you sign in through single sign-on or the directory | Ask a folder owner or manager who signs in with a password here to look it up, or store the value again. | control-room |
+| `CR.REGISTRATION_CLOSED` | New runners cannot register now | An administrator opens registrations in Settings > Runner machines. | control-room |
 | `CR.RUNNER_OFFLINE` | The runner …name… is offline, so the run was not started | Start the runner, or choose another runner or a pool. | control-room |
 | `CR.SCALE_FAILED` | Signing for AWS failed: …<br>Azure gave no access token<br>… answered HTTP …: … | Check the pool's cloud settings and credentials in Run > Runners > Pools; the message has the cloud's answer.<br>Try again; if it keeps happening, an administrator can look in the server log. | modules/runner-management |
 | `CR.SCREEN_OFF` | Screen pictures of runners are off | An administrator can allow them in Settings (Runners). | control-room |
 | `CR.SIEM_FAILED` | The SIEM at … did not accept the entry: … | Check the address, the token and the sign-in type | control-room |
 | `CR.STORAGE` | Cannot keep the jar: … | Check that the server's data folder has space and that the service account may write there. | control-room |
 | `CR.SYSLOG_FAILED` | The syslog collector at … could not be reached: … | Check the host, port, protocol and firewall | control-room |
-| `CR.TARGET_NOT_ALLOWED` | Agents may be promoted only to the One CommandCenters listed in Settings | Allowed: …, … | control-room |
+| `CR.TARGET_NOT_ALLOWED` | Agents may be promoted only to the One CommandCenters listed in Settings | …No address is listed yet. An administrator adds it in Settings > Agents and repository > Promote agents only to.…Allowed: …, … | control-room |
 | `CR.TLS_CONFIG` | Cannot read …: …<br>The certificate file … named in … does not exist<br>The environment variable … is not set | Correct the HTTPS settings (ooa-tls.properties: keystore, its password and alias) and restart the service.<br>Run: ooa tls configure --pfx FILE<br>Set the environment variable for the service's account, then restart the service. | control-room |
 | `CR.TOOLKIT_DISABLED` | The toolkit '…' is switched off in this One CommandCenter (step …id…)<br>The toolkit '…' is switched off in this One CommandCenter (its code in step …id… may call it) | Ask an administrator to switch it on under Toolkits, or remove the step.<br>Ask an administrator to switch it on under Toolkits, or take it out of the step's Toolkits it may call. | control-room |
-| `CR.TOO_LARGE` | The file is larger than … MB<br>A shared value is at most 100000 characters<br>The request is larger than the Largest upload setting allows | Keep large files on a file share the runner can read.<br>Keep shared values under 100,000 characters; put larger data in a file in the repository instead.<br>Raise Settings > Largest upload, or send a smaller file | control-room, modules/ai-services, modules/document-automation |
+| `CR.TOO_LARGE` | The file is larger than … MB<br>A shared value is at most 100000 characters<br>The request is larger than the Largest upload setting allows | Keep large files on a file share the runner can read.<br>Keep shared values under 100,000 characters; put larger data in a file in the repository instead.<br>Raise Settings > Largest upload, or send a smaller file | control-room, modules/ai-services, modules/coe, modules/document-automation |
 | `CR.TRIGGER_DISABLED` | This webhook is disabled | Enable the trigger in Run > Triggers. | control-room |
 | `CR.TRIGGER_SIGN_IN` | Microsoft sign-in failed: …<br>… | Sign in to Microsoft again in the trigger's connection, or check that the app may still read the mailbox.<br>Check that this server can reach Microsoft; the trigger tries again at its next check. | control-room |
 | `CR.UNAUTHENTICATED` | The AI gateway does not know this service's token<br>Please sign in<br>MCP sign-in with OAuth is not set up | Check the service's token (for DocFlow: the same token on both sides).<br>Sign in again; your session may have ended.<br>An administrator sets the MCP audience in Settings > AI assistants. | control-room, modules/document-automation, modules/integration, modules/low-code, modules/one-chat |
+| `CR.UNAVAILABLE` | Records cannot be added: the data store is not installed or is switched off<br>The data store is not installed or is switched off, so the base's records cannot be read<br>This server keeps no files | Switch on the data store module, or add files instead.<br>Switch it on, or remove the records sources.<br>Ask an administrator to give One CommandCenter a data folder. | modules/ai-services, modules/coe |
 | `CR.USER_DISABLED` | This account is disabled | Contact your administrator.<br>Contact your One CommandCenter administrator. | control-room |
 | `CR.VAULT_ERROR` | Encryption failed | Check the vault key source in Manage > Settings > Security; the key must be the same one the vault was made with. | control-room |
 | `CR.VAULT_KEY` | The vault master key must be 32 bytes<br>Cannot read or create the vault key: …<br>The vault master key must be 32 bytes (Base64) | Check the vault key source in Manage > Settings > Security; the key must be the same one the vault was made with.<br>Check that the service account may read and write the vault key file in the data folder.<br>Start One CommandCenter in a command window (not as a service), or use another key source | control-room |
@@ -636,16 +680,23 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `CURRENCY.NO_URL` | The json source needs a url | Give the address of the rates service. | packages |
 | `CURRENCY.UNKNOWN_CURRENCY` | No rate for … in the … rates | Use List currencies to see the available codes. | packages |
 
+## DASHBOARD
+
+| Code | What it means | What to do | Where |
+|---|---|---|---|
+| `DASHBOARD.CHANGED` | Someone changed this dashboard after you opened it | Copy your changes, close the editor, open the dashboard again and make them there. | modules/insights |
+| `DASHBOARD.MAIL_DOMAIN` | E-mail to … is not allowed: its domain is not one dashboards may be sent to | Send it to the person's account (user:NAME), or ask an administrator to add the domain to Settings > Dashboards e-mail domains. | modules/insights |
+
 ## DATA
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `DATA.BAD_FILTER` | Unknown comparison '…' | Use =, !=, >, >=, <, <=, contains, starts_with, empty or not_empty.<br>Use one of the comparisons the step offers (equals, not_equals, contains, greater_than and so on). | modules/low-code, packages |
+| `DATA.BAD_FILTER` | Unknown comparison '…' | Use =, !=, >, >=, <, <=, contains, starts_with, empty or not_empty.<br>Use …. | modules/low-code, packages |
 | `DATA.BAD_NAME` | The name '…' is not allowed | Use letters, digits, spaces, - and _ in the name. | packages |
 | `DATA.BAD_OP` | Unknown operation … | Choose one of the operations the step offers. | packages |
 | `DATA.BAD_PATH` | Give the file's path in the bucket (up to 400 characters)<br>The path '…' is not allowed<br>The path leaves the bucket | Give a path inside the bucket, without .. or a leading /.<br>Use letters, digits, spaces and _ . ( ) @ + -, with / between folders. | modules/low-code, packages |
 | `DATA.BAD_VALUE` | … is a number, not '…'<br>… is yes or no, not '…'<br>… is a date (yyyy-MM-dd), not '…' | Give a value of the type the message names. | modules/low-code |
-| `DATA.DUPLICATE` | Another record already has …name… … | Record …id… | modules/low-code |
+| `DATA.DUPLICATE` | Another record already has …name… …<br>Row … of the file already has … … | Record …id…<br>Keep one row for each value of a field marked unique. | modules/low-code |
 | `DATA.EXISTS` | The bucket …name… already has …<br>The bucket already has …path… | Turn on Replace, or choose another path.<br>Choose another path, or delete the file that is there first. | modules/low-code, packages |
 | `DATA.FULL` | The entity …name… has … records, the most it can hold | Delete records you no longer need, or use another entity. | modules/low-code |
 | `DATA.IO` | Cannot save the file: …<br>Cannot read the file: …<br>Cannot delete the file: … | Check that the server's data folder has space and that the service account may read and write there.<br>Check that the file or folder exists, is not open in another program, and that the runner's account may read and write it. | modules/low-code, packages |
@@ -911,7 +962,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `EVENTS.ADDRESS_BLOCKED` | The event receiver at …(no address)… is not a public internet address | Events go to public addresses only. To send them inside your own network, switch on Settings > E-mail, proxy and SIEM > Allow receivers in private networks. | control-room |
+| `EVENTS.ADDRESS_BLOCKED` | The event receiver at …(no address)… is not a public internet address | Events go to public addresses only. To send them inside your own network, add the host name or its address range to Settings > E-mail, proxy and SIEM > Receivers allowed in your network. | control-room |
 
 ## EXCEL
 
@@ -929,7 +980,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `EXCEL.BAD_FORMULA` | Invalid formula '…': …<br>Replacing in … gives an invalid formula '…' | Check the formula syntax.<br>Check the replacement text. | packages-office |
 | `EXCEL.BAD_FUNCTION` | '…' is not a summary function | Use sum, count, average, max or min, e.g. Amount:average. | packages-office |
 | `EXCEL.BAD_HEADER` | Column … of the source range has no header<br>Two source columns are both called '…' | Every source column needs a name in the header row.<br>Give every source column its own name. | packages-office |
-| `EXCEL.BAD_LINK` | The new link is empty | Give the path of the new source workbook. | packages-office |
+| `EXCEL.BAD_LINK` | The workbook to link is empty<br>The new link is empty | Give the other workbook's file name, e.g. Prices.xlsx.<br>Give the path of the new source workbook. | packages-office |
 | `EXCEL.BAD_MOVE` | Unknown move '…'<br>The move goes past the edge of the sheet | Use none, left, right, up, down, row_start, row_end, column_start or column_end.<br>Start from another cell. | packages-office |
 | `EXCEL.BAD_NAME` | '…' cannot be a table name | Start with a letter; use letters, digits, _ and .; it must not look like a cell address. | packages-office |
 | `EXCEL.BAD_OPERATOR` | Unknown operator '…' | Use equals, not_equals, contains, starts_with, ends_with, gt, gte, lt, lte, between, empty or not_empty.<br>Use equals, not_equals, contains, starts_with, ends_with, gt, gte, lt, lte, empty or not_empty. | packages-office |
@@ -954,6 +1005,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `EXCEL.NOTHING_TO_LOCK` | No password was given<br>Neither the structure nor the windows were chosen | Give a password to open the file, a structure password, or both.<br>Set lock_structure or lock_windows to true. | packages-office |
 | `EXCEL.NOTHING_TO_UNLOCK` | Nothing to unprotect was chosen | Give the structure password, set remove_open_password, or both. | packages-office |
 | `EXCEL.NOT_FOUND` | Workbook not found: … | Set create to true or fix the path.<br>Fix the path. | packages-office |
+| `EXCEL.NOT_LINKED` | The formula refers to another workbook that this workbook has no link to: …^Book not linked for filename …… | Add a Link another workbook step (add_link) with that workbook's name before this step. | packages-office |
 | `EXCEL.NOT_SUPPORTED` | A password to edit needs an .xlsx workbook<br>A password to open needs an .xlsx workbook | Save the workbook as .xlsx first. | packages-office |
 | `EXCEL.NO_EMPTY_CELL` | No empty cell before the edge of the sheet | Start from another cell or search in the other direction. | packages-office |
 | `EXCEL.NO_LINK` | The workbook has no link to '…' | Use get_links to see the linked workbooks. | packages-office |
@@ -1024,7 +1076,14 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `EXPR.DIV_ZERO` | Division by zero | Check the divisor before dividing. | runner |
-| `EXPR.INVALID` | Unexpected character '…' at position … in: …<br>… in: …<br>Unknown function '…' | Check quotes and operators in the expression.<br>Correct the expression the message names; Help > Expressions lists the functions and their arguments.<br>Available: …, …. | runner |
+| `EXPR.INVALID` | The date format '…' has the code %…, which is not supported<br>Unexpected character '…' at position … in: …<br>… in: … | Use these codes: %Y %y %m %d %H %I %M %S %p %b %B %a %A %j %f %V %G %u %%; or write the pattern with letters, such as yyyy-MM-dd.<br>Check quotes and operators in the expression.<br>Correct the expression the message names; Help > Expressions lists the functions and their arguments. | runner |
+
+## FEEDBACK
+
+| Code | What it means | What to do | Where |
+|---|---|---|---|
+| `FEEDBACK.NOT_SET_UP` | The feedback form is not set up on this server | Use Help > Get support instead. | modules/feedback |
+| `FEEDBACK.UNREACHABLE` | The feedback could not be sent: …<br>The feedback could not be sent | Try again later, or use Help > Get support.<br>Try again later. | modules/feedback |
 
 ## FILE
 
@@ -1282,7 +1341,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 |---|---|---|---|
 | `JOBS.BAD_CALL` | Unknown request '…' | Use one of the requests the agent toolkit offers; update the runner if it is older than One CommandCenter. | control-room |
 | `JOBS.NOT_AVAILABLE` | This step works only when the agent runs from One CommandCenter | Check the agent in and run it from One CommandCenter; in Studio it has no other runs or alert rules to use. | packages |
-| `JOBS.NOT_FOUND` | There is no run '…' that … may see | Check the run id in Agent Activity; you see only runs you started or may manage. | control-room |
+| `JOBS.NOT_FOUND` | There is no run '…' that … may see | Check the run id in Agent activity; you see only runs you started or may manage. | control-room |
 | `JOBS.NOT_RUNNING` | Only a running agent can ask One CommandCenter | Use this only from a step of a running agent. | control-room |
 | `JOBS.NO_ID` | Give the run's id | Take it from List jobs, from a Run agent step's run id, or from the run's page. | packages |
 | `JOBS.NO_USER` | The run's user '…' is not an active user of One CommandCenter | Run the agent as an active user. | control-room |
@@ -1328,13 +1387,14 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `KNOWLEDGE.BAD_INDEX` | … is not a knowledge index<br>Cannot read the index …: … | Give an index file made by Build a knowledge index, or a knowledge base name.<br>Build it again. | toolkits/ai |
+| `KNOWLEDGE.BAD_INDEX` | The knowledge base's index cannot be read: …<br>… is not a knowledge index<br>Cannot read the index …: … | Refresh the base, or run its indexing agent again.<br>Give an index file made by Build a knowledge index, or a knowledge base name.<br>Build it again. | modules/ai-services, toolkits/ai |
 | `KNOWLEDGE.BAD_INPUT` | Each item of texts is a dictionary with source and text<br>overlap must be smaller than chunk_size | Give texts as a list of dictionaries, each with source and text, for example [{"source": "faq", "text": "..."}].<br>Make overlap smaller than chunk_size (for example chunk_size 1000 and overlap 100). | toolkits/ai |
 | `KNOWLEDGE.BAD_NAME` | The knowledge base name '…' is not allowed | Use letters, digits, spaces, - and _ only in a knowledge base name. | toolkits/ai |
 | `KNOWLEDGE.BAD_URL` | Not a web address: … | Give the full address, starting with https://. | toolkits/ai |
 | `KNOWLEDGE.EMPTY` | The knowledge base …name… has no index yet<br>There was no text to index | Run its indexing agent (Build index with this knowledge base).<br>…Give files or texts.…No file could be read: … | modules/ai-services, toolkits/ai |
 | `KNOWLEDGE.FETCH` | HTTP … | Check the address, and that the site lets the runner read it (it may need a sign-in or block automated readers). | toolkits/ai |
 | `KNOWLEDGE.NO_INDEX` | No knowledge index at …<br>Give an index file or a knowledge base<br>Say where the index goes: an index file or a knowledge base | Make it with Build index first.<br>Fill in either Index file or Knowledge base.<br>Fill in either Index file or Knowledge base, to say where the index is saved. | toolkits/ai |
+| `KNOWLEDGE.NO_SOURCES` | This knowledge base has no sources to refresh from | Upload files, add web pages or records on its Sources tab first. | modules/ai-services |
 | `KNOWLEDGE.TOO_LARGE` | The documents make … passages; an index holds at most … | Split them into several indexes, or raise chunk_size. | toolkits/ai |
 | `KNOWLEDGE.UNREADABLE` | Cannot read …<br>Cannot read …: … | Check that the file exists and that the runner's account may read it.<br>Check that the file is not damaged or open in another program, and that the runner's account may read it.<br>Check the PDF is not password protected. | toolkits/ai |
 | `KNOWLEDGE.UNSUPPORTED` | Cannot read … for the index<br>The file is not a Word document<br>This runner cannot read … | Use text, Markdown, HTML, CSV, JSON, XML, .docx or PDF files, or pass the text with texts (for example from the PDF or OCR toolkit).<br>Give a .docx file, or convert the document to Word or PDF first.<br>Pass the text with texts instead. | toolkits/ai |
@@ -1467,9 +1527,9 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `MAIL.BAD_ADDRESS` | Not an e-mail address: … | Correct the address, for example name@example.com. | control-room |
-| `MAIL.FAILED` | Could not reach the mail server …:…: … | Check the server, port and security in Manage > Settings > E-mail | control-room |
-| `MAIL.NOT_SET_UP` | E-mail is not set up<br>This email inbox is not finished: no password or app secret is chosen. Open the process, step 2 (Document ingestion), and choose Sign in with Microsoft or the password from the Vault | Fill in the outgoing mail server and sender in Manage > Settings > E-mail<br>Open the process, step 2 (Document ingestion): choose Sign in with Microsoft, or the password from the Vault, and save. | control-room, modules/document-automation |
-| `MAIL.NO_RECIPIENT` | No one to send the e-mail to<br>Give an address to send the test to<br>None of the people or roles has an e-mail address | Add at least one recipient.<br>Or add your own e-mail address to your user<br>Add an e-mail address to the people (Manage > Users), or send to addresses directly. | control-room, modules/insights |
+| `MAIL.FAILED` | Could not reach the mail server …:…: …<br>The mail account '…name…' could not send: … | …<br>For a Microsoft app, give it the Mail.Send permission; for a Microsoft sign-in, the app it signs in with needs the delegated Mail.Send permission. | control-room |
+| `MAIL.NOT_SET_UP` | E-mail is not set up<br>The mail account '…' is not there any more<br>The mail account '…name…' cannot send: …why… | Fill in the outgoing mail server and sender in Manage > Settings > E-mail<br>Choose another mail account for notification e-mails in Manage > Settings.<br>Give it an outgoing server in Manage > Mail accounts, or choose another account for notification e-mails in Manage > Settings. | control-room, modules/document-automation |
+| `MAIL.NO_RECIPIENT` | No one to send the e-mail to<br>Give an address to send the test to<br>Nobody could be sent the dashboard……: …; … | Add at least one recipient.<br>Or add your own e-mail address to your user<br>Add an e-mail address to the people (Manage > Users), give them Monitor access, or send to addresses of an allowed domain. | control-room, modules/insights |
 | `MAIL.NO_TLS` | The mail server does not offer STARTTLS | Choose SSL, or none only on a trusted network | control-room |
 | `MAIL.REFUSED` | The mail server answered: … | Check the sender, the account and the recipients | control-room |
 | `MAIL.TOO_MANY` | At most 50 recipients | Send to at most 50 people at a time, or use a distribution list. | control-room |
@@ -1623,10 +1683,12 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `OUTSIDE.BAD_ADDRESS` | …'s address is not a web address: ……<br>…'s address holds a user name or password | Give an address that starts with https://, such as https://tools.example.com/mcp.<br>Take them out of the address; give the token as a credential from the vault. | packages |
+| `OUTSIDE.CONFIRM_ADDRESS` | The address changes from … to …, and the entry's token will be sent there | Check the new address, then tick that you confirm the change and save again. Runs wait until the entry passes a new test. | modules/integration |
 | `OUTSIDE.NOT_AVAILABLE` | Outside tools from the registry work only when the agent runs from One CommandCenter | Check the agent in and run it from One CommandCenter, or give the address and token on the step instead. | packages |
 | `OUTSIDE.NOT_FOR_FOLDER` | The outside tool …name… is only for agents in … | Run the agent from that folder, or ask an administrator to add the tool for this agent's folder (Manage > Outside tools). | modules/integration |
 | `OUTSIDE.NOT_FOUND` | There is no outside tool named '…' | Add it in Manage > Outside tools, or correct the name in the AI agent step. | modules/integration |
 | `OUTSIDE.NOT_HTTPS` | … at … would be reached over http://, which is allowed only on this computer or a private network | Use its https:// address. | packages |
+| `OUTSIDE.NOT_TESTED` | The outside tool …name… has a new address that has not passed a test yet | Ask an administrator to test it in Manage > Outside tools; runs use it again after a good test. | modules/integration |
 | `OUTSIDE.NO_NAME` | Give the outside tool's name | Use a name from Manage > Outside tools. | packages |
 | `OUTSIDE.NO_VAULT` | No vault is available for the token of the outside tool … | Run the agent from One CommandCenter, where the vault is available. | packages |
 | `OUTSIDE.SWITCHED_OFF` | The outside tool …name… is switched off | Ask an administrator to switch it on in Manage > Outside tools, or take it out of the step. | modules/integration |
@@ -1641,6 +1703,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `PDF.BAD_FORMAT` | Unsupported image format '…' | Use png, jpg, bmp, gif or tiff. | packages-pdf |
 | `PDF.BAD_KEY_LENGTH` | Key length must be 128 or 256, not … | Use 256, or 128 for older readers. | packages-pdf |
 | `PDF.BAD_MODE` | Unknown split mode '…' | Use pages_per_file, ranges, selected_pages, blank_page or bookmarks. | packages-pdf |
+| `PDF.BAD_NAME` | The file name pattern '…' has no {page}, so every page would get the same name<br>The file name pattern gives '…', which is not a file name | Put {page} in it, e.g. {name}_page{page} or invoice-{page:000}.<br>Use letters, digits, spaces, - and _ with {name} and {page}. | packages-pdf |
 | `PDF.BAD_OPTION` | min_columns must be at least 2 | A table needs two columns or more. | packages-pdf |
 | `PDF.BAD_PAGES` | '…' is not a page or page range<br>Pages '…' are outside 1-…<br>No pages selected | Use page numbers and ranges such as 1,3,5-7.<br>The document has … pages.<br>The document has … page……s…. | packages-pdf |
 | `PDF.BAD_VALUE` | Check box '…' cannot be set to '…'<br>Field '…' cannot be set to '…'…: …… | Use true or false….…, or its on-value ….…<br>…Use Read form fields to see what the field accepts.…Allowed values: …. | packages-pdf |
@@ -1697,15 +1760,16 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `PKG.BAD_JAR` | The file is not a toolkit jar: …<br>Cannot read …: …<br>The class … is not in the jar | Build the toolkit with the OOA SDK and sign it with ooa toolkit sign.<br>Check that the file is the toolkit's jar as its publisher made it.<br>Pack the toolkit classes into the jar. | sdk |
+| `PKG.BAD_JAR` | The file is not a toolkit jar: …<br>The jar has two entries named …<br>The class … is not in the jar | Build the toolkit with the OOA SDK and sign it with ooa toolkit sign.<br>Build the jar again; a toolkit jar has one entry per name.<br>Pack the toolkit classes into the jar and name the toolkit class exactly. | sdk |
 | `PKG.BAD_KEY` | Not an Ed25519 public key<br>… is not a publisher key file | Paste the public key file ooa toolkit keygen wrote (one Base64 line).<br>Use the publisher's key file as ooa toolkit key made it. | sdk |
-| `PKG.BAD_SIGNATURE` | Signature check failed for …@… | Install the toolkit again from its publisher. | sdk |
+| `PKG.BAD_SIGNATURE` | Signature check failed for …@…<br>The jar's signature does not match the publisher's key | Install the toolkit again from its publisher.<br>Get the toolkit again from its publisher, or check that the trusted key is the publisher's. | sdk |
 | `PKG.ERROR` | The panel of '…' …<br>Input '…': visibleWhen part '…' is not field=value<br>… is not annotated with @OoaPackage | List every input once: "a, [Label: b], c \| d".<br>Fix the toolkit's code as the message says (this is for toolkit developers), then build it again.<br>Use lower_snake_case. | sdk |
 | `PKG.KEY_EXISTS` | … already exists | Keep the key you have; a new key means admins must trust it again. | sdk |
 | `PKG.NOT_FOUND` | …@… is not installed<br>Package '…' is not installed | Install that toolkit version on the runner (Manage > Toolkits), or update the agent to the installed one.<br>Install … in Resources > Packages. | sdk |
+| `PKG.OLD_SIGNATURE` | The jar is signed in the old format, which covers only the toolkit class | Sign it again with this release's SDK (ooa toolkit sign); the new format covers every file in the jar. | sdk |
 | `PKG.PUBLISHER_NOT_ALLOWED` | Publisher '…' is not on this tenant's allow-list | Ask a tenant admin to approve the publisher. | sdk |
-| `PKG.TAMPERED` | The stored jar was changed<br>Package …@… was modified after signing | Upload the toolkit jar again.<br>Install the toolkit again from its publisher. | control-room, sdk |
-| `PKG.UNSIGNED` | Package …@… is unsigned<br>The jar has no META-INF/ooa-toolkit.json | Build the package with the OOA SDK so it is signed.<br>Sign it first: ooa toolkit sign --jar <file> --class <toolkit class> --key <private key file>. | sdk |
+| `PKG.TAMPERED` | The stored jar was changed<br>Package …@… was modified after signing<br>The jar was changed after it was signed | Upload the toolkit jar again.<br>Install the toolkit again from its publisher.<br>Get the toolkit again from its publisher; a jar may not be changed after signing. | control-room, sdk |
+| `PKG.UNSIGNED` | Package …@… is unsigned<br>The jar has no META-INF/ooa-toolkit.json<br>The jar is not signed | Build the package with the OOA SDK so it is signed.<br>Sign it first: ooa toolkit sign --jar <file> --class <toolkit class> --key <private key file>. | sdk |
 | `PKG.UNTRUSTED` | The publisher '…' is not trusted here<br>The jar is not signed by a trusted publisher<br>No trusted key for publisher '…' | Add the publisher's public key in Toolkits > Publishers first.<br>Sign the jar with a publisher certificate that is trusted in Manage > Settings > Toolkits.<br>Trust the publisher's key in Administration > Settings > Toolkits, or use a toolkit signed by a trusted publisher. | control-room, sdk |
 | `PKG.VERSION_MISMATCH` | No installed version of '…' satisfies '…' | Installed: … | sdk |
 
@@ -1721,6 +1785,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `POWERPOINT_DESKTOP.MACRO_ERROR` | The macro stopped with an error: … | Fix the macro, or handle the error inside it. | packages |
 | `POWERPOINT_DESKTOP.NOT_INSTALLED` | Microsoft PowerPoint is not installed on this runner | Install PowerPoint, or use PowerPoint (no Office needed). | packages |
 | `POWERPOINT_DESKTOP.NO_MACRO` | The macro was not found in the presentation, or macros are disabled | Check the macro name, e.g. Module1.BuildDeck, and that the file is a .pptm. | packages |
+| `POWERPOINT_DESKTOP.PASTE_UNAVAILABLE` | Nothing to paste: …OOA_PASTE_FORMAT: …… | Copy what should be pasted first (Set clipboard, or Copy in the program it comes from), or pick another paste_as. | packages |
 | `POWERPOINT_DESKTOP.TOO_MANY_ARGS` | At most 5 macro arguments | Pass more values as one text, e.g. separated by \|. | packages |
 
 ## PPT
@@ -1848,7 +1913,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `RUN.NEEDS_PERSON` | … waits for an answer, but this run is unattended and nobody is at the runner<br>Forms wait for a person to fill them in, but this run is unattended and nobody is at the runner | Give it a timeout so it closes by itself, or run the agent attended.<br>Run this agent attended. | packages |
 | `RUN.RUNTIME_MISMATCH` | The agent needs runner version …, and the runner …name… has … | Update the runner (Runners > Update), or send the run to a runner that has a version in that range. | control-room |
 | `RUN.START_NOT_FOUND` | There is no step '…' in agent … | Choose a step of the agent being run. | runner |
-| `RUN.TIMEOUT` | Run exceeded its maximum duration<br>Run exceeded its maximum duration while a step was running; the step was stopped | Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent. | runner |
+| `RUN.TIMEOUT` | Run exceeded its maximum duration<br>Run exceeded its maximum duration while a step was running; the step was stopped | Raise the run time limit (Settings > Runner machines > Stop a run after), or split the agent. | runner |
 | `RUN.TOOLKIT_LOAD` | … | Install the toolkit on the runner (Manage > Toolkits) or update it; the message names it. | agent |
 | `RUN.TOOLKIT_MISSING` | The runner …name… does not have the toolkit(s) …, …<br>The jar of … cannot be read on One CommandCenter: … | Update the runner (Runners > Update), or send the run to a runner that has them.<br>Upload the toolkit again in Manage > Toolkits. | control-room |
 | `RUN.WRONG_KIND` | Agent definitions run in the agent runtime, not the Runner | Use `ooa agent run`. | runner |
@@ -1985,7 +2050,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `SERVICE.UNAVAILABLE` | This run cannot start child agents<br>No agent repository available for child agents<br>Platform service '…' is not available to this run | Run the agent from OneAgentStudio or One CommandCenter, which give child agents a repository.<br>Run the agent from One CommandCenter or Studio, which give child agents a repository.<br>Check the run was started with the required platform services. | runner, sdk |
+| `SERVICE.UNAVAILABLE` | This run cannot start child agents<br>No agent repository available for child agents<br>Platform service '…' is not available to this run | Run the agent from OneAgentStudio or One CommandCenter, which give child agents a repository.<br>Run the agent from One CommandCenter or Studio, which give child agents a repository.<br>Check the run was started with the required platform services. | runner, sdk, toolkits/ai |
 
 ## SERVICENOW
 
@@ -2194,15 +2259,18 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `STUDIO.BAD_CLIPBOARD` | Send {steps: [...]} | Copy steps from the editor and paste them again. | cli |
 | `STUDIO.BAD_INPUT` | Send the agent to analyse as flow<br>Up to 50 expressions at a time<br>Give the captured object to keep in the repository | Send {flow, path}.<br>Remove some from the Watch list.<br>Capture the object first, then keep it. | cli, vendor-tools |
 | `STUDIO.BAD_NAME` | Give the copy a name<br>'…' cannot be used as a name<br>Not a snippet name: … | Give the copy a name.<br>Do not end a name with a dot or a space, or use a name Windows keeps for itself (CON, PRN, AUX, NUL, COM1, LPT1 ...).<br>Use up to 60 letters, digits, spaces, _ or -. | cli |
-| `STUDIO.BAD_REQUEST` | Say which agent<br>Not a version: …<br>Not a rename: … to … | Give the agent's repository path.<br>Give a version number, latest or production.<br>Give the old and the new variable name; they must differ. | cli |
+| `STUDIO.BAD_REQUEST` | Say which agent<br>Not a version: …<br>Nothing to keep for … | Give the agent's repository path.<br>Give a version number, latest or production.<br>Reload the Studio page; it may be older than the server. | cli |
 | `STUDIO.BAD_URL` | Not a One CommandCenter address: …<br>Enter One CommandCenter address, e.g. http://localhost:8720 | Give it as http://host:port or https://host, for example https://ooa.example.com:8720.<br>Enter One CommandCenter's address, for example http://localhost:8720 or https://ooa.example.com. | cli |
+| `STUDIO.CHANGED_ELSEWHERE` | … was changed outside this window since it was opened | Compare the two and choose which one to keep. | cli |
 | `STUDIO.CLONE_READ_ONLY` | … is a clone, which is read-only | Check it out on the Public tab to change it, or use Copy to Private for a copy of your own. | cli |
 | `STUDIO.CR_BAD_RESPONSE` | Unexpected answer from … (HTTP …) | Check One CommandCenter address. | cli |
 | `STUDIO.CR_FILE` | Cannot send … to One CommandCenter: … | Check you may add files to that folder. | cli |
 | `STUDIO.CR_MFA_CODE` | This account uses two-step sign-in | Enter the code from your authenticator app in the Code box, then connect again. | cli |
+| `STUDIO.CR_NEWER_VERSION` | … has a newer version (v…) than …the one…v…, the one… your copy was made from | Check it in on its own in OneAgentStudio: it shows both versions, and you choose. | cli |
 | `STUDIO.CR_NOT_CONNECTED` | Not connected to One CommandCenter | Connect from the Explorer's One CommandCenter section. | cli |
 | `STUDIO.CR_PASSWORD_CHANGE` | Your One CommandCenter password must be changed first | Sign in to One CommandCenter in the browser (…), choose a new password, then connect again.<br>Sign in to One CommandCenter in the browser and change your password, then connect again. | cli |
-| `STUDIO.CR_UNREACHABLE` | Cannot reach One CommandCenter at ……: …<br>Cannot reach One CommandCenter at … | Check the address and that One CommandCenter is running.<br>Check One CommandCenter's address and that this computer can reach it (network, VPN, proxy). | cli |
+| `STUDIO.CR_UNREACHABLE` | Cannot reach One CommandCenter at …: …<br>Cannot reach One CommandCenter at … | Check the address and that One CommandCenter is running.<br>Check One CommandCenter's address and that this computer can reach it (network, VPN, proxy). | cli |
+| `STUDIO.DRAFTS_OFF` | Automatic drafts are switched off | Save your work, or ask an administrator to switch drafts on under Settings. | cli |
 | `STUDIO.EXISTS` | "… / … / …" is already in the repository | Choose another name, or replace it. | cli |
 | `STUDIO.INTERNAL` | … | Try again; if it keeps happening, report it with Studio's log. | cli |
 | `STUDIO.INTERRUPTED` | Interrupted | Try again; if it keeps happening, look in the runner's or Studio's log for this code. | cli |
@@ -2303,7 +2371,8 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `TEMPLATES.NEEDS_NEWER` | Template '…name…' needs One CommandCenter … or later (this is …) | Update One CommandCenter first, or use another template. | control-room |
 | `TEMPLATES.NOT_INSTALLED` | Template '…' was not installed from the catalogue here | Install it first. | control-room |
 | `TEMPLATES.NO_REGION` | Sharing templates is part of the SaaS service | On premises, export the agent (Export / promote) and send the file. | control-room |
-| `TEMPLATES.SAVE` | Cannot save the catalogue: … | Check that the server's data folder has space and that the service account may write there. | control-room |
+| `TEMPLATES.OLDER` | This catalogue was made …at an unknown time…on …, before the one already used here (…) | Download the newest catalogue from the store, or confirm to go back to this older one. | control-room |
+| `TEMPLATES.SAVE` | Cannot save the catalogue: …<br>Cannot remove the catalogue file: … | Check that the server's data folder has space and that the service account may write there.<br>Check that the service account may change the server's data folder. | control-room |
 | `TEMPLATES.SIGN_FAILED` | Signing failed: … | Check the vendor's template signing key. | control-room |
 | `TEMPLATES.UNAVAILABLE` | The store's template catalogue cannot be reached from this server (…)<br>The template catalogue cannot be read: … | Templates from the store appear here once this server can reach store.oneofficeautomation.com. Without internet access, upload the catalogue file (Manage > Upload a catalogue file), or type off in Settings (template catalogue).<br>Check the address in Settings (template catalogue) and that this server may reach it, or upload the catalogue file (Manage > Upload a catalogue file). | control-room |
 
@@ -2387,20 +2456,21 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `TRIGGER.BAD_BOT` | Trigger '…': agent not found: … | Choose an agent from the workspace. | cli |
 | `TRIGGER.BAD_CLICK` | … | Give the window title or the process. | packages |
 | `TRIGGER.BAD_EVENT` | Unknown change '…'<br>Unknown watch '…'<br>Unknown event '…' | Use created, modified, deleted, renamed or any.<br>Use files, folders or both.<br>Use starts or stops. | packages |
-| `TRIGGER.BAD_FOLDER` | Trigger '…': folder not found: … | Create the folder first. | cli |
+| `TRIGGER.BAD_FOLDER` | Trigger '…': folder not found: …folder… | Create the folder first. | cli |
 | `TRIGGER.BAD_ID` | Trigger ids must be unique: letters, digits, - and _ | Give every trigger its own id of letters, digits, - and _. | cli |
 | `TRIGGER.BAD_INPUT` | … | Check the trigger settings. | packages |
 | `TRIGGER.BAD_INTERVAL` | The interval must be greater than 0 seconds<br>interval_seconds must be greater than 0 | Use for example 1.<br>Use for example 60. | packages |
 | `TRIGGER.BAD_KEY` | … | Write the key like F9 or CTRL+ENTER. | packages |
 | `TRIGGER.BAD_LIMIT` | Limits cannot be negative<br>settle_seconds cannot be negative | Use 0 for no limit.<br>Set settle_seconds to 0 or more. | packages |
-| `TRIGGER.BAD_PATTERN` | Invalid file pattern '…'<br>Invalid title pattern '…': … | Use a glob such as *.csv.<br>Check the regular expression after re:. | packages |
+| `TRIGGER.BAD_PATTERN` | Trigger '…': not a file pattern: …pattern…<br>Invalid file pattern '…'<br>Invalid title pattern '…': … | Write it with * and ?, for example *.pdf.<br>Use a glob such as *.csv.<br>Check the regular expression after re:. | cli, packages |
 | `TRIGGER.BAD_SCHEDULE` | Trigger '…': give either every_minutes or daily_at (HH:mm)<br>every_minutes must be at least 1<br>daily_at must look like 08:30 | Fill in either every_minutes or daily_at.<br>Set every_minutes to 1 or more.<br>Write the time as hours and minutes, for example 08:30. | cli |
 | `TRIGGER.BAD_TYPE` | Trigger '…': type must be file, schedule or webhook | Choose file, schedule or webhook. | cli |
 | `TRIGGER.DISABLED` | Webhook '…' is disabled | Enable the webhook in Details > Triggers. | cli |
+| `TRIGGER.EVENT_TOO_LARGE` | The event is too large to keep until the trigger may start a run | Send a smaller event, or raise the trigger's runs-at-once limit so it starts a run at once instead of keeping the event. | control-room |
 | `TRIGGER.FAILED` | Trigger '…' failed: … | Check the trigger's settings, then run the agent again. | runner |
 | `TRIGGER.FORBIDDEN` | Wrong webhook secret | Use the webhook's current secret from Details > Triggers. | cli |
 | `TRIGGER.HOOK_FAILED` | Cannot watch the keyboard or mouse: … | Run the agent on a Windows runner with a signed-in desktop. | packages |
-| `TRIGGER.INVALID` | Send a list of triggers<br>Each trigger must be an object | Reload the page and save the triggers again. | cli |
+| `TRIGGER.INVALID` | Send a list of triggers<br>Send one trigger<br>Each trigger must be an object | Reload the page and save the triggers again.<br>Reload the page and save the trigger again. | cli |
 | `TRIGGER.IO_ERROR` | Cannot read folder …: … | Check that the file or folder exists, is not open in another program, and that the runner's account may read and write it.<br>Check that the folder exists and that the runner's account may read it. | packages |
 | `TRIGGER.NOT_FOUND` | Trigger '…' not found<br>Webhook '…' not found | Reload Details > Triggers; it may have been deleted.<br>Check the webhook's address in Details > Triggers. | cli |
 | `TRIGGER.NO_FOLDER` | Folder not found: …<br>The watched folder was removed: … | Create the folder or check the path.<br>Recreate the folder and start the agent again. | packages |
@@ -2437,9 +2507,11 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `VAULT.BAD_DATE` | '…' is not a date | Write the expiry date as yyyy-MM-dd, e.g. 2027-03-31. | packages |
-| `VAULT.BAD_REF` | Bad credential reference '…'<br>'…' is not a credential reference<br>Input '…' has a malformed vault reference | Use vault folder/credential/attribute, with letters, digits, . _ -<br>Use vault folder/credential or vault folder/credential/attribute.<br>Write it as vault folder/credential/attribute, e.g. finance/sap-login/password. | control-room, packages, runner |
-| `VAULT.DENIED` | You may not use vault folder '…'<br>Credentials are only available to running agents<br>'…requested_by…' may not use vault folder '…' | Ask the vault folder owner to add you as a consumer.<br>Read credentials from a step of a running agent, not from outside a run.<br>Ask the vault folder owner to add the user or role as a consumer. | control-room, modules/document-automation, runner |
+| `VAULT.BAD_REF` | Bad credential reference '…'<br>Input '…' has a malformed vault reference<br>'…': … | Use vault folder/credential/attribute, with letters, digits, . _ -<br>Use vault folder/credential or vault folder/credential/attribute.<br>Write it as {"$credential": "locker/credential/attribute"}. | control-room, runner, sdk |
+| `VAULT.DENIED` | You may not use vault folder '…', where the key is<br>You may not use vault folder '…'<br>Credentials are only available to running agents | Ask the vault folder's owner to add you as a consumer, or ask someone who uses it to save the connection.<br>Ask the vault folder owner to add you as a consumer.<br>Read credentials from a step of a running agent, not from outside a run. | control-room, modules/document-automation, runner |
+| `VAULT.DISABLED` | Credential …/… is turned off | Ask its owner to turn it on again in Credential vault (Details), or use another credential. | control-room |
 | `VAULT.EMPTY` | The new value is empty | Give the credential's new value. | control-room, packages |
+| `VAULT.EXPIRED` | Credential …/… expired on … | Store the new value and a new expiry date in Credential vault; Settings refuses expired credentials to runs. | control-room |
 | `VAULT.EXTERNAL` | Vault folder '…' reads its values from a company vault<br>Unknown external vault provider …<br>Reading the external vault failed: … | Change the value in the company vault itself.<br>Use one of the providers the link offers: HashiCorp Vault, Azure Key Vault, AWS Secrets Manager, CyberArk, Delinea, BeyondTrust or ARCON.<br>Check the external vault's address and that the server can reach it; the message has the vault's answer. | control-room |
 | `VAULT.EXTERNAL_DENIED` | The external vault refused access to … (HTTP …)<br>No token is stored for this HashiCorp Vault link<br>No client secret is stored for this Azure Key Vault link | Check the sign-in secret and the vault's access policy for One CommandCenter.<br>Store the missing secret for this link in Manage > Credentials > External vaults.<br>Check the Azure app's tenant, client id and secret in the link. | control-room |
 | `VAULT.EXTERNAL_UNREACHABLE` | The external vault did not answer: …<br>Interrupted while reading the external vault | Check the vault URL and network access from One CommandCenter.<br>Try again; if it keeps happening, an administrator can look in the server log. | control-room |
@@ -2449,7 +2521,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `VAULT.PASSWORD_ONLY` | The secret … may only be typed into password fields<br>The credential … may only be typed into password fields, and … is not one | Nothing to change: the agent may type this secret only into a password field.<br>Point the action at the password field, or ask the credential owner to clear Password fields only. | packages-browser, sdk |
 | `VAULT.REFERENCE_NOT_ALLOWED` | Input '…' is not a Credential field, so the vault reference in it would be sent as plain text | Use the command's Credential field for the secret (for example password, bearer_token or access_token). | runner |
 | `VAULT.TIMEOUT` | No answer from One CommandCenter for credential … | Check that One CommandCenter is running and not overloaded; the step can be run again. | agent |
-| `VAULT.UNAVAILABLE` | No vault configured for the credentials of connection '…'<br>No vault configured for the sign-in of connection '…'<br>No vault configured for credential inputs | Run the agent from One CommandCenter (which holds the vault), or set up the Private workspace's vault in Settings.<br>Run the agent where a vault is set up (One CommandCenter, or OOA_SECRET_... variables for local runs). | runner |
+| `VAULT.UNAVAILABLE` | No vault configured for the headers of connection '…'<br>No vault configured for the credentials of connection '…'<br>No vault configured for the sign-in of connection '…' | Run the agent from One CommandCenter (which holds the vault), or set up the Private workspace's vault in Settings.<br>Run the agent where a vault is set up (One CommandCenter, or OOA_SECRET_... variables for local runs). | runner |
 | `VAULT.WRITE_OFF` | Agents may not save credentials in this One CommandCenter | An administrator can switch on Settings > Agents and repository > Agents may save credentials. | control-room |
 
 ## VISION
@@ -2506,7 +2578,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `WINDOW.BAD_TITLE` | The new title must be at most 512 characters without line breaks | Shorten the title. | packages-windows |
 | `WINDOW.CAPTURE_FAILED` | … | Make sure the window is visible and not minimised. | packages-windows |
 | `WINDOW.NOT_ACTIVATED` | Windows did not let '…' come to the front | Another program is holding the focus (for example a full-screen or elevated window); close it, or run the agent with the desktop unlocked. Steps that act on a control (Desktop objects) work without bringing the window to the front.<br>Another program is holding the focus (for example a full-screen or elevated window); close it, or run the agent with the desktop unlocked. | packages, packages-windows |
-| `WINDOW.NOT_FOUND` | No visible window title matches '…'<br>…Window '…' did not appear within … s…No visible window title matches '…'<br>No visible window of … within … s…… | Use List windows to see the exact titles.<br>Use List windows to see the exact titles, or record alternatives for the window.<br>Raise timeout_seconds so the program can open its window. | packages-windows |
+| `WINDOW.NOT_FOUND` | No visible window title matches '…'<br>…Window '…' did not appear within … s…No visible window title matches '…'<br>No visible window of … within … s…… | Use List windows to see the exact titles.<br>Use List windows to see the exact titles, or record alternatives for the window.<br>Raise timeout_seconds so the program can open its window. If the program opens files in a copy that is already running (as Notepad on Windows 11 does), give the file's name in title so the window is found by title. | packages-windows |
 | `WINDOW.NOT_HIDDEN` | Windows did not let '…' be hidden | The window may belong to a program running as administrator; run the agent with the same rights. | packages-windows |
 | `WINDOW.NOT_RESPONDING` | The window did not take the typed input within 5 s | Check the program is not busy or showing a dialog. | packages-windows |
 | `WINDOW.NOT_SUPPORTED` | Cannot set text on this system | Run this step on a Windows runner. | packages-windows |
@@ -2536,7 +2608,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `WORD.NOT_FOUND` | Picture not found: …<br>Document not found: …<br>Template not found: … | Use a local file or a data: URI in the img src.<br>Set create to true or fix the path.<br>Fix the template path. | packages-office |
 | `WORD.NO_ANCHOR` | Position '…' needs an anchor | Set anchor to the marker text or bookmark name. | packages-office |
 | `WORD.NO_BOOKMARK` | Bookmark '…' not found | Check the bookmark name in Word (Insert > Bookmark). | packages-office |
-| `WORD.NO_LAYOUT` | The file holds no page layout from Word | Open and save it in Word once, or use page_breaks auto or breaks. | packages-office |
+| `WORD.NO_LAYOUT` | The file holds no page layout from Word<br>The file holds no page layout: Word has not saved it since it was made or last changed by a program, so where its pages end is not stored | Open and save it in Word once, or use page_breaks auto or breaks.<br>Use page_breaks auto or breaks to count from the page and section breaks in the file, or open and save it in Word once. | packages-office |
 | `WORD.NO_PAGE` | Page must be 1 or more, not …<br>There is no page … (the document has …)<br>There is no page … (the document has … in Word's saved layout)… counted from its page and section breaks)… | Use a 1-based page number.<br>Use a page from 1 to …. | packages-office |
 | `WORD.NO_PICTURE` | There is no picture number … (the document has …)<br>Give alt_text or index to choose the picture | Use a number from 1 to ….<br>Set alt_text or index. | packages-office |
 | `WORD.NO_TABLE` | There is no table number … (the document has …)<br>No table has the title '…' | …The document has no tables.…Use a number from 1 to ….<br>Check the table's alternative-text title in Word (Table Properties > Alt Text) or its caption. | packages-office |
@@ -2577,7 +2649,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 |---|---|---|---|
 | `WORKSPACE.BAD_CONTENT` | Nothing to save | Add content before saving. | cli |
 | `WORKSPACE.BAD_JSON` | Not valid JSON: …<br>The file must contain a JSON object | Fix the JSON, or use the designer tab.<br>Save the content as a JSON object ({ ... }). | cli |
-| `WORKSPACE.BAD_NAME` | Invalid name '…' | Use letters, digits, spaces and - _ ( ) &; up to 80 characters. | cli |
+| `WORKSPACE.BAD_NAME` | …Type a name…Invalid name '……'<br>… | Use letters, digits, spaces and . - _ ( ) &; up to … characters.<br>Choose another name. | cli |
 | `WORKSPACE.BAD_TYPE` | Unknown item type '…' | Use form, process, document, objects, skill or script-python/powershell/vbscript/javascript. | cli |
 | `WORKSPACE.EXISTS` | '…' already exists here<br>An agent named '…' already exists here<br>'…' already exists in the destination | Choose another name.<br>Rename one of them first.<br>Rename or delete some of them. | cli |
 | `WORKSPACE.HIDDEN` | Hidden paths cannot be used: … | Use a path without a leading dot. | cli |

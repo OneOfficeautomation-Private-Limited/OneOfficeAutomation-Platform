@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentBundle, CodePolicy, CodeReport, CrApi, CrUser, ImportResult, RepoAgent, RepoFile } from "../api/cr";
 import { Button, Dialog, Field, Icon, Select, TextInput, Tree, type TreeNode, reportMinor } from "../components";
 import { when } from "./ListParts";
+import { enumWord } from "../studio/enumWords";
 
 /**
- * Agent Repository, part 2 (reviewed 31 Oct 2026): export agents as a bundle with
+ * Agent repository, part 2 (reviewed 31 Oct 2026): export agents as a bundle with
  * the agents they call, or promote them straight to another One CommandCenter; import a bundle after seeing what it holds;
  * the code analysis policy and a report for all agents; an agent's own analysis; and the files kept in a folder.
  */
@@ -118,6 +119,10 @@ export function ExportAgents({ api, onClose, onNotice }: { api: CrApi; onClose: 
   const [q, setQ] = useState("");
   const [v, setV] = useState({ version: "production", deps: true, target: "", key: "", conflict: "skip" as "skip" | "overwrite", live: false });
   const [promoteOpen, setPromoteOpen] = useState(false);
+  const [targets, setTargets] = useState<string[] | null>(null);   // null: not read yet
+  useEffect(() => {
+    if (promoteOpen) api.promotionTargets().then((t) => { setTargets(t); setV((x) => ({ ...x, target: t.length === 1 ? t[0] : "" })); }, (e) => setError(message(e)));
+  }, [api, promoteOpen]);
   const [result, setResult] = useState<ImportResult["results"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.repo().then(setAgents, (e) => setError(message(e))); }, [api]);   // every agent, not only the open folder
@@ -151,10 +156,12 @@ export function ExportAgents({ api, onClose, onNotice }: { api: CrApi; onClose: 
         <label className="st-check-line cc-gap"><input type="checkbox" checked={v.deps} onChange={(e) => setV({ ...v, deps: e.target.checked })} /> Include the agents they call</label>
       </div>
       <button type="button" className="cc-link cc-gap" aria-expanded={promoteOpen} onClick={() => setPromoteOpen(!promoteOpen)}>Promote to another One CommandCenter</button>
-      {promoteOpen && <div className="cc-promote">
+      {promoteOpen && targets?.length === 0 && <p className="st-muted" role="status">No address is listed yet, so agents cannot be promoted from here. An administrator adds the other One CommandCenter in Settings &gt; Agents and repository &gt; Promote agents only to. You can still download a bundle and import it there.</p>}
+      {promoteOpen && !!targets?.length && <div className="cc-promote">
         <p className="st-muted">Make an API key there (as someone allowed to import) and keep it in a vault folder here; it is read from the vault and sent only to that address.</p>
         <div className="cc-grid2">
-          <Field label="Its address">{(id) => <TextInput id={id} type="url" value={v.target} placeholder="https://cc-prod.example.com" onChange={(e) => setV({ ...v, target: e.target.value })} />}</Field>
+          <Field label="Its address" hint="Listed by an administrator in Settings">{(id) => <Select id={id} value={v.target} onChange={(e) => setV({ ...v, target: e.target.value })}
+            options={[...(targets.length > 1 ? [{ value: "", label: "Choose…" }] : []), ...targets.map((t) => ({ value: t, label: t }))]} />}</Field>
           <Field label="Its API key (vault reference)">{(id) => <TextInput id={id} value={v.key} placeholder="vault folder/credential/attribute" onChange={(e) => setV({ ...v, key: e.target.value })} />}</Field>
           <Field label="If an agent is already there">{(id) => <Select id={id} value={v.conflict} onChange={(e) => setV({ ...v, conflict: e.target.value as "skip" | "overwrite" })}
             options={[{ value: "skip", label: "Skip it" }, { value: "overwrite", label: "Add a new version of it" }]} />}</Field>
@@ -181,7 +188,7 @@ export function ImportAgents({ api, folder, onClose, onDone }: { api: CrApi; fol
     if (!f) return;
     try {
       const b = JSON.parse(await f.text()) as AgentBundle;
-      if (!Array.isArray(b?.agents)) throw new Error("This is not an agent bundle: export one from an Agent Repository.");
+      if (!Array.isArray(b?.agents)) throw new Error("This is not an agent bundle: export one from an Agent repository.");
       setBundle(b);
     } catch (e) { setError(e instanceof SyntaxError ? "This file is not JSON: choose a .ooabundle.json file." : message(e)); }
   };
@@ -251,13 +258,13 @@ export function CodeRules({ pol, text, edit, onPol, onText }:
       <thead><tr><th scope="col">Use</th><th scope="col">Rule</th><th scope="col">Severity</th><th scope="col">Settings</th></tr></thead>
       <tbody>{Object.entries(pol.rules).map(([id, r]) => <tr key={id}>
         <td><input type="checkbox" disabled={!edit} checked={r.enabled} aria-label={"Use " + rule(id)} onChange={(e) => set(id, { enabled: e.target.checked })} /></td>
-        <td><strong>{rule(id)}</strong><div className="st-muted">{r.description}</div></td>
+        <td className="is-wrap"><strong>{rule(id)}</strong><div className="st-muted">{r.description}</div></td>
         <td><Select aria-label={"Severity of " + rule(id)} disabled={!edit} value={r.severity} onChange={(e) => set(id, { severity: e.target.value as "error" | "warning" })}
           options={[{ value: "error", label: "Error" }, { value: "warning", label: "Warning" }]} /></td>
         <td>{Object.entries(r.params ?? {}).map(([k, v]) => typeof v === "boolean"
           ? <label key={k} className="st-check-line cc-param"><input type="checkbox" disabled={!edit} aria-label={rule(id) + ": " + k.replace(/_/g, " ")}
-              checked={(text[id + "." + k] ?? String(v)) === "true"} onChange={(e) => onText({ ...text, [id + "." + k]: String(e.target.checked) })} /> {k.replace(/_/g, " ")}</label>
-          : <label key={k} className="cc-param">{k.replace(/_/g, " ")}
+              checked={(text[id + "." + k] ?? String(v)) === "true"} onChange={(e) => onText({ ...text, [id + "." + k]: String(e.target.checked) })} /> {enumWord(k)}</label>
+          : <label key={k} className="cc-param">{enumWord(k)}
           <TextInput disabled={!edit} aria-label={rule(id) + ": " + k.replace(/_/g, " ")} value={text[id + "." + k] ?? ""} onChange={(e) => onText({ ...text, [id + "." + k]: e.target.value })} /></label>)}</td>
       </tr>)}</tbody>
     </table>
@@ -287,7 +294,9 @@ export function AgentAnalysis({ api, path }: { api: CrApi; path: string }) {
 }
 
 /** The files kept in a folder (templates, workbooks, lists agents use), with upload, download and delete (files in the public workspace). */
-export function RepoFiles({ api, user, folder, onNotice }: { api: CrApi; user: CrUser; folder: string; onNotice: (t: string) => void }) {
+export function RepoFiles({ api, user, folder, mayAdd = true, onNotice }: { api: CrApi; user: CrUser; folder: string;
+  /** Whether the person may add files to this folder (edit access). */
+  mayAdd?: boolean; onNotice: (t: string) => void }) {
   const [files, setFiles] = useState<RepoFile[] | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -306,7 +315,7 @@ export function RepoFiles({ api, user, folder, onNotice }: { api: CrApi; user: C
   const remove = (path: string) => api.deleteRepoFile(path).then(() => { onNotice("Deleted " + path + "."); setDeleting(null); load(); }, (e) => setError(message(e)));
   return <div className="cc-card cc-card-flat cc-files">
     <div className="cc-card-head"><h2>Files{folder ? " in " + folder : " at the top"}</h2>
-      {can("repo.checkin") && <><Button kind="secondary" onClick={() => picker.current?.click()}>Upload a file</Button>
+      {can("repo.checkin") && mayAdd && <><Button kind="secondary" onClick={() => picker.current?.click()}>Upload a file</Button>
         <input ref={picker} type="file" hidden aria-label="File to upload" onChange={(e) => upload(e.target.files?.[0])} /></>}</div>
     <p className="st-muted">Templates, workbooks and lists agents use. An agent lists the files it needs; runners receive them at the same path before the run. Uploading a file that is here adds a version.</p>
     {error && <p className="st-alert" role="alert">{error}</p>}

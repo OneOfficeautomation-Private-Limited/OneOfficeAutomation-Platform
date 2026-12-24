@@ -6,6 +6,123 @@
 .cc-app-out div { display: contents; }
 .cc-app-out dt { font-weight: 600; }
 .cc-app-out dd { margin: 0; overflow-wrap: anywhere; }
-.cc-app-design { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
-.cc-app-design > li { border: 1px solid var(--ui-border); border-radius: 4px; padding: 8px; }
 .cc-embed { min-height: 100vh; background: var(--ui-bg); }
+
+/* Build > Apps list (A4, A13): the Actions column stays in view if the list scrolls sideways (the description takes the free width: cc-fill) */
+.cc-apps-table th.cc-list-menu, .cc-apps-table td.cc-list-menu { position: sticky; right: 0; background: var(--ui-bg); box-shadow: -1px 0 0 var(--ui-divider); }
+.cc-apps-table th[aria-sort] { padding: 0; }
+/* the sort button (console.css .cc-sort) fills the heading here, so the whole heading sorts */
+.cc-apps-table th[aria-sort] .cc-sort { display: block; width: 100%; padding: 6px 8px; }
+
+/* A6: the note box of Publish, and the list of changes between two versions */
+.cc-app-pubnote { flex: 1; min-width: 0; }
+.cc-app-pubnote input { width: 100%; }
+.cc-app-changes { margin: 4px 0 0; padding-left: 20px; }
+.cc-app-changes li { margin: 2px 0; }
+.cc-app-cmp select { width: auto; min-width: 180px; }
+
+/* A7: the app builder in three panes: pages and parts | the page as its users see it | settings */
+.cc-appb { display: flex; flex-direction: column; height: calc(100vh - 96px); min-height: 520px; padding: 0; }
+.cc-appb-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--ui-border); }
+.cc-appb .cc-appb-head h1 { margin: 0; font-size: 17px; }
+.cc-appb-tag { font-size: 12px; border: 1px solid #9a5b00; color: #7a4700; border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+.cc-appb-head select { width: auto; }
+.cc-appb-body { flex: 1; display: flex; min-height: 0; }
+.cc-appb-left { width: 230px; flex: none; border-right: 1px solid var(--ui-border); padding: 4px 10px 10px; overflow: auto; }
+.cc-appb-right { width: 320px; flex: none; border-left: 1px solid var(--ui-border); display: flex; flex-direction: column; min-height: 0; }
+:root .cc-main .cc-appb .cc-appb-h, .cc-appb-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ui-text-2, #353e4c); margin: 10px 0 4px; }
+:root .cc-main .cc-appb .cc-appb-h2, .cc-appb-h2 { font-size: 14px; font-weight: 700; margin: 0; color: var(--ui-text, #17202b); }
+.cc-appb-note { font-size: 12px; margin: 0 0 4px; color: var(--ui-text-2, #353e4c); }
+.cc-appb-list { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 3px; }
+.cc-appb-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 3px 8px; border: 1px solid var(--ui-divider, #d5dae1);
+  border-radius: 6px; font-size: 13px; background: var(--ui-bg); color: var(--ui-text, #17202b); cursor: pointer; overflow-wrap: anywhere; }
+.cc-appb-item:hover { border-color: #7d8797; }
+.cc-appb-item[aria-current] { background: #e3edfb; border-color: #174ba6; color: #0f3478; font-weight: 600; }
+.cc-appb-item:focus-visible, .cc-appb-tabs button:focus-visible, .cc-appb-tools button:focus-visible { outline: 2px solid var(--ui-focus, #1F74C9); outline-offset: 1px; }
+.cc-appb-grip { color: #4b5565; cursor: grab; user-select: none; }
+.cc-appb-mid { flex: 1; min-width: 0; background: #eef1f5; padding: 16px; overflow: auto; }
+.cc-appb-canvas { max-width: 760px; margin: 0 auto; background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: 8px; padding: 22px; display: flex; flex-direction: column; gap: 12px; min-height: 160px; }
+.cc-appb-canvas.is-phone { max-width: 390px; }
+.cc-appb-part { position: relative; border-radius: 4px; padding: 2px 4px; outline: 1px dashed transparent; outline-offset: 2px; }
+.cc-appb-part:hover { outline-color: #7d8797; }
+.cc-appb-part.is-chosen { outline: 2px solid #174ba6; }
+.cc-appb-part > p, .cc-appb-part h2 { margin: 2px 0; }
+.cc-appb-tools { position: absolute; top: -12px; right: 4px; display: flex; gap: 2px; background: #174ba6; border-radius: 6px; padding: 2px; z-index: 1; }
+.cc-appb-tools button { all: unset; color: #fff; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; cursor: pointer; }
+.cc-appb-tools button:hover { background: #0f3478; }
+.cc-appb-tools button:disabled { opacity: .55; cursor: default; }
+.cc-appb-tools .cc-appb-grip { color: #fff; padding: 3px 6px; }
+.cc-appb-drop { border-top: 2px dashed #174ba6; margin: 8px 0; position: relative; }
+.cc-appb-drop span { position: absolute; left: 0; top: -11px; background: #174ba6; color: #fff; font-size: 11px; border-radius: 9px; padding: 2px 8px; }
+.cc-appb-ghost { border: 1px dashed #7d8797; border-radius: 6px; padding: 8px; font-size: 13px; color: #353e4c; }
+.cc-appb-tabs { display: flex; border-bottom: 1px solid var(--ui-border); }
+.cc-appb-tabs button { all: unset; flex: 1; text-align: center; height: 34px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ui-text, #17202b); border-bottom: 3px solid transparent; }
+.cc-appb-tabs button[aria-selected="true"] { border-bottom-color: #174ba6; color: #0f3478; }
+.cc-appb-panel { padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.cc-appb-panel .cc-grid2 { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.cc-appb-head .cc-app-pubnote { max-width: 420px; }
+
+/* A8: a read-only or calculated value, and a field of several choices */
+.cc-app-value { display: block; min-height: 30px; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--ui-divider, #d5dae1); border-radius: 6px; background: #f6f8fa; color: var(--ui-text, #17202b); }
+.cc-app-multi { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.cc-app-multi legend { font-weight: 600; padding: 0; margin-bottom: 2px; }
+
+/* A9: a field whose value breaks its own checks, and the words saying why */
+.cc-app-err { margin: 2px 0 0; font-size: 13px; color: #a4161a; font-weight: 600; }
+.cc-app-bad input, .cc-app-bad select, .cc-app-bad textarea { border-color: #a4161a; }
+.cc-appb-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
+:root .cc-main .cc-appb .cc-appb-sub, .cc-appb-sub { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #353e4c; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--ui-divider, #d5dae1); }
+.cc-appb-cond { margin: 2px 0 0; font-size: 12px; color: #353e4c; font-style: italic; }
+.cc-appb-cond-edit { display: flex; flex-direction: column; gap: 6px; }
+
+/* A10: a button's question, asked in place */
+.cc-app-ask { border: 1px solid #b54708; background: #fffaeb; border-radius: 6px; padding: 8px 10px; }
+.cc-app-ask p { margin: 0 0 6px; color: #1d2733; font-weight: 600; }
+.cc-appb-note { margin: 6px 0 0; font-size: 12px; color: #353e4c; }
+
+/* A11: a records list's search, export, row buttons; its settings in the builder (filters, row buttons, values) */
+.cc-app-records { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cc-app-records table { width: 100%; }
+.cc-app-rowbtns { white-space: nowrap; }
+.cc-app-rowbtns .ui-btn + .ui-btn { margin-left: 4px; }
+.cc-app-recedit { display: flex; flex-direction: column; gap: 6px; }
+.cc-app-filter, .cc-app-rowedit { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--ui-divider, #d5dae1); border-radius: 6px; padding: 6px 8px; }
+.cc-app-check { font-size: 13px; }
+.cc-app-values { border: 1px solid var(--ui-divider, #d5dae1); border-radius: 6px; padding: 6px 8px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.cc-app-values legend { font-weight: 600; padding: 0 4px; }
+.cc-app-value-row { display: grid; grid-template-columns: minmax(80px, 40%) minmax(0, 1fr); gap: 6px; align-items: center; font-size: 13px; }
+
+/* A13: presses per day in an app's usage */
+.cc-app-bars { display: flex; align-items: flex-end; gap: 2px; height: 80px; border-bottom: 1px solid #4b5565; margin: 6px 0; }
+.cc-app-bars > * { flex: 1; min-width: 3px; background: #174ba6; border-radius: 2px 2px 0 0; }
+
+/* A17: the Create app choices */
+.cc-app-start { border: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.cc-app-start legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.cc-app-start .st-check-line { align-items: flex-start; }
+
+/* A18: why a button is off */
+.cc-app-btn { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0; }
+.cc-app-wait { font-size: 13px; color: #353e4c; }
+
+/* A21: page widths and two columns (one column on narrow screens) */
+.cc-app-view.cc-app-w-narrow .cc-app-page { max-width: 520px; }
+.cc-app-view.cc-app-w-wide .cc-app-page { max-width: 1100px; }
+.cc-app-view.cc-app-w-full .cc-app-page { max-width: none; }
+.cc-appb-canvas.cc-app-w-narrow { max-width: 520px; }
+.cc-appb-canvas.cc-app-w-wide, .cc-appb-canvas.cc-app-w-full { max-width: none; }
+.cc-app-page.cc-app-cols2, .cc-appb-canvas.cc-app-cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; align-content: start; }
+.cc-app-cols2 > .cc-app-span { grid-column: 1 / -1; }
+@media (max-width: 700px) { .cc-app-page.cc-app-cols2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* A25: the app's accent (its text colour is worked out for contrast), logo and look settings */
+.cc-app-view[data-accent] .cc-app-page { border-top: 3px solid var(--cc-app-accent); }
+.cc-app-view[data-accent] .cc-app-page .ui-btn-primary, .cc-app-view[data-accent] .cc-app-page .ui-btn-primary:hover:not(:disabled) { background: var(--cc-app-accent); border-color: var(--cc-app-accent); color: var(--cc-app-accent-text); }
+.cc-app-view[data-accent] .cc-app-page .ui-btn-primary:hover:not(:disabled) { filter: brightness(.92); }
+.cc-app-logo { max-height: 32px; max-width: 160px; object-fit: contain; }
+.cc-app-look { border: 1px solid var(--ui-divider, #d5dae1); border-radius: 6px; padding: 6px 8px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.cc-app-look legend { font-weight: 600; padding: 0 4px; }
+.cc-app-look input[type="color"] { width: 34px; height: 30px; padding: 0; border: 1px solid var(--ui-border); border-radius: 4px; }
+
+/* A13: the folder tree sits in a list page, whose items are rows with a line under them: the tree keeps its own layout */
+.cc-list .cc-app-folders li { display: block; min-height: 0; border-bottom: none; }

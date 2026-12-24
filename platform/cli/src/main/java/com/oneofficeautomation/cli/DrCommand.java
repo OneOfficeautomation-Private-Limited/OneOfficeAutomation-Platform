@@ -130,7 +130,7 @@ final class DrCommand {
                 db.update("INSERT INTO settings (name, json_value, updated, updated_by) VALUES (?,?,?,?)", "public_url", json, Instant.now(), "ooa dr promote");
             done.add("Set the public address to " + url + ".");
         }
-        done.add("Next: start this site's nodes (ooa service start), point the DNS name runners use at this site, and check runners come online in Runner Machines.");
+        done.add("Next: start this site's nodes (ooa service start), point the DNS name runners use at this site, and check runners come online in Runner machines.");
         Path record = data.resolve("dr").resolve("promote-" + Instant.now().toString().replace(':', '-') + ".txt");
         try {
             Files.createDirectories(record.getParent());

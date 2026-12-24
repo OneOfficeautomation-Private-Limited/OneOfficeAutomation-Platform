@@ -111,6 +111,9 @@ class AlertsTest {
         assertEquals("critical", open(rate).get(0).get("severity"));
         db.update("UPDATE runs SET status = 'success', error = NULL");
         cr.modules.service(Alerts.class).check();
+        cr.modules.service(Alerts.class).check();
+        assertEquals(1, open(rate).size(), "monitor review AL5: still open after two clean checks");
+        cr.modules.service(Alerts.class).check();
         assertEquals(0, open(rate).size());
         assertEquals(1L, cr.count("SELECT COUNT(*) AS n FROM alerts WHERE rule_id = ? AND status = 'cleared'", rate));
 
@@ -120,7 +123,7 @@ class AlertsTest {
         cr.modules.service(Alerts.class).check();
         assertTrue(String.valueOf(open(silent).get(0).get("message")).startsWith("Runner PC-1 has not reported since"));
         db.update("UPDATE devices SET last_seen = ? WHERE id = ?", Instant.now(), device);
-        cr.modules.service(Alerts.class).check();
+        for (int i = 0; i < 3; i++) cr.modules.service(Alerts.class).check();   // AL5: three clean checks
         assertEquals(0, open(silent).size());
         cr.modules.service(Alerts.class).setEnabled(admin, silent, false, null);
         db.update("UPDATE devices SET last_seen = ? WHERE id = ?", Instant.now().minusSeconds(600), device);

@@ -114,6 +114,12 @@ PROCESSES = [
      "deliveries": [], "live": True},
 ]
 
+# for the agent UT Document Automation, which sends the same invoices on every run: no duplicate rule, no deliveries
+ut = json.loads(json.dumps(PROCESSES[0]))
+ut.update(name="UT AP - Supplier invoices", description="For the unit test agent: AP - Supplier invoices without the duplicate check.",
+          rules=[r for r in ut["rules"] if r["type"] != "duplicate"], deliveries=[])
+PROCESSES.append(ut)
+
 existing = {f["name"]: f for f in ok(call("GET", "/df/flows"), "flows")}
 for p in PROCESSES:
     live = p.pop("live")

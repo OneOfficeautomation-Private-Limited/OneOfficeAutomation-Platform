@@ -70,12 +70,22 @@ public final class QueueTools {
         return out;
     }
 
+    /** The same for a filter of queue items that is being built: adds one fixed condition for each tag. */
+    public static void withTags(StringBuilder where, List<String> tags, List<Object> params) {
+        for (String t : tags) {
+            where.append(" AND LOWER(COALESCE(tags, '')) LIKE ? ESCAPE '!'");
+            params.add(tagLike(t));
+        }
+    }
+
+    private static String tagLike(String tag) { return "%," + tag.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + ",%"; }
+
     /** SQL that keeps rows with every tag (case ignored); adds its parameters. '!' escapes LIKE's wildcards on every engine. */
     public static String tagFilter(String column, List<String> tags, List<Object> params) {
         StringBuilder sb = new StringBuilder();
         for (String t : tags) {
             sb.append(" AND LOWER(COALESCE(").append(column).append(", '')) LIKE ? ESCAPE '!'");
-            params.add("%," + t.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + ",%");
+            params.add(tagLike(t));
         }
         return sb.toString();
     }
@@ -112,7 +122,7 @@ public final class QueueTools {
             int k = 0;
             for (Map<String, Object> i : db.query("SELECT id, data FROM queue_items WHERE queue_id = ?", qid)) {
                 String plain = open((String) i.get("id"), i.get("data"));
-                db.update("UPDATE queue_items SET data = ? WHERE id = ?", seal(on, (String) i.get("id"), plain), i.get("id"));
+                cr.vault.sealing(() -> db.update("UPDATE queue_items SET data = ? WHERE id = ?", seal(on, (String) i.get("id"), plain), i.get("id")));
                 k++;
             }
             db.update("UPDATE queues SET encrypt_data = ? WHERE id = ?", on, qid);
@@ -134,6 +144,18 @@ public final class QueueTools {
 
     // ----- adding with references and tags -----
 
+    private static Instant lastStamp = Instant.EPOCH;
+
+    /**
+     * When an item is added: always later than the item before it, by a microsecond when they come within the same moment.
+     * A queue works in the order items were added, and the rows of a file arrive many to a millisecond.
+     */
+    static synchronized Instant nextStamp() {
+        Instant t = now();
+        lastStamp = t.isAfter(lastStamp) ? t : lastStamp.plusNanos(1000);
+        return lastStamp;
+    }
+
     /**
      * Adds one item inside the caller's transaction. With ifExists (error, skip or update) its reference is unique in
      * the queue: an item with the same reference is refused, left as it is, or given the new data and tags; the
@@ -150,7 +172,7 @@ public final class QueueTools {
                     case "skip" -> { return Map.of("id", sid, "outcome", "skipped"); }
                     case "update" -> {
                         if ("in_progress".equals(same.get("status"))) throw new OoaException("CR.CONFLICT", "The item with reference '" + ref + "' is being worked on", "Change it after its run ends.");
-                        db.update("UPDATE queue_items SET data = ?, updated = ? WHERE id = ?", seal(encrypt, sid, JsonLite.write(data)), now(), sid);
+                        cr.vault.sealing(() -> db.update("UPDATE queue_items SET data = ?, updated = ? WHERE id = ?", seal(encrypt, sid, JsonLite.write(data)), now(), sid));
                         if (!tags.isEmpty()) db.update("UPDATE queue_items SET tags = ? WHERE id = ?", tagsColumn(tags), sid);
                         if (priority != null) db.update("UPDATE queue_items SET priority = ? WHERE id = ?", priority, sid);
                         return Map.of("id", sid, "outcome", "updated");
@@ -161,8 +183,9 @@ public final class QueueTools {
             }
         }
         String iid = id("item");
-        db.update("INSERT INTO queue_items (id, queue_id, reference, data, status, priority, attempts, created, updated, tags, unique_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                iid, qid, ref, seal(encrypt, iid, JsonLite.write(data)), "new", priority == null ? 0 : priority, 0, now(), now(), tagsColumn(tags), ifExists != null ? ref : null);
+        Instant at = nextStamp();
+        cr.vault.sealing(() -> db.update("INSERT INTO queue_items (id, queue_id, reference, data, status, priority, attempts, created, updated, tags, unique_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                iid, qid, ref, seal(encrypt, iid, JsonLite.write(data)), "new", priority == null ? 0 : priority, 0, at, at, tagsColumn(tags), ifExists != null ? ref : null));
         return Map.of("id", iid, "outcome", "added");
     }
 
@@ -234,7 +257,7 @@ public final class QueueTools {
     @SuppressWarnings("unchecked")
     public int deleteMatching(User by, String actor, String qid, Map<String, Object> b, String ip) {
         cr.require(by, "queues.work", "delete work items");
-        p.requireQueue(by, qid, "add", "delete work items in this queue");
+        p.requireQueue(by, qid, "delete", "delete work items in this queue");   // run review Q11
         boolean force = Boolean.TRUE.equals(b.get("force"));
         List<String> st = statuses((String) b.get("status"));
         List<String> allowed = force ? st : st.stream().filter(s -> s.equals("success") || s.equals("failed")).toList();
@@ -300,9 +323,10 @@ public final class QueueTools {
                 if (ref != null && db.one("SELECT id FROM queue_items WHERE queue_id = ? AND reference = ? LIMIT 1", target, ref) != null) { n[1]++; continue; }
                 Map<String, Object> data = (Map<String, Object>) JsonLite.parse(open((String) i.get("id"), i.get("data")));
                 if (fields != null) data = Platform.checkItem(fields, data, "Item " + (ref == null ? i.get("id") : ref));
-                String iid = id("item");
-                db.update("INSERT INTO queue_items (id, queue_id, reference, data, status, priority, attempts, created, updated, tags, unique_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                        iid, target, ref, seal(enc, iid, JsonLite.write(data)), "new", i.get("priority"), 0, now(), now(), i.get("tags"), i.get("unique_ref"));
+                String iid = id("item"), json = JsonLite.write(data);
+                Instant at = nextStamp();
+                cr.vault.sealing(() -> db.update("INSERT INTO queue_items (id, queue_id, reference, data, status, priority, attempts, created, updated, tags, unique_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        iid, target, ref, seal(enc, iid, json), "new", i.get("priority"), 0, at, at, i.get("tags"), i.get("unique_ref")));
                 if (move) db.update("DELETE FROM queue_items WHERE id = ?", i.get("id"));
                 n[0]++;
             }
@@ -365,8 +389,10 @@ public final class QueueTools {
                 String kind = "business".equals(r.get("kind")) ? "business" : "system";
                 boolean again = kind.equals("system") && ((Number) i.get("attempts")).intValue() < ((Number) qrow.get("max_attempts")).intValue();
                 String error = JsonLite.write(Map.of("code", kind.equals("business") ? "QUEUE.BUSINESS_EXCEPTION" : "QUEUE.SYSTEM_EXCEPTION", "message", String.valueOf(r.getOrDefault("error", ""))));
-                db.update("UPDATE queue_items SET status = ?, error = ?, error_kind = ?, updated = ?, finished = ? WHERE id = ?",
-                        again ? "retry" : "failed", error, kind, now(), again ? null : now(), itemId);
+                // run review Q13: the agent may give a reason (one of the queue's exception reasons, or its own words)
+                String why = r.get("reason") instanceof String rs && !rs.isBlank() ? rs.strip().substring(0, Math.min(200, rs.strip().length())) : null;
+                db.update("UPDATE queue_items SET status = ?, error = ?, error_kind = ?, updated = ?, finished = ?, reason = ? WHERE id = ?",
+                        again ? "retry" : "failed", error, kind, now(), again ? null : now(), why, itemId);
                 p.afterFailure(itemId, qid, ((Number) i.get("attempts")).intValue(), again ? "retry" : "failed");   // the queue's wait, or its dead-letter queue
                 Map<String, Object> ev = item(itemId, qid, null, again ? "retry" : "failed");
                 ev.put("error_kind", kind);

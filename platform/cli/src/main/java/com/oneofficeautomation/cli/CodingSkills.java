@@ -12,7 +12,7 @@ import java.util.*;
 
 /**
  * {@code ooa coding-skills install} (Phase 4.2): guidance for AI coding agents that build agents in a folder of agent
- * files. Named "coding skills" so it is not confused with the product's Prompt Skills (Q5). It writes:
+ * files. Named "coding skills" so it is not confused with the product's Prompt skills (Q5). It writes:
  * <ul>
  * <li>for Claude Code ({@code --for claude}), one folder per skill under {@code .claude/skills/}, each with a SKILL.md:
  * building an agent, checking it, running it, and checking it in;</li>
@@ -262,7 +262,7 @@ final class CodingSkills {
               suggested fix and the step. The exit code is 0 when the run succeeded and 2 when it failed.
             - A `Credential` input takes a vault reference: `-i password={"$credential": "folder/credential/attribute"}`. On
               this computer the secret comes from the environment variable `OOA_SECRET_` followed by the reference in capitals
-              with `/` and `-` as `_` (here `OOA_SECRET_FOLDER_CREDENTIAL_ATTRIBUTE`). The person sets it; never print it.
+              with `/`, `-` and `.` as `_` (here `OOA_SECRET_FOLDER_CREDENTIAL_ATTRIBUTE`). The person sets it; never print it.
 
             ## Rules
 

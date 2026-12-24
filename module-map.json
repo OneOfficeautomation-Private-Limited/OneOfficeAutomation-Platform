@@ -228,6 +228,43 @@
       ]
     },
     {
+      "id": "feedback",
+      "name": "Feedback",
+      "layer": 3,
+      "description": "Help > Send feedback as a short form (G3, 16 Dec 2026): files a request on the support portal through its REST API with a service key that is the server's (OOA_FEEDBACK_KEY, OOA_FEEDBACK_ORG), with the version, page and workspace attached; at most 5 a person an hour. Without the key, its setting off, or this module, the console opens the Help menu's feedback address instead. Calls no other module. Gradle project :feedback.",
+      "paths": [
+        "platform/modules/feedback/**"
+      ],
+      "dependsOn": [
+        "kernel"
+      ]
+    },
+    {
+      "id": "preferences",
+      "name": "Personal preferences",
+      "layer": 3,
+      "description": "Each person's own text size, row density, language of dates and numbers, time zone and clock (G4, 16 Dec 2026), kept on the server so they follow the person; GET/PUT /api/preferences, own only. Without it the console keeps them in the browser. Calls no other module. Gradle project :preferences.",
+      "paths": [
+        "platform/modules/preferences/**"
+      ],
+      "dependsOn": [
+        "kernel"
+      ]
+    },
+    {
+      "id": "search",
+      "name": "Search",
+      "layer": 3,
+      "description": "The top bar's search (G5, 17 Dec 2026): each source a setting (pages, actions, agents, runs, schedules, work queues, users, runners, saved credentials by name, settings, commands, error codes, docs); the server's sources read through ModuleContext.visible, the same lists the pages show; recent items per person on the server; other words per page in one editable table. Without it the top bar searches pages and agents as before. Calls no other module. Gradle project :search.",
+      "paths": [
+        "platform/modules/search/**",
+        "platform/ui/src/modules/search/**"
+      ],
+      "dependsOn": [
+        "kernel"
+      ]
+    },
+    {
       "id": "ai-services",
       "name": "AI services",
       "layer": 3,

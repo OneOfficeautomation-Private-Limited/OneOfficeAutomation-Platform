@@ -1,5 +1,15 @@
 # Command unit tests: results
 
+## Through One CommandCenter, 23 December 2026
+
+`tools/commandcenter.py run --server --all --wrong --mail --docs`: a test server, four runners, credentials from its vault. The outside
+services were stand-ins on this computer. **141 of 141 agents pass, 1,750 cases**, plus 1,377 tries with wrong input.
+
+Box and Asana first failed because the stand-in still held the records of the run before (the tool now resets it), and passed on the
+second try. Not in it: the 13 agents that move the mouse and keyboard, and SAP. INDEX.md has every command.
+
+## Earlier, on one computer
+
 Local run of 24 Nov 2026; screen-driving agents run 24 Nov 2026 19:10-21:45 with nobody at the PC (`ooa run`, stand-in on 127.0.0.1:8791, LDAP test directory, SQL Server test database).
 
 | Agent | Needs | Commands covered | Cases | Result |

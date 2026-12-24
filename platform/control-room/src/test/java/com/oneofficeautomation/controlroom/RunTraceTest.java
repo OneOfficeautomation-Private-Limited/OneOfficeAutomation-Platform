@@ -86,7 +86,8 @@ class RunTraceTest {
 
     static Map<String, Object> call(String runId, String step, String connection, int in, int out) {
         Map<String, Object> c = new LinkedHashMap<>();
-        c.put("ts", Instant.now().toString()); c.put("run_id", runId); c.put("step_id", step); c.put("purpose", "ai_agent");
+        // a second ago: the figures read calls before now, and the clock of Windows can stand still for 16 ms
+        c.put("ts", Instant.now().minusSeconds(1).toString()); c.put("run_id", runId); c.put("step_id", step); c.put("purpose", "ai_agent");
         c.put("provider", "openai"); c.put("model", "model-x"); c.put("connection", connection); c.put("input_tokens", in); c.put("output_tokens", out); c.put("latency_ms", 40);
         c.put("cost", 99.0);   // a figure a runner sends is not taken
         return c;

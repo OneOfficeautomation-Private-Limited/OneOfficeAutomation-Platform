@@ -354,7 +354,7 @@ public final class FolderPackage {
     }
 
     @Action(id = "create_symbolic_link", name = "Create folder symbolic link", category = "Folders", capabilities = "filesystem",
-            description = "Create a symbolic link that points to a folder; on Windows this needs Developer Mode or administrator rights.",
+            description = "Create a symbolic link that points to a folder. " + FilePackage.LINK_RIGHTS,
             panel = "path, link | overwrite")
     @Output(name = "path", type = OoaType.FILE, description = "Created link.")
     public Map<String, Object> createSymbolicLink(ActionContext ctx,

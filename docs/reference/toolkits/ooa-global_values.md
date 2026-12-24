@@ -57,7 +57,7 @@ Read every shared value as a dictionary.
 
 `ooa.global_values/set` (action)
 
-Change a shared value that already exists. In One CommandCenter the user the run runs as needs permission to manage shared values; every change is recorded in the Audit Trail.
+Change a shared value that already exists. In One CommandCenter the user the run runs as needs permission to manage shared values; every change is recorded in the Audit trail.
 
 **Settings**
 

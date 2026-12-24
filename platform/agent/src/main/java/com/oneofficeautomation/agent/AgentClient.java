@@ -63,7 +63,7 @@ final class AgentClient {
             HttpResponse<byte[]> r = exchange(b.build(), null);
             if (r.statusCode() >= 400) throw new OoaException("AGENT.HTTP_" + r.statusCode(), "One CommandCenter answered HTTP " + r.statusCode() + " for " + path, "Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall).");
             return r.body();
-        } catch (IOException e) { throw new OoaException("AGENT.UNREACHABLE", "Cannot reach One CommandCenter at " + baseUrl + ": " + e.getMessage(), "Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall).", true, null); }
+        } catch (IOException e) { throw new OoaException("AGENT.UNREACHABLE", "Cannot reach One CommandCenter at " + baseUrl + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall).", true, null); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("AGENT.INTERRUPTED", "Interrupted", "Try again; if it keeps happening, an administrator can look in the server log."); }
     }
 
@@ -83,7 +83,7 @@ final class AgentClient {
         if (deviceId != null) b.header("X-OOA-Device", deviceId).header("X-OOA-Device-Secret", secret);
         Text r;
         try { r = Text.of(exchange(b.build(), body)); }
-        catch (IOException e) { throw new OoaException("AGENT.UNREACHABLE", "Cannot reach Command Center at " + baseUrl + ": " + e.getMessage(), "Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall).", true, null); }
+        catch (IOException e) { throw new OoaException("AGENT.UNREACHABLE", "Cannot reach One CommandCenter at " + baseUrl + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall).", true, null); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("AGENT.INTERRUPTED", "Interrupted", "Try again; if it keeps happening, an administrator can look in the server log."); }
         Object parsed;
         try { parsed = JsonLite.parse(r.body()); } catch (IllegalArgumentException e) { throw new OoaException("AGENT.BAD_RESPONSE", "Command Center returned HTTP " + r.statusCode(), "Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall)."); }
@@ -104,7 +104,7 @@ final class AgentClient {
         if (deviceId != null) b.header("X-OOA-Device", deviceId).header("X-OOA-Device-Secret", secret);
         Text r;
         try { r = Text.of(exchange(b.build(), json)); }
-        catch (IOException e) { throw new OoaException("AGENT.UNREACHABLE", "Cannot reach One CommandCenter at " + baseUrl + ": " + e.getMessage(), "Check the URL and network; the agent keeps retrying.", true, null); }
+        catch (IOException e) { throw new OoaException("AGENT.UNREACHABLE", "Cannot reach One CommandCenter at " + baseUrl + ": " + com.oneofficeautomation.sdk.NetErrors.reason(e, null), "Check the URL and network; the agent keeps retrying.", true, null); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("AGENT.INTERRUPTED", "Interrupted", "Try again; if it keeps happening, an administrator can look in the server log."); }
         Object parsed;
         try { parsed = JsonLite.parse(r.body()); } catch (IllegalArgumentException e) { throw new OoaException("AGENT.BAD_RESPONSE", "One CommandCenter returned HTTP " + r.statusCode(), "Check One CommandCenter's address in the runner's settings and that the runner can reach it (network, proxy, firewall)."); }

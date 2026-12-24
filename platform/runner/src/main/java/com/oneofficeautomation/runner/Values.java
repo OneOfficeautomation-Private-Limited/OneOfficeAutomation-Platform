@@ -47,6 +47,7 @@ public final class Values {
         if (v instanceof BigDecimal) return "Number";
         if (v instanceof Boolean) return "Boolean";
         if (v instanceof List) return "List";
+        if (v instanceof Map<?, ?> m && m.get("columns") instanceof List && m.get("rows") instanceof List) return "Table";   // RU-043: not "Dictionary"
         if (v instanceof Map) return "Dictionary";
         if (v instanceof SecureString) return "Credential";
         if (v instanceof LocalDateTime) return "DateTime";
@@ -420,7 +421,7 @@ public final class Values {
      */
     public static String safeRepr(Object v, java.util.Collection<String> secrets) {
         String s = JsonLite.write(toDisplay(v));
-        if (secrets != null) for (String sec : secrets) if (sec != null && !sec.isEmpty()) s = s.replace(sec, SecureString.MASK);
+        s = com.oneofficeautomation.sdk.SecretMask.apply(s, secrets);   // RU-019
         return s.length() <= 200 ? s : s.substring(0, 197) + "...";
     }
 

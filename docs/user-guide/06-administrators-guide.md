@@ -1,7 +1,7 @@
 # Administrator's guide
 
 **Audience:** administrators of One CommandCenter: the people who set it up, give people access, keep secrets safe,
-manage licences and answer to auditors.
+manage licenses and answer to auditors.
 
 **You need:** the **Administrator** role, or a custom role with the permissions named in each section. The
 administrator-only permissions are `repo.production`, `repo.approve`, `repo.permissions`, `lifecycle.export`,
@@ -24,9 +24,9 @@ the yearly goal in **Business > Value**).
 10. [The agent repository: folders, approvals, Git and policies](#10-the-agent-repository-folders-approvals-git-and-policies)
 11. [Templates](#11-templates)
 12. [Settings](#12-settings)
-13. [Licences and seats](#licences-and-seats)
-14. [Audit Trail](#14-audit-trail)
-15. [AI: model connections, Prompt Skills and AI governance](#15-ai-model-connections-prompt-skills-and-ai-governance)
+13. [Licenses and seats](#licenses-and-seats)
+14. [Audit trail](#14-audit-trail)
+15. [AI: model connections, Prompt skills and AI governance](#15-ai-model-connections-prompt-skills-and-ai-governance)
 16. [Languages](#16-languages)
 17. [If it goes wrong](#17-if-it-goes-wrong)
 18. [Related guides](#related-guides)
@@ -34,7 +34,7 @@ the yearly goal in **Business > Value**).
 ## 1. Before you go live
 
 The [Install and set up checklist](17-install-and-set-up-checklist.md) walks through the same ground in four phases:
-**Server** (install, database, HTTPS and the public address, licence), **People and runners**, **Developers and AI**
+**Server** (install, database, HTTPS and the public address, license), **People and runners**, **Developers and AI**
 (OneAgentStudio and the browser extension, an AI model, and the optional DocFlow and OneChat steps), and **First run**.
 Each step says what to do and how to tell it is done. (Until 16 Dec 2026 it was a page in the console, Setup > Install
 and set up; the console now has only Build, Run, Manage and Monitor.)
@@ -51,7 +51,7 @@ A checklist for a production One CommandCenter:
    `ooa service install --mode control-room --data D:\OOA\cr --port 8720` (`--mode server` adds Studio; a service has no
    desktop, so no built-in runner). Manage it with `ooa service start|stop|status|uninstall` or in Windows Services; it
    restarts by itself after a failure. Its log is `<data>\logs\service-<mode>.log`.
-2. **Move to SQL Server** (needed before a licence can be installed):
+2. **Move to SQL Server** (needed before a license can be installed):
    `ooa db configure`, `ooa db set-password`, `ooa db set-password --setup`, `ooa db init`, and, to keep evaluation
    data, `ooa db copy --from "<old data folder>"`. Details in [Databases](../infrastructure/05-databases.md). Setup can do it in one go
    with `-DbServer SQL01 -DbPasswordEnv OOA_APP_PW -DbSetupPasswordEnv OOA_SETUP_PW`.
@@ -66,7 +66,7 @@ A checklist for a production One CommandCenter:
 6. Set the **Public address of One CommandCenter** in Settings (needed for single sign-on redirects).
 7. Set up backups, e-mail, password rules and two-step sign-in in **Settings** (section 12). Give the install an
    **Environment name** (for example *Production*, in red) so nobody mistakes it for a test install.
-8. Install the licence and give out seats (section 13).
+8. Install the license and give out seats (section 13).
 
 ### HTTPS and network access
 
@@ -129,9 +129,9 @@ of users.
 | Built-in role | Id | Can |
 | --- | --- | --- |
 | Administrator | `admin` | Everything |
-| Agent builder | `bot_creator` | View, check in and delete agents; start and stop runs; manage schedules, triggers, work queues, Agent APIs and Prompt Skills; own vault folders; view runners, shared values and Operations |
-| Agent operator | `bot_runner` | View agents, start and stop runs, work on work queue items; view runners, schedules, triggers, shared values, Operations and Prompt Skills |
-| Viewer | `viewer` | Read only: agents, runs, runners, schedules, triggers, shared values, work queues, Operations, Prompt Skills |
+| Agent builder | `bot_creator` | View, check in and delete agents; start and stop runs; manage schedules, triggers, work queues, Agent APIs and Prompt skills; own vault folders; view runners, shared values and Operations |
+| Agent operator | `bot_runner` | View agents, start and stop runs, work on work queue items; view runners, schedules, triggers, shared values, Operations and Prompt skills |
+| Viewer | `viewer` | Read only: agents, runs, runners, schedules, triggers, shared values, work queues, Operations, Prompt skills |
 
 ### Make a custom role
 
@@ -399,7 +399,7 @@ user the run runs as (its run-as user, or whoever started it), the same rules as
 | An attribute that is each person's own | Any member of the vault folder, consumers included: their own value is stored, as **Save mine** does |
 
 Folders linked to a company vault are not written; change the value there. The value must come from the vault or
-another Credential, never typed text. Every save, and every refusal, is in the Audit Trail as `credential.set` with
+another Credential, never typed text. Every save, and every refusal, is in the Audit trail as `credential.set` with
 the runner, run, agent and run's user, never the value.
 
 **Check credential expiry** (`ooa.vault`) tells an agent the expiry date, the days left and whether it has expired;
@@ -443,7 +443,7 @@ use; turning it off removes everyone's own values.
 
 Agents can change an existing shared value with **Set shared value** (`ooa.global_values`) when the user the run runs
 as has `globals.manage` (Manage shared values); the value must fit the shared value's type. Agents never create or
-delete shared values. Each change is in the Audit Trail as `global.set` with the runner, run, agent and run's user.
+delete shared values. Each change is in the Audit trail as `global.set` with the runner, run, agent and run's user.
 A person's or team's own value still wins for their runs.
 
 **Manage > Connections** (change `globals.manage`): a connector's address and sign-in, kept once and chosen by name on
@@ -461,7 +461,7 @@ per line; empty offers every tool and the list marks it **Every tool**, so list 
 need approval** (one per line, or tick that all need it; for an A2A agent, each message), and a **Description**.
 **Test connection** connects with the token and shows the server's tools (press **Use these tools** to take them as
 the list) or the agent's card. Switch an entry off from its **⋯** menu to stop every step that names it at once,
-without deleting it. Every change and test is in the Audit Trail.
+without deleting it. Every change and test is in the Audit trail.
 
 ## 9. Toolkits
 
@@ -488,12 +488,19 @@ ooa toolkit inspect --jar billing.jar
 
 1. **Trusted publishers**: enter the **Publisher** and paste the contents of its `.pub` file as **Public key**, then
    **Trust publisher**.
-2. **Upload toolkit**: choose the signed jar (10 MB at most). It is refused when unsigned, signed by an untrusted or
-   different key, using a product toolkit's id or another publisher's id, or reusing a version number with other
-   contents.
-3. **Your toolkit versions** lists uploaded versions with their SHA-256; **Delete…** removes one unless it is the
-   only one and agents use it. **Stop trusting…** in **Trusted publishers** removes a publisher once none of its
-   versions are left.
+   Trusting a different key for a publisher already trusted asks first and shows both key fingerprints; versions
+   already installed keep the key they were checked with.
+2. **Upload toolkit**: choose the signed jar (10 MB at most). The signature covers every file in the jar and is checked
+   before any of the toolkit's code is loaded. The jar is refused when unsigned, changed after signing, signed by an
+   untrusted or different key, signed in the old format (sign it again with this release's `ooa toolkit sign`), using a
+   product toolkit's id or another publisher's id, or reusing a version number with other contents. A new version does
+   not become the default: agents that ask for no version keep the default until you set another.
+3. **Your toolkit versions** lists uploaded versions with the default, how many agents use each, re-sign recommended
+   (signed in the old format, installed before 22 Dec 2026) and their SHA-256. **Set as default** promotes a version.
+   **Delete…** is refused while an agent's latest or live version needs the version and no other installed version meets
+   its range; when agents would move to another version, they are named and you confirm. **Unused only** and **Delete
+   unused** clean up versions no agent uses (the default and the newest are kept). **Stop trusting…** in **Trusted
+   publishers** removes a publisher once none of its versions are left.
 
 ### Toolkits from the store
 
@@ -512,7 +519,7 @@ whether the **Publisher here** is trusted, and the versions **Installed here**.
 
 A toolkit marked **Needs … or later** is made for a newer product version: upgrade first. The list itself is read
 over HTTPS through the outbound rules (allowed addresses and proxy); the jar's signature, not the list, is what is
-trusted. Every trust and upload is in the Audit Trail.
+trusted. Every trust and upload is in the Audit trail.
 
 Several versions stay installed side by side; agents get the newest version their range allows. Runners check each
 jar's checksum and signature before loading it (`RUN.TOOLKIT_LOAD` otherwise). A trusted publisher's code runs with
@@ -523,20 +530,27 @@ the runner's rights: trust only code you would install yourself.
 The agent repository is the **Public** tab of **Build > Agents**; builders use it daily (see
 [15 Publishing](15-publishing-to-command-center.md)). Administrator tasks:
 
-- **Folder permissions** (needs `repo.permissions`): choose a folder, press **Folder permissions**, add roles
-  (or **Everyone**) or users with **View (see, export)**, **Run (also run and schedule)**, **Edit (also check out,
+- **Folder permissions** (needs `repo.permissions`): choose a folder, press **Folder permissions**, pick people, teams
+  or roles (or **Everyone**) and give them **View (see, export)**, **Run (also run and schedule)**, **Edit (also check out,
   check in, delete)** or **Manage (also live version and labels)**. The nearest folder with permissions decides; a
   folder with permissions shuts out everyone it does not name; folder access never grants what the role does not
-  allow.
+  allow. If someone else saved the list while you were changing it, yours is not stored: press **Load the list again**
+  and make your change on the current list.
+- **Import** needs a Developer or Citizen Developer seat for the person importing while a license is in force, as
+  check-in does. With **Promote**, that person is the owner of the API key on the other One CommandCenter.
 - **Approval before production** (Settings > Agents and repository): a version then goes live only after a second person with
   `repo.approve` approves it. Requests appear under **Production approvals (n waiting)**, with **Approve**, **Reject**
-  and **Withdraw**; nobody decides their own request.
+  and **Withdraw**; nobody decides their own request, nor a version they checked in. In a small team, switch on
+  **Authors may approve their own version** for the second. An approver needs to see the agent's folder.
 - **Make live** on an agent's **Versions** tab (needs `repo.production`) picks the live production version directly when
-  approval is off.
+  approval is off. The same right is needed to replace a live version at check-in or import; builders without it add the
+  version and ask you to make it live. To let a team lead do this, give their role **Put versions in production**, or
+  turn on **Approval before production**.
 - **Export / promote** and **Import** (need `lifecycle.export` and `lifecycle.import`) move agents between Command
-  Centers as checked bundles. To stop agents being promoted anywhere but your own test and production installs, list
-  their addresses in **Settings > Agents and repository > Promote agents only to** (separated by commas). Any other
-  address is then refused (`CR.TARGET_NOT_ALLOWED`) and the attempt is recorded in the Audit Trail.
+  Centers as checked bundles. Before anyone can promote, list the addresses of your other installs in **Settings >
+  Agents and repository > Promote agents only to** (separated by commas, starting with https; only one on this computer
+  may start with http). People then choose from that list. While it is empty nothing can be promoted, and any other
+  address is refused (`CR.TARGET_NOT_ALLOWED`) and the attempt is recorded in the Audit trail.
 - **Delete** on an agent is refused while a schedule, trigger, work queue or API task uses it; the message names
   them (for example "API task Invoice lookup"). Change or delete those first.
 - **Deleted agents** brings deleted agents back (**Recover**).
@@ -553,6 +567,11 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
   nothing. Studio reads the setting when it signs in to One CommandCenter (and at once when it runs inside One
   CommandCenter, with `ooa server`); on its own it uses the answer of its last sign-in. A builder can also start
   Studio with `ooa studio --no-agents-md`.
+- **Keep a draft of unsaved changes after** (Settings > Agents and repository > Studio; 5 seconds by default, 0 to
+  600): OneAgentStudio keeps a draft of unsaved work on the builder's own computer this long after a change, and offers
+  it when the item is opened again. **0** switches drafts off; the last 20 saves of each item are kept in any case.
+  Drafts are not encrypted, like the agents in the workspace, so switch them off only where unsaved work may not be
+  written to disk. Studio reads the setting each time it opens.
 
 ### Policies: code analysis and AI guardrails
 
@@ -640,7 +659,7 @@ who make and change policies.
 3. On the **Folders** tab, choose a folder and press **Add folder** for each folder the policy applies to. Folders below
    them follow it too.
 4. Press **Create policy** (or **Save changes** later). It is used from the next check-in, analysis or run; every
-   change is recorded in the Audit Trail.
+   change is recorded in the Audit trail.
 
 **See what an AI guardrails policy did.** Open a saved AI guardrails policy and choose its **What it stopped** tab.
 Pick a period (the last 7, 30 or 90 days, or the last year). It shows:
@@ -673,7 +692,7 @@ that address on another computer and use **Manage > Upload a catalogue file**.
 - **Update available** means the catalogue has a newer version than the one installed here (the **Status** filter can
   show only those). **Update to …** installs it into the folder the template went to, as new versions of its agents.
   The live versions do not change: check the new versions in Build > Agents, then make them live. Each install and
-  update is in the Audit Trail.
+  update is in the Audit trail.
 
 ## 12. Settings
 
@@ -683,38 +702,48 @@ own:
 1. Click a section, or type in **Find a setting** to search every section by name, hint or setting key (for example
    `password_min_length`).
 2. Change the values. A changed row shows what it was, and a bar appears with the number of changes.
-3. Press **Save** *section* in the bar, or **Undo changes**. Every change is recorded in the Audit Trail.
+3. Press **Save** *section* in the bar, or **Undo changes**. Every change is recorded in the Audit trail.
 
 The **i** after the page title, after each section and after each group opens help on every setting. The buttons that
 test something (**Send a test e-mail** and the like) use the saved settings, so save first.
+
+Only people with `settings.manage` can read the settings. A change that weakens protection (two-step sign-in off or
+for fewer roles, account lockout off, the address allow-list cleared, syslog or SIEM forwarding cleared, webhooks to
+private or plain-http addresses allowed) asks you to confirm: the dialog says what the change exposes and asks for your
+password (with single sign-on, a sign-in in the last 15 minutes). The other administrators are told in the bell and,
+when mail is set up, by e-mail; the audit trail records `settings.guarded_change`.
+
+**History** under each setting lists its earlier values from the audit trail (when, who, was, became), with **Put back**
+and **Reset to default**. **Export settings** saves the settings to a file and **Import settings…** applies such a file
+from another environment: it lists the changes first, and never imports this install's own address and folders.
 
 | Section | Group | What you set |
 | --- | --- | --- |
 | **General** | For everyone | **Announcement** (a banner for everyone); **Public address** of One CommandCenter (for sign-in redirects and links in e-mails) |
 | | This environment | **Environment name** (for example *Development*, *Test* or *Production*) and **Environment colour** (blue, green, amber, red or grey), shown in the top bar and on the sign-in page so nobody changes production by mistake; **Time zone for new schedules** (such as `Asia/Kolkata`; empty: each person's own; existing schedules keep theirs) |
-| | Limits | **Largest upload** (25 MB by default; limits files sent inside requests, such as Excel work items or licences); **Work queue check interval** |
+| | Limits | **Largest upload** (25 MB by default; limits files sent inside requests, such as Excel work items or licenses); **Work queue check interval** |
 | | Value of automation | **Minutes saved per successful run** (for agents without their own), **Cost of an hour of the manual work** and **Currency**, used by **Monitor > Overview > Status** and **Business > Value** |
 | | Store and templates | **Store address** (empty: the ONEOFFICEAUTOMATION store; `off`: none; section 9) and **Template catalogue** (empty: the store's; `off`: none; section 11) |
 | | Help links | **Documentation address** and **Video address**: where every Docs and Video link in the product points. Point them at the company's own copy when this server has no internet. Empty: the product's own sites. **How links are made**: **Link service** (the default) sends each link to the documentation site, which opens the right page or video, or a Coming soon page for anything not there yet, so links are corrected there without updating this product; **Direct addresses** adds each page's path (and, for documentation, the version) to the addresses, for a copy without the link service. **Video opens in**: a new tab (the default), or a panel beside the page (direct addresses only). Links for single pages can also be changed without a restart in `<data>/config/help-links.json` (see `docs/architecture/help-links.md`). **Release notes address**, **Support address** and **Feedback address**: where **Help > Release notes**, **Get support** and **Send feedback** go. Empty: the product's release page for this version, its support site and the support site's request form. Type a company's own web address, or `off` to hide the item (for example on a server with no internet) |
 | **Sign-in and security** | | Sessions, passwords, lockout, the sign-in page, API keys, two-step sign-in, network and built-in roles (sections 3, 5 and 6) |
 | **Single sign-on** | | OpenID Connect, SAML 2.0, Active Directory or LDAP, groups to roles and SCIM provisioning (section 5) |
-| **Runner Machines** | Updates and secrets | **Update runners automatically**, **Give runners a new secret every** (days), **Remove temporary runners after** (hours without contact) |
+| **Runner machines** | Updates and secrets | **Update runners automatically**, **Give runners a new secret every** (days), **Remove temporary runners after** (hours without contact) |
 | | Limits | **Take no new work above this CPU use** and **... memory use** (%) |
 | | Registration and connections | **New runners may register** (off: registration keys stop working until it is on again; runners already registered keep working); **Runners connect only over HTTPS** (set up HTTPS first; this computer's own runner always may) |
 | | Runs, triggers and work queues | **Refuse runs for a runner that is offline** (off: the run waits until the runner is back; runs for a pool still go to any online runner of the pool); **Stop a run after** a number of hours (1 to 168, 24 by default; the run fails with `RUN.TIMEOUT`; runners older than this release ignore it and keep 24 hours); **Switch a trigger off after** a number of failed runs in a row (the reason is shown on Triggers; 0 = never), **Only when failing for at least** a number of days (a grace period: the trigger is switched off only when the first of those failed runs was at least that long ago; 0 = no wait, 30 at most); **Mark work items abandoned after** a number of hours in progress (they are marked failed, so they can be retried; 0 = never) |
-| | Screens | **Pictures of a runner's screen** (administrators may ask for one, each recorded in the Audit Trail); **Screenshots when a step fails** (switch it off where screens show private data; the run log then says no picture was taken) |
+| | Screens | **Pictures of a runner's screen** (administrators may ask for one, each recorded in the Audit trail); **Screenshots when a step fails** (switch it off where screens show private data; the run log then says no picture was taken) |
 | | Run window | The small window a runner shows on its screen while an agent runs: **Show the run window** (never for headless runs), **Size** (Small, Medium, Large), **Start minimised** (as a tab at the screen edge), **Pause and Stop on the window**, and **People may choose for one run** (Run now then offers As in Settings, Hidden, Small, Medium or Large) |
 | **Agents and repository** | Rules | **Approval before production**, **Block programs and scripts in uploads**, **Promote agents only to** (section 10) |
 | | Git copy | Section 10 |
 | | Files | **Shared folder for repository files**, for several nodes (for example `\\fileserver\ooa\repo-files`) |
-| | Studio | **AGENTS.md for coding assistants** (section 10) |
+| | Studio | **AGENTS.md for coding assistants** and **Keep a draft of unsaved changes after** (section 10) |
 | **Document Automation** | DocFlow service | **Start with One CommandCenter** (on by default: DocFlow installed on this server starts and stops with One CommandCenter), **DocFlow address** (empty: `http://127.0.0.1:8085`) and **Service token** (a vault reference). See [Document Automation](../DOCUMENT_AUTOMATION.md) |
-| **AI assistants** | Studio assistant | **Model**, **Models people may choose**, **Creativity**, **Longest answer**, **Answer language**, **Company instructions**, **Prompt Skills it may use**, **People may add their own instructions**. Used while Studio is signed in to One CommandCenter. See [AI in agents](13-ai-in-agents.md#9-the-studio-assistant) |
+| **AI assistants** | Studio assistant | **Model**, **Models people may choose**, **Creativity**, **Longest answer**, **Answer language**, **Company instructions**, **Prompt skills it may use**, **People may add their own instructions**. Used while Studio is signed in to One CommandCenter. See [AI in agents](13-ai-in-agents.md#9-the-studio-assistant) |
 | | One Chat | **Engine** (**Built in**, or the separate **OneChat service** with its address and service token, and a line showing whether it works with this release), the same, plus **How chat understands requests**, **A different mode for some roles**, **Tools and permissions** (Always, Ask first or Never for reading runs, running agents, and administration look-ups, changes and high-impact changes; administration is Never at first), **Runner or runner pool id** and **Who approves high-impact (R3) requests**. See [One Chat](16-one-chat.md#6-for-administrators-set-one-chat-up). People adjust their model, language and own instructions in **My account › AI assistants** |
 | | Outside assistants (MCP) | **Company sign-in token audience** and **Scope the token must carry**; **Agents offered as tools** (paths, or `*`), **Document Automation tools**; **Runner or runner pool id**, **Wait for a result**, **Runs per person** (an hour; 0 = no limit). Assistants connect to `/api/mcp` with a person's API key or a company sign-in token |
-| **E-mail, proxy and SIEM** | E-mail | **Outgoing mail server**, **Port**, **Security** (STARTTLS, SSL/TLS, None on a trusted network only), **Mail account**, **Mail account password** (a vault reference), **Sender address**, **Also send licence reminders to**; **Send a test e-mail** |
+| **E-mail, proxy and SIEM** | E-mail | **Outgoing mail server**, **Port**, **Security** (STARTTLS, SSL/TLS, None on a trusted network only), **Mail account**, **Mail account password** (a vault reference), **Sender address**, **Also send license reminders to**; **Send a test e-mail** |
 | | Notifications | **E-mail people when a run they started fails** (the person who started it, or who made its schedule, gets the agent, the reason and a link); **E-mail people when a workflow gives them a task** (forms and approvals; a task for a role goes to each person in it, tasks for everyone stay in the inbox only). People need an e-mail address on their account |
-| | Approvals outside the Task inbox | **Approve and reject from e-mail, Teams and phone** (off at first; needs the **Public address**): each person a task is given to gets their own Approve and Reject links, signed by One CommandCenter. A link opens a page that asks to confirm, so a mail scanner that opens links decides nothing, and the task is decided as that person with the inbox's own checks (`task.link_used` in Audit Trail). **Links work for** (1 to 720 hours, 72 at first). **Teams channel webhook**: a vault reference to the address of a Teams Workflows webhook ("Post to a channel when a webhook request is received"), which must be https://; each new form or approval posts an Adaptive Card there, with Approve and Reject when the task is for one person. **Push server for phones**: an ntfy server (ntfy.sh, or one on your own network) and its token, when it needs one; people turn phone notifications on themselves under their account menu. **Send a test Teams card** checks the channel |
+| | Approvals outside the Task inbox | **Approve and reject from e-mail, Teams and phone** (off at first; needs the **Public address**): each person a task is given to gets their own Approve and Reject links, signed by One CommandCenter. A link opens a page that asks to confirm, so a mail scanner that opens links decides nothing, and the task is decided as that person with the inbox's own checks (`task.link_used` in Audit trail). **Links work for** (1 to 720 hours, 72 at first). **Teams channel webhook**: a vault reference to the address of a Teams Workflows webhook ("Post to a channel when a webhook request is received"), which must be https://; each new form or approval posts an Adaptive Card there, with Approve and Reject when the task is for one person. **Push server for phones**: an ntfy server (ntfy.sh, or one on your own network) and its token, when it needs one; people turn phone notifications on themselves under their account menu. **Send a test Teams card** checks the channel |
 | | Proxy | **Proxy for outgoing connections** and **Reach these directly**, for One CommandCenter's own connections (single sign-on, Git, AI, external vaults). Runners have their own proxy (`ooa agent network`) |
 | | SIEM | **Syslog target** (`host:port`) and **Syslog protocol** (UDP or TCP); **HTTPS collector** (an address that takes every audit entry as JSON, such as Splunk's HTTP Event Collector, Microsoft Sentinel, Elastic or QRadar), **Collector token** (a vault reference) and **Collector sign-in** (**Bearer token** or **Splunk HTTP Event Collector**). **Send a test syslog message** and **Send a test SIEM entry** check them |
 | **Data retention and backups** | Keep history | **Keep step logs for**, **Keep runs for**, **Keep audit entries for** (at least 90 days, older ones archived to `audit-archive`), **Keep AI call records for**, **Keep feedback on AI answers for** (365 days at first), **Keep finished work-queue items for**, **Keep runners' CPU and memory history for** (90 days at first), **Keep trigger history for** (each time a trigger fired, shown on its History tab; 90 days at first) (0 = always); **Remove old runs now…** asks first, and uses the saved numbers |
@@ -727,23 +756,23 @@ screenshots on, nothing refused or switched off), so an upgrade changes nothing 
 Backups from the command line: `ooa backup now`, `ooa backup list`, and with the server stopped
 `ooa backup restore FILE` (`--replace` to overwrite). Restore refuses a backup made with another vault key.
 
-## Licences and seats
+## Licenses and seats
 
-**Manage > Licenses** (shown with `users.manage` or `settings.manage`; installing a licence needs
+**Manage > Licenses** (shown with `users.manage` or `settings.manage`; installing a license needs
 `settings.manage`, ticking seats needs `users.manage`).
 
-### Install a licence
+### Install a license
 
 1. Make sure One CommandCenter runs on SQL Server (or PostgreSQL). On the built-in database the page shows the
    **Move to Microsoft SQL Server before licensing** steps instead of the install form.
-2. Copy the **Install id of this One CommandCenter** (`OOA-XXXX-XXXX-XXXX-XXXX`). A licence issued for it works only
+2. Copy the **Install id of this One CommandCenter** (`OOA-XXXX-XXXX-XXXX-XXXX`). A license issued for it works only
    here.
-3. Ask for the licence in the licenses portal (https://licenses.oneofficeautomation.com): **Licences > Create a
-   licence** walks you through the customer, what you need, the edition, the seats and the dates; paste the install
-   id on the dates step. For a renewal or more seats, open the licence there and choose **Renew or change**. Your
-   partner or the licence team can also ask for it for you.
+3. Ask for the license in the licenses portal (https://licenses.oneofficeautomation.com): **Licenses > Create a
+   license** walks you through the customer, what you need, the edition, the seats and the dates; paste the install
+   id on the dates step. For a renewal or more seats, open the license there and choose **Renew or change**. Your
+   partner or the license team can also ask for it for you.
 4. The request's progress page shows Sent, Approved, Signed and Downloaded, and you get an e-mail when it is
-   approved. Once it is signed, download the `.lic` file from that page or from the licence's page; its SHA-256 is
+   approved. Once it is signed, download the `.lic` file from that page or from the license's page; its SHA-256 is
    shown there. Check it if you like with `bin\ooa.bat license show yourfile.lic`.
 5. Under **Install a license**, choose the **License file** (or paste its text) and press **Install license**.
    Installing ends the evaluation. A renewal or a file with more seats replaces the old one; seats already given stay.
@@ -766,7 +795,7 @@ The **Seats** card shows each type's use; the **Usage** card shows seats in use 
 with **Since**, **Last active** and **Runs (30 days)**. A seat unused for 30 days is marked **idle**: a candidate to
 take back. **Export CSV** downloads the list.
 
-### Licence states
+### License states
 
 | State on the page | Effect |
 | --- | --- |
@@ -779,9 +808,9 @@ take back. **Export CSV** downloads the list.
 Once e-mail is set up, administrators with an e-mail address (and the extra addresses in Settings) get reminders at 30,
 15, 7, 3, 2 and 1 days, and when it expired.
 
-## 14. Audit Trail
+## 14. Audit trail
 
-**Manage > Audit Trail** (needs `audit.view`). Every sign-in, change, run, credential use, task and
+**Manage > Audit trail** (needs `audit.view`). Every sign-in, change, run, credential use, task and
 workflow event is recorded and hash-chained.
 
 - Search with **Search everything**, **Who**, **Action** (a prefix such as `repo.` or an exact action like
@@ -796,7 +825,7 @@ workflow event is recorded and hash-chained.
   so deleting the newest records is found too.
 
 For a summary (who acted, sign-ins and failed sign-ins, what failed or was refused, the busiest day) open
-**Monitor > Operations > Audit**; its **Open in Audit Trail** brings you back here with the same filters.
+**Monitor > Operations > Audit**; its **Open in Audit trail** brings you back here with the same filters.
 To keep a copy outside One CommandCenter, forward every entry to your SIEM by syslog or HTTPS (section 12).
 
 ### Event subscriptions: events and run logs to other systems
@@ -821,7 +850,7 @@ events never hold up a run.
 
 Receivers must be `https://` addresses on the public internet. For a test system or a receiver inside your own
 network, switch on **Settings > E-mail, proxy and SIEM > Event subscriptions > Allow plain http:// receivers** or **Allow receivers
-in private networks**. Every change is in the Audit Trail.
+in private networks**. Every change is in the Audit trail.
 
 ### Metrics for Prometheus and OpenTelemetry
 
@@ -831,9 +860,9 @@ receiver at `https://<One CommandCenter>/metrics` with the token as a bearer tok
 node. The figures and a scrape example are in
 [Monitoring, logging and troubleshooting](../infrastructure/11-monitoring-logging-and-troubleshooting.md#2-health-endpoints).
 
-## 15. AI: model connections, Prompt Skills and AI governance
+## 15. AI: model connections, Prompt skills and AI governance
 
-**Manage > Model Connections** (needs `connections.manage`):
+**Manage > Model connections** (needs `connections.manage`):
 
 1. **New connection**: **Name**, **Provider** (OpenAI, Azure OpenAI, Anthropic, Amazon Bedrock, Google Vertex AI,
    Amazon SageMaker endpoint, Hugging Face, OpenAI-compatible), **Model**, **Type** (standard or fine-tuned),
@@ -856,7 +885,7 @@ node. The figures and a scrape example are in
    connection's roles may not use; deleting a connection that others fall back to is refused with their names.
 5. **Test connection** sends one tiny request with the key from the vault (audited). **Save connection**.
 
-**Build > Prompt Skills**: reviewed prompt templates. People with `skills.all` can mark a skill as a **Template** and
+**Build > Prompt skills**: reviewed prompt templates. People with `skills.all` can mark a skill as a **Template** and
 change anyone's skills.
 
 **Monitor > AI governance** (needs `audit.view`) shows every AI call over 7, 30, 90 days or a year: calls, tokens, calls
@@ -912,16 +941,16 @@ running an agent in production. Other export formats are not converted yet.
 | --- | --- |
 | Nobody can sign in as administrator | Stop the server, run `ooa reset-admin` (or `--user NAME`), start it and sign in with the printed one-time password |
 | Start-up stops with `CR.DB_UPGRADE_NEEDED` | Stop it, run `ooa db migrate`, start again |
-| Licence refused with `LICENSE.INVALID` | The file was changed; ask for a new one |
-| Licence refused with `LICENSE.OTHER_INSTALL` | It was issued for another install id |
-| Licence refused with `LICENSE.DB_REQUIRED` | Move to SQL Server first |
+| License refused with `LICENSE.INVALID` | The file was changed; ask for a new one |
+| License refused with `LICENSE.OTHER_INSTALL` | It was issued for another install id |
+| License refused with `LICENSE.DB_REQUIRED` | Move to SQL Server first |
 | Single sign-on fails | Check the **Public address**, the redirect address registered with the provider, and the client secret's vault reference |
 | A directory user cannot sign in: `LDAP.NO_ROLE` | They are in no group listed in **Groups to roles**. Add the group, or add them to a listed group. **Test the directory** shows their groups |
 | Directory sign-in fails with `LDAP.UNREACHABLE` | No domain controller answered over `ldaps://`. Check **Directory addresses**, the network, and that Java trusts the controllers' certificate |
 | The identity provider's SCIM sync reports a name already taken (409) | A local account already has that user name; SCIM never takes over local accounts. Rename one of them |
-| A new runner cannot register: `CR.REGISTRATION_CLOSED` | Switch on **New runners may register** in Settings > Runner Machines |
+| A new runner cannot register: `CR.REGISTRATION_CLOSED` | Switch on **New runners may register** in Settings > Runner machines |
 | Runners are refused with `CR.HTTPS_REQUIRED` | **Runners connect only over HTTPS** is on: point the runners at the `https://` address ([07 Runner guide](07-runner-guide.md)) |
-| Promotion is refused with `CR.TARGET_NOT_ALLOWED` | The target is not in **Promote agents only to**; add it there if it is right |
+| Promotion is refused with `CR.TARGET_NOT_ALLOWED` | The target is not in **Promote agents only to**; add it there if it is right. An empty list allows no address |
 | An AI step stops with `AI.MODEL_NOT_ALLOWED` | The folder's AI guardrails policy does not allow that model connection. Tick it in the policy, or change the step |
 | An AI step stops with `AI.REGION_NOT_ALLOWED` | The connection's data region (or a connection with none) is not among the policy's **Allowed data regions**. Give the connection a fallback in an allowed region, or allow its region in the policy |
 | An upload is refused as too large | Raise **Largest upload (MB)** |

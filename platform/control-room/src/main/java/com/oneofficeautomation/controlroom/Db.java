@@ -18,6 +18,23 @@ public final class Db implements AutoCloseable {
     private final Deque<Connection> pool = new ArrayDeque<>();
     private final ThreadLocal<Connection> txConn = new ThreadLocal<>();
     public final boolean postgres, sqlServer, h2;
+    private volatile Boolean anyCase;
+
+    /**
+     * Text taken as written in a LIKE pattern: always write the condition as LIKE ? ESCAPE '!'. Without an ESCAPE the
+     * databases differ (PostgreSQL and H2 take a backslash, SQL Server nothing), and _ matches any character.
+     */
+    public static String likeText(String text) { return text.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "!["); }
+
+    /** The pattern for everything below a folder: "Finance/AP" gives "Finance/AP/%". */
+    public static String likeBelow(String folder) { return likeText(folder) + "/%"; }
+
+    /** Whether this database takes "finance" and "Finance" for the same text (SQL Server's usual collation does). */
+    public boolean ignoresCase() {
+        Boolean b = anyCase;
+        if (b == null) anyCase = b = ((Number) one("SELECT CASE WHEN 'a' = 'A' THEN 1 ELSE 0 END AS n").get("n")).intValue() == 1;
+        return b;
+    }
 
     public Db(String url, String user, String password) { this(url, user, password, 10); }
 
@@ -134,6 +151,9 @@ public final class Db implements AutoCloseable {
 
     public interface Work<T> { T run() throws SQLException; }
 
+    /** Whether this thread is inside a transaction (a nested tx() joins it rather than starting its own). */
+    public boolean inTransaction() { return txConn.get() != null; }
+
     /** Runs work in one transaction; nested calls join it. Any exception rolls everything back. */
     public <T> T tx(Work<T> work) {
         if (txConn.get() != null) { try { return work.run(); } catch (SQLException e) { throw dbError(e); } }
@@ -157,10 +177,56 @@ public final class Db implements AutoCloseable {
         }
     }
 
+    /** Records to write once the change is saved (see {@link #saveAll}); null outside it. */
+    private final ThreadLocal<List<Runnable>> afterSave = new ThreadLocal<>();
+
+    /**
+     * Saves everything the work writes, or nothing when any of it is refused, so a refused form never leaves half of
+     * itself behind. Audit records of the work are written after the commit: the audit has a lock of its own, which must
+     * not wait for a transaction that is still open.
+     */
+    public <T> T saveAll(Work<T> work) {
+        if (afterSave.get() != null) { try { return work.run(); } catch (SQLException e) { throw dbError(e); } }
+        List<Runnable> later = new ArrayList<>();
+        T r;
+        afterSave.set(later);
+        try { r = tx(work); } finally { afterSave.remove(); }
+        for (Runnable l : later) l.run();
+        return r;
+    }
+
+    /** Keeps this for after the commit when a saveAll is going on (true); false: do it now. */
+    boolean afterSave(Runnable r) {
+        List<Runnable> later = afterSave.get();
+        return later != null && later.add(r);
+    }
+
+    private static final java.util.regex.Pattern LONG_COLUMN = java.util.regex.Pattern.compile("(?i)column [\"'](\\w+)(?: [A-Z ]*\\((\\d+)\\))?");
+
+    /** The database names the column a text does not fit in: the person reads which one, in words, and how much fits (L4-07). */
+    static OoaException tooLong(String detail) {
+        java.util.regex.Matcher m = LONG_COLUMN.matcher(detail);
+        if (!m.find()) return new OoaException("CR.BAD_INPUT", "Some of the text is too long to save", "Shorten the name, description or other long text, then save again.");
+        String what = m.group(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        return new OoaException("CR.BAD_INPUT", "The " + what + " is too long to save" + (m.group(2) == null ? "" : ": at most " + m.group(2) + " characters fit"), "Shorten the " + what + ", then save again.");
+    }
+
     private static OoaException dbError(SQLException e) {
         String state = e.getSQLState() == null ? "" : e.getSQLState();
-        if (state.startsWith("23")) return new OoaException("CR.CONFLICT", "The change conflicts with existing data: " + e.getMessage().split("\n")[0], "Refresh and try again.");
-        return new OoaException("CR.DB_ERROR", "Database error: " + e.getMessage().split("\n")[0], "Check that the database is running and reachable; the server log has the full error.");
+        int no = e.getErrorCode();   // SQL Server tells these apart by its error number only
+        String detail = e.getMessage() == null ? "" : e.getMessage().split("\n")[0];
+        // the person gets plain words; the database's own text (its tables, constraints and SQL) goes to the server log
+        if (state.startsWith("23")) {
+            System.err.println("Database refused a change: " + detail);
+            return new OoaException("CR.CONFLICT", state.equals("23505") || no == 2627 || no == 2601 ? "Something with the same name or id already exists" : "The change conflicts with existing data",
+                    "Refresh and try again, or use another name.");
+        }
+        if (state.equals("22001") || no == 2628 || no == 8152) {
+            System.err.println("Database refused a change: " + detail);
+            return tooLong(detail);
+        }
+        System.err.println("Database error: " + detail + " (" + state + " " + no + ")");
+        return new OoaException("CR.DB_ERROR", "The database could not do this", "Check that the database is running and reachable; the server log has the full error.");
     }
 
     private <T> T withConn(Work2<T> w) {
@@ -178,6 +244,10 @@ public final class Db implements AutoCloseable {
         for (int i = 0; i < params.length; i++) {
             Object p = params[i];
             if (p instanceof java.time.Instant t) ps.setTimestamp(i + 1, Timestamp.from(t));
+            // L4-08: a list or record where a text or number is kept is the caller's to correct (the database would answer in its own words)
+            else if (p instanceof Map || p instanceof java.util.Collection) throw new OoaException("CR.BAD_INPUT", "A list or record was sent where a text or a number belongs", "Check the values sent against the API reference, then try again.");
+            // the empty character (code 0) is no text anyone types, and not every database can keep it
+            else if (p instanceof String s && s.indexOf('\0') >= 0) ps.setObject(i + 1, s.replace("\0", ""));
             else ps.setObject(i + 1, p);
         }
     }
@@ -379,7 +449,7 @@ public final class Db implements AutoCloseable {
     /**
      * Version 7: repository files, credential attribute details (description, masked, password fields only), several
      * roles per user and name details, shared values people may change for themselves, runner log level and type,
-     * roles allowed to use a model connection, and Prompt Skills kept in One CommandCenter.
+     * roles allowed to use a model connection, and Prompt skills kept in One CommandCenter.
      */
     private static final String[] SCHEMA_V7 = {
         "CREATE TABLE repo_files (path VARCHAR(400) PRIMARY KEY, size BIGINT NOT NULL, sha256 VARCHAR(64) NOT NULL, content_type VARCHAR(120), created TIMESTAMP NOT NULL, " +
@@ -961,9 +1031,291 @@ public final class Db implements AutoCloseable {
         "CREATE INDEX ai_feedback_path ON ai_feedback (bot_path, ts)",
     };
 
+    /**
+     * Version 58 (run review, 21 Dec 2026): who may run agents as another person (run_as_grants; the owners of today's
+     * schedules and triggers that run as someone keep that right); trigger events whose run could not start, kept to
+     * try again and then set aside (trigger_pending), and a claim so one trigger is checked once at a time
+     * (polling_until); a queue whose agent could not start holds its dispatch for a while and says why.
+     */
+    private static final String[] SCHEMA_V58 = {
+        // run review R7: the run list's Started by filter and the per-schedule lookups read these
+        "CREATE INDEX runs_requested_by ON runs (requested_by, created)",
+        "CREATE INDEX runs_source ON runs (source, status)",
+        // run review R7b: a running run's step progress kept on the run as its events arrive (it was worked out from every event per list read)
+        "ALTER TABLE runs ADD COLUMN progress_total INT",
+        "ALTER TABLE runs ADD COLUMN progress_done INT",
+        "ALTER TABLE runs ADD COLUMN progress_step VARCHAR(200)",
+        "ALTER TABLE runs ADD COLUMN progress_action VARCHAR(200)",
+        "ALTER TABLE runs ADD COLUMN progress_seq BIGINT",
+        // run review S12: overlap takes wait_one and stop_previous (13 characters; it was VARCHAR(10))
+        "ALTER TABLE schedules ALTER COLUMN overlap SET DATA TYPE VARCHAR(20)",
+        "CREATE TABLE run_as_grants (run_as VARCHAR(80) NOT NULL, principal VARCHAR(200) NOT NULL, granted_by VARCHAR(80), granted TIMESTAMP, PRIMARY KEY (run_as, principal))",
+        "INSERT INTO run_as_grants (run_as, principal, granted_by, granted) SELECT DISTINCT run_as, CONCAT('user:', created_by), 'upgrade', CURRENT_TIMESTAMP FROM schedules "
+            + "WHERE run_as IS NOT NULL AND created_by IS NOT NULL AND run_as <> created_by",
+        "INSERT INTO run_as_grants (run_as, principal, granted_by, granted) SELECT DISTINCT t.run_as, CONCAT('user:', t.created_by), 'upgrade', CURRENT_TIMESTAMP FROM triggers t "
+            + "WHERE t.run_as IS NOT NULL AND t.created_by IS NOT NULL AND t.run_as <> t.created_by "
+            + "AND NOT EXISTS (SELECT 1 FROM run_as_grants g WHERE g.run_as = t.run_as AND g.principal = CONCAT('user:', t.created_by))",
+        "CREATE TABLE trigger_pending (id VARCHAR(40) PRIMARY KEY, trigger_id VARCHAR(40) NOT NULL, created TIMESTAMP NOT NULL, event VARCHAR(100000), "
+            + "attempts INT NOT NULL, next_try TIMESTAMP, last_error VARCHAR(2000), status VARCHAR(10) NOT NULL, source VARCHAR(60))",
+        "CREATE INDEX trigger_pending_due ON trigger_pending (status, next_try)",
+        "CREATE INDEX trigger_pending_trigger ON trigger_pending (trigger_id, created)",
+        "ALTER TABLE triggers ADD COLUMN polling_until TIMESTAMP",
+        "ALTER TABLE queues ADD COLUMN dispatch_error VARCHAR(2000)",
+        "ALTER TABLE queues ADD COLUMN dispatch_held_until TIMESTAMP",
+        // run review R3: the pool a run was started on, so Run again uses the pool rather than the runner it got
+        "ALTER TABLE runs ADD COLUMN pool_id VARCHAR(40)",
+        // run review S4: a schedule's latest time without a run, and why (holiday, missed, overlap, could not start)
+        "ALTER TABLE schedules ADD COLUMN last_skipped TIMESTAMP",
+        "ALTER TABLE schedules ADD COLUMN last_skip_reason VARCHAR(300)",
+        // run review Q2: a queue may pause its service-level clock while an item is deferred
+        "ALTER TABLE queues ADD COLUMN sla_pause_deferred BOOLEAN",
+        // run review Q16/Q17: the comment given when a task was completed, or why it was cancelled
+        "ALTER TABLE human_tasks ADD COLUMN task_comment VARCHAR(2000)",
+        // run review S8/S9/S11: a schedule's first and last day, daily window, retry of a failed start, owner told, priority
+        "ALTER TABLE schedules ADD COLUMN starts_on VARCHAR(10)",
+        "ALTER TABLE schedules ADD COLUMN ends_on VARCHAR(10)",
+        "ALTER TABLE schedules ADD COLUMN window_from VARCHAR(5)",
+        "ALTER TABLE schedules ADD COLUMN window_to VARCHAR(5)",
+        "ALTER TABLE schedules ADD COLUMN start_retry_minutes INT",
+        "ALTER TABLE schedules ADD COLUMN start_retries INT",
+        "ALTER TABLE schedules ADD COLUMN notify_failed BOOLEAN",
+        "ALTER TABLE schedules ADD COLUMN priority INT",
+        // run review R19: what a pool does when no runner is free (wait: the run waits on the pool; fail) and how it shares work
+        "ALTER TABLE device_pools ADD COLUMN when_none VARCHAR(10)",
+        "ALTER TABLE device_pools ADD COLUMN distribution VARCHAR(20)",
+        // a run sent to a pool with no free runner waits with no runner yet (SQL Server alters no column an index uses)
+        "DROP INDEX runs_status ON runs",
+        "ALTER TABLE runs ALTER COLUMN device_id DROP NOT NULL",
+        "CREATE INDEX runs_status ON runs (status, device_id)",
+        "CREATE INDEX runs_pool_wait ON runs (pool_id, status)",
+        // run review S10: what a calendar day does to a schedule's run: skip (also on weekend days), or move to the next/previous working day
+        "ALTER TABLE schedules ADD COLUMN calendar_action VARCHAR(20)",
+        // run review S19: a trigger may send its runs to a pool (with its runner as the first choice), or to the run-as person's default runner
+        "ALTER TABLE triggers ADD COLUMN pool_id VARCHAR(40)",
+        "ALTER TABLE triggers ALTER COLUMN device_id DROP NOT NULL",
+        // run review S21: at most this many runs at once, duplicates ignored, events gathered into one run, hours it starts runs in
+        "ALTER TABLE triggers ADD COLUMN max_running INT",
+        "ALTER TABLE triggers ADD COLUMN dedupe_minutes INT",
+        "ALTER TABLE triggers ADD COLUMN dedupe_field VARCHAR(120)",
+        "ALTER TABLE triggers ADD COLUMN batch_seconds INT",
+        "ALTER TABLE triggers ADD COLUMN active_from VARCHAR(5)",
+        "ALTER TABLE triggers ADD COLUMN active_to VARCHAR(5)",
+        "ALTER TABLE triggers ADD COLUMN time_zone VARCHAR(60)",
+        "ALTER TABLE trigger_firings ADD COLUMN dedupe_key VARCHAR(64)",
+        "CREATE INDEX trigger_firings_dedupe ON trigger_firings (trigger_id, dedupe_key)",
+        // run review S22: the replaced webhook secret still works until this time
+        "ALTER TABLE triggers ADD COLUMN old_secret_hash VARCHAR(64)",
+        "ALTER TABLE triggers ADD COLUMN old_secret_until TIMESTAMP",
+        // run review Q9: who last changed an item, and what happened to each item (besides its runs)
+        "ALTER TABLE queue_items ADD COLUMN updated_by VARCHAR(80)",
+        "CREATE TABLE queue_item_events (id VARCHAR(40) PRIMARY KEY, item_id VARCHAR(40) NOT NULL, queue_id VARCHAR(40) NOT NULL, at TIMESTAMP NOT NULL, actor VARCHAR(120), "
+            + "action VARCHAR(40) NOT NULL, detail VARCHAR(2000))",
+        "CREATE INDEX queue_item_events_item ON queue_item_events (item_id, at)",
+        // run review Q10: per queue, at most this many runners, its share when queues wait for the same runners, hours it starts items in;
+        // per item, a deadline that raises it to the front when near
+        "ALTER TABLE queues ADD COLUMN max_runners INT",
+        "ALTER TABLE queues ADD COLUMN share_weight INT",
+        "ALTER TABLE queues ADD COLUMN window_from VARCHAR(5)",
+        "ALTER TABLE queues ADD COLUMN window_to VARCHAR(5)",
+        "ALTER TABLE queues ADD COLUMN time_zone VARCHAR(60)",
+        "ALTER TABLE queues ADD COLUMN deadline_minutes INT",
+        "ALTER TABLE queue_items ADD COLUMN deadline TIMESTAMP",
+        // run review Q18/Q20: a task's priority (from its workflow step), and whose task it was when a delegate sees it
+        "ALTER TABLE human_tasks ADD COLUMN priority INT",
+        // run review Q22/Q24: a step may forbid acting on someone else's task, and may turn off taking a shared task when it is opened
+        // run review Q12: items are found by their reference without reading the whole queue
+        "CREATE INDEX queue_items_ref ON queue_items (queue_id, reference)",
+        // run review Q13: each queue's list of exception and defer reasons; the reason an item failed or was deferred for
+        "ALTER TABLE queues ADD COLUMN exception_reasons VARCHAR(2000)",
+        "ALTER TABLE queues ADD COLUMN defer_reasons VARCHAR(2000)",
+        "ALTER TABLE queue_items ADD COLUMN reason VARCHAR(200)",
+        // run review S12: how late a due time may be before it counts as missed (minutes; empty: 15)
+        "ALTER TABLE schedules ADD COLUMN missed_grace_minutes INT",
+        "ALTER TABLE human_tasks ADD COLUMN others_may_act INT",
+        "ALTER TABLE human_tasks ADD COLUMN take_on_open INT",
+        // run review R31: custom roles that could see runners keep seeing environment locks, now its own permission
+        "UPDATE roles SET permissions = CONCAT(permissions, ',locks.view') WHERE CONCAT(',', permissions, ',') LIKE '%,devices.view,%' AND CONCAT(',', permissions, ',') NOT LIKE '%,locks.view,%'",
+        "CREATE TABLE task_delegations (id VARCHAR(40) PRIMARY KEY, from_user VARCHAR(80) NOT NULL, to_target VARCHAR(300) NOT NULL, starts VARCHAR(10) NOT NULL, "
+            + "ends VARCHAR(10) NOT NULL, reason VARCHAR(500), created TIMESTAMP NOT NULL)",
+        "CREATE INDEX task_delegations_from ON task_delegations (from_user)",
+        // run review R26: runs waiting for a lock (the runner asks again while it waits)
+        "CREATE TABLE lock_waiters (lock_key VARCHAR(200) NOT NULL, run_id VARCHAR(40) NOT NULL, bot_path VARCHAR(400), device_name VARCHAR(120), since TIMESTAMP NOT NULL, "
+            + "last_seen TIMESTAMP NOT NULL, PRIMARY KEY (lock_key, run_id))",
+        // run review R28/R29: the lock catalogue: optional definitions (how many runs at once, default lease, wait limit) and the last holder
+        "CREATE TABLE lock_definitions (lock_key VARCHAR(200) PRIMARY KEY, name VARCHAR(200) NOT NULL, description VARCHAR(500), capacity INT, default_lease INT, wait_limit INT, "
+            + "defined BOOLEAN, last_run VARCHAR(40), last_bot VARCHAR(400), last_released TIMESTAMP, last_comment VARCHAR(1000), created_by VARCHAR(80), created TIMESTAMP)",
+        // run review M3/M4/M10: a run started from an app keeps the button, how it ended and when (its submissions list
+        // and the end notice), and the run says whom it was started for (runs.requested_by stays the app's owner)
+        "ALTER TABLE app_runs ADD COLUMN button VARCHAR(200)",
+        "ALTER TABLE app_runs ADD COLUMN status VARCHAR(20)",
+        "ALTER TABLE app_runs ADD COLUMN ended TIMESTAMP",
+        "CREATE INDEX app_runs_person ON app_runs (username, app_id, created)",
+        "CREATE INDEX app_runs_created ON app_runs (created)",
+        "ALTER TABLE runs ADD COLUMN on_behalf_of VARCHAR(80)",
+        // run review part 2 W6/W8: why the workflow clock could not move a run on, and the data a run was started with
+        "ALTER TABLE workflow_runs ADD COLUMN clock_error VARCHAR(2000)",
+        "ALTER TABLE workflow_runs ADD COLUMN clock_error_at TIMESTAMP",
+        "ALTER TABLE workflow_runs ADD COLUMN start_data VARCHAR(100000)",
+        // W3/W4: the Workflow runs list pages by status and time; a page's open tasks are read by run
+        "CREATE INDEX workflow_runs_list ON workflow_runs (status, created)",
+        "CREATE INDEX human_tasks_workflow_run ON human_tasks (workflow_run_id, status)",
+        // run review C6: One Chat's own permission (chat.use); custom roles that could run or see runs keep chatting
+        "UPDATE roles SET permissions = CONCAT(permissions, ',chat.use') WHERE (CONCAT(',', permissions, ',') LIKE '%,runs.start,%' OR CONCAT(',', permissions, ',') LIKE '%,runs.view,%') "
+            + "AND CONCAT(',', permissions, ',') NOT LIKE '%,chat.use,%'",
+        // manage review AU2: one row every audit writer locks first, so two server nodes never take the same sequence number
+        // (the row is made by the first entry written, so a new database stays empty for a backup restore)
+        "CREATE TABLE audit_lock (id INT PRIMARY KEY, last_seq BIGINT NOT NULL)",
+        // manage review AU4: the Who filter asks the server for the people in the trail; exporting is its own permission
+        "CREATE INDEX audit_actor ON audit (actor)",
+        "UPDATE roles SET permissions = CONCAT(permissions, ',audit.export') WHERE CONCAT(',', permissions, ',') LIKE '%,audit.view,%' "
+            + "AND CONCAT(',', permissions, ',') NOT LIKE '%,audit.export,%'",
+        // manage review CN2: seeing model connections and model names is its own permission; custom roles that could manage them see them
+        "UPDATE roles SET permissions = CONCAT(permissions, ',connections.view') WHERE CONCAT(',', permissions, ',') LIKE '%,connections.manage,%' "
+            + "AND CONCAT(',', permissions, ',') NOT LIKE '%,connections.view,%'",
+        // manage review SD5: earlier values of shared values, app connections and data store records (the last 50 per item)
+        "CREATE TABLE item_versions (id VARCHAR(40) PRIMARY KEY, kind VARCHAR(40) NOT NULL, item_key VARCHAR(300) NOT NULL, action VARCHAR(20) NOT NULL, "
+            + "json_value VARCHAR(200000) NOT NULL, changed TIMESTAMP NOT NULL, changed_by VARCHAR(80))",
+        "CREATE INDEX item_versions_item ON item_versions (kind, item_key, changed)",
+        // manage review SD9: a shared value's description
+        "ALTER TABLE global_values ADD COLUMN description VARCHAR(500)",
+        // manage review CN10: an app connection's last test and when a run last used it
+        "ALTER TABLE connections ADD COLUMN last_used TIMESTAMP",
+        "ALTER TABLE connections ADD COLUMN last_test TIMESTAMP",
+        "ALTER TABLE connections ADD COLUMN last_test_ok BOOLEAN",
+        "ALTER TABLE connections ADD COLUMN last_test_message VARCHAR(500)",
+        // manage review CN7: a model name kept as unavailable (its callers get an error) instead of going to the default connection
+        "ALTER TABLE ai_model_aliases ADD COLUMN unavailable BOOLEAN",
+        // manage review P11/P5: custom roles that could manage users keep each part of it, and running agents as anyone
+        "UPDATE roles SET permissions = CONCAT(permissions, ',users.create,users.edit,users.delete,users.reset,roles.manage,runs.run_as_anyone') "
+            + "WHERE CONCAT(',', permissions, ',') LIKE '%,users.manage,%' AND CONCAT(',', permissions, ',') NOT LIKE '%,users.create,%'",
+        // manage review PL8: event deliveries kept in the database (sent once by the node that claims them, tried again,
+        // redelivered on request), each attempt's answer, and a subscription paused after failing too often
+        "CREATE TABLE event_outbox (id VARCHAR(40) PRIMARY KEY, event_id VARCHAR(40) NOT NULL, sub_id VARCHAR(40) NOT NULL, event_type VARCHAR(60) NOT NULL, "
+            + "event_time VARCHAR(40) NOT NULL, data VARCHAR(100000), status VARCHAR(12) NOT NULL, attempts INT NOT NULL, round_tries INT NOT NULL, next_try TIMESTAMP, "
+            + "claimed_by VARCHAR(80), claimed_until TIMESTAMP, last_status VARCHAR(20), last_error VARCHAR(1000), created TIMESTAMP NOT NULL, delivered_at TIMESTAMP)",
+        "CREATE INDEX event_outbox_due ON event_outbox (status, next_try)",
+        "CREATE INDEX event_outbox_sub ON event_outbox (sub_id, status, created)",
+        "CREATE TABLE event_delivery_attempts (id VARCHAR(40) PRIMARY KEY, delivery_id VARCHAR(40) NOT NULL, at TIMESTAMP NOT NULL, status VARCHAR(20), "
+            + "error VARCHAR(1000), duration_ms INT, node VARCHAR(80))",
+        "CREATE INDEX event_delivery_attempts_delivery ON event_delivery_attempts (delivery_id, at)",
+        "ALTER TABLE event_subscriptions ADD COLUMN paused_at TIMESTAMP",
+        "ALTER TABLE event_subscriptions ADD COLUMN paused_reason VARCHAR(500)",
+        // manage review PL9: where each template was installed, with the exact paths of its agents (was installed.json on one node)
+        "CREATE TABLE template_installs (id VARCHAR(40) PRIMARY KEY, template_key VARCHAR(200) NOT NULL, folder VARCHAR(1000) NOT NULL, version VARCHAR(40), "
+            + "paths VARCHAR(100000), installed TIMESTAMP, installed_by VARCHAR(80))",
+        "CREATE INDEX template_installs_key ON template_installs (template_key)",
+        // manage review K2/K5/K6: each toolkit version keeps the key it was checked with and its signature format (1: re-sign
+        // recommended), and the default version stays until an administrator promotes another
+        "ALTER TABLE custom_toolkits ADD COLUMN public_key VARCHAR(200)",
+        "ALTER TABLE custom_toolkits ADD COLUMN sig_format INT",
+        "ALTER TABLE custom_toolkits ADD COLUMN is_default BOOLEAN",
+        "UPDATE custom_toolkits SET public_key = (SELECT p.public_key FROM toolkit_publishers p WHERE p.publisher = custom_toolkits.publisher), sig_format = 1",
+        // manage review K8: which toolkits (and required ranges) each agent version uses, kept per version so lists need not read every agent
+        "CREATE TABLE toolkit_usage (path VARCHAR(400) NOT NULL, version INT NOT NULL, sha256 VARCHAR(64) NOT NULL, toolkit_id VARCHAR(120) NOT NULL, "
+            + "range_text VARCHAR(100), PRIMARY KEY (path, version, toolkit_id))",
+        "CREATE INDEX toolkit_usage_toolkit ON toolkit_usage (toolkit_id)",
+        // manage review PL5: one row seat changes lock first, so two requests cannot pass a seat limit together (an empty
+        // table at upgrade, so a new database stays empty for a restore)
+        "CREATE TABLE license_lock (id INT PRIMARY KEY, changed TIMESTAMP)",   // its one row is made on the first seat change
+        // manage review PL4: seats still held under the names of people deleted earlier are free (a new person of that name starts with none)
+        "DELETE FROM license_assignments WHERE principal_type = 'user' AND principal NOT IN (SELECT username FROM users)",
+        // manage review V8: a credential can be turned off; which expiry reminder was sent (soon:DATE or expired:DATE)
+        "ALTER TABLE credential_meta ADD COLUMN disabled BOOLEAN",
+        "ALTER TABLE credential_meta ADD COLUMN expiry_notified VARCHAR(30)",
+        // manage review V6: deleted credentials kept restorable (values stay encrypted as they were, bound to the same name)
+        "CREATE TABLE credential_trash (id VARCHAR(40) PRIMARY KEY, locker VARCHAR(80) NOT NULL, name VARCHAR(80) NOT NULL, deleted TIMESTAMP NOT NULL, "
+            + "deleted_by VARCHAR(80), reason VARCHAR(1000) NOT NULL, meta VARCHAR(20000))",
+        "CREATE INDEX credential_trash_deleted ON credential_trash (deleted)",
+        "CREATE TABLE credential_trash_values (id VARCHAR(40) PRIMARY KEY, trash_id VARCHAR(40) NOT NULL, locker VARCHAR(80) NOT NULL, name VARCHAR(80) NOT NULL, "
+            + "attribute VARCHAR(80) NOT NULL, username VARCHAR(80), ciphertext VARCHAR(20000) NOT NULL, updated TIMESTAMP, updated_by VARCHAR(80))",
+        "CREATE INDEX credential_trash_values_trash ON credential_trash_values (trash_id)",
+        // manage review V7: every credential has a details row, so the paged list reads one table
+        "INSERT INTO credential_meta (locker, name, created) SELECT DISTINCT c.locker, c.name, CURRENT_TIMESTAMP FROM credentials c "
+            + "WHERE NOT EXISTS (SELECT 1 FROM credential_meta m WHERE m.locker = c.locker AND m.name = c.name)",
+        // monitor review AG5/AG7: each AI call keeps the currency of its cost (as its connection had it when recorded; earlier
+        // calls take the connection's current one once), how it ended (success, failed, blocked), its error code and attempt
+        "ALTER TABLE ai_calls ADD COLUMN currency VARCHAR(3)",
+        "ALTER TABLE ai_calls ADD COLUMN outcome VARCHAR(10)",
+        "ALTER TABLE ai_calls ADD COLUMN error_code VARCHAR(60)",
+        "ALTER TABLE ai_calls ADD COLUMN attempt INT",
+        "UPDATE ai_calls SET currency = (SELECT m.currency FROM model_connections m WHERE m.name = ai_calls.connection) WHERE connection IS NOT NULL",
+        "UPDATE ai_calls SET outcome = 'success' WHERE outcome IS NULL",
+        // AG4: nothing masked is kept as no value (it was an empty map)
+        "UPDATE ai_calls SET masked = NULL WHERE masked IN ('{}', '[]', '')",
+        // AG12: AI governance reads calls by agent, connection and person over a period
+        "CREATE INDEX ai_calls_bot ON ai_calls (bot_path, ts)",
+        "CREATE INDEX ai_calls_connection ON ai_calls (connection, ts)",
+        "CREATE INDEX ai_calls_requested_by ON ai_calls (requested_by, ts)",
+        // monitor review AL2/AL10: an alert rule's webhook address and signing secret kept encrypted (bound to alert-rule:ID);
+        // plain addresses of earlier rules move here when the rule is next read or saved
+        "ALTER TABLE alert_rules ADD COLUMN webhook_vault VARCHAR(4000)",
+        // AL9: an "any agent" failure rate counts each agent on its own, from this many finished runs
+        "ALTER TABLE alert_rules ADD COLUMN min_runs INT",
+        // AL8: snoozed until; quiet days and hours in a time zone; escalation after minutes unacknowledged to a second list
+        "ALTER TABLE alert_rules ADD COLUMN snooze_until TIMESTAMP",
+        "ALTER TABLE alert_rules ADD COLUMN quiet_days VARCHAR(30)",
+        "ALTER TABLE alert_rules ADD COLUMN quiet_from VARCHAR(5)",
+        "ALTER TABLE alert_rules ADD COLUMN quiet_to VARCHAR(5)",
+        "ALTER TABLE alert_rules ADD COLUMN quiet_zone VARCHAR(60)",
+        "ALTER TABLE alert_rules ADD COLUMN escalate_minutes INT",
+        "ALTER TABLE alert_rules ADD COLUMN escalate_to VARCHAR(2000)",
+        // AL6: one open alert per rule and subject, kept by the database (open_key is empty once an alert on a state clears)
+        "ALTER TABLE alerts ADD COLUMN open_key VARCHAR(450)",
+        "CREATE UNIQUE INDEX alerts_open_key ON alerts (open_key) WHERE open_key IS NOT NULL",
+        // AL5: clean checks in a row before an alert on a state clears; AL4: who is on it, the acknowledgement's comment; AL8: escalated when
+        "ALTER TABLE alerts ADD COLUMN clean_checks INT",
+        "ALTER TABLE alerts ADD COLUMN taken_by VARCHAR(80)",
+        "ALTER TABLE alerts ADD COLUMN ack_comment VARCHAR(1000)",
+        "ALTER TABLE alerts ADD COLUMN escalated TIMESTAMP",
+        "CREATE INDEX alerts_bot_path ON alerts (bot_path)",
+        // AL4: what happened to each alert (acknowledged, undone, taken, comments, escalated, cleared)
+        "CREATE TABLE alert_events (id VARCHAR(40) PRIMARY KEY, alert_id VARCHAR(40) NOT NULL, at TIMESTAMP NOT NULL, actor VARCHAR(120), action VARCHAR(30) NOT NULL, "
+            + "detail VARCHAR(1000))",
+        "CREATE INDEX alert_events_alert ON alert_events (alert_id, at)",
+        // AL10: webhook and Teams posts of alerts kept in the database, sent by the node that claims them, tried again, outcome kept
+        "CREATE TABLE alert_sends (id VARCHAR(40) PRIMARY KEY, alert_id VARCHAR(40) NOT NULL, rule_id VARCHAR(40) NOT NULL, target VARCHAR(300) NOT NULL, "
+            + "purpose VARCHAR(12) NOT NULL, body VARCHAR(100000) NOT NULL, status VARCHAR(12) NOT NULL, attempts INT NOT NULL, next_try TIMESTAMP, claimed_until TIMESTAMP, "
+            + "last_status VARCHAR(20), last_error VARCHAR(1000), created TIMESTAMP NOT NULL, sent TIMESTAMP)",
+        "CREATE INDEX alert_sends_due ON alert_sends (status, next_try)",
+        "CREATE INDEX alert_sends_alert ON alert_sends (alert_id)",
+        // AL4: acknowledging is its own permission; custom roles that manage alert rules keep it
+        "UPDATE roles SET permissions = CONCAT(permissions, ',alerts.acknowledge') WHERE CONCAT(',', permissions, ',') LIKE '%,alerts.manage,%' "
+            + "AND CONCAT(',', permissions, ',') NOT LIKE '%,alerts.acknowledge,%'",
+        // monitor review BU7: a deleted dashboard and its e-mail schedules are kept for a while and can be restored
+        "ALTER TABLE dashboards ADD COLUMN deleted TIMESTAMP",
+        "ALTER TABLE dashboards ADD COLUMN deleted_by VARCHAR(80)",
+        "ALTER TABLE dashboard_mail ADD COLUMN deleted TIMESTAMP",
+        // monitor review X1 (Insights figures): run figures per quarter hour (UTC) by agent, runner, person, how started, work queue,
+        // result and error; each run counted once (rollup_bucket) with its minutes saved and cost of an hour fixed on it (BU5);
+        // rows are made as runs end and older runs are counted in the background, so a new database stays empty
+        "CREATE TABLE run_rollup (id VARCHAR(40) PRIMARY KEY, bucket TIMESTAMP NOT NULL, bot_path VARCHAR(400) NOT NULL, device_id VARCHAR(40) NOT NULL, "
+            + "requested_by VARCHAR(80) NOT NULL, source VARCHAR(60) NOT NULL, queue_id VARCHAR(40) NOT NULL, status VARCHAR(12) NOT NULL, error_code VARCHAR(100) NOT NULL, "
+            + "runs BIGINT NOT NULL, timed BIGINT NOT NULL, ms_sum BIGINT NOT NULL, ms_max BIGINT NOT NULL, h0 BIGINT NOT NULL, h1 BIGINT NOT NULL, h2 BIGINT NOT NULL, "
+            + "h3 BIGINT NOT NULL, h4 BIGINT NOT NULL, h5 BIGINT NOT NULL, h6 BIGINT NOT NULL, h7 BIGINT NOT NULL, h8 BIGINT NOT NULL, h9 BIGINT NOT NULL, h10 BIGINT NOT NULL, "
+            + "h11 BIGINT NOT NULL, h12 BIGINT NOT NULL, h13 BIGINT NOT NULL, minutes_saved BIGINT NOT NULL, money60 BIGINT NOT NULL, with_values BIGINT NOT NULL, last_at TIMESTAMP)",
+        "CREATE INDEX run_rollup_bucket ON run_rollup (bucket, bot_path)",
+        "CREATE INDEX run_rollup_bot ON run_rollup (bot_path, bucket)",
+        "ALTER TABLE runs ADD COLUMN rollup_bucket TIMESTAMP",
+        "ALTER TABLE runs ADD COLUMN minutes_saved INT",
+        "ALTER TABLE runs ADD COLUMN hourly_cost INT",
+        "CREATE INDEX runs_rollup ON runs (rollup_bucket, finished)",
+        "CREATE INDEX runs_bot_created ON runs (bot_path, created)",
+        // BU5: each agent's and queue's minutes saved and cost of an hour from when they were first used ("rate changed on")
+        "CREATE TABLE savings_rates (id VARCHAR(40) PRIMARY KEY, subject VARCHAR(400) NOT NULL, since TIMESTAMP NOT NULL, minutes_saved INT, hourly_cost INT)",
+        "CREATE INDEX savings_rates_subject ON savings_rates (subject, since)",
+        // BU10: the names of each agent's outputs and when each was last returned (Business > Agents reads these, not every run)
+        "CREATE TABLE run_output_names (id VARCHAR(40) PRIMARY KEY, bot_path VARCHAR(400) NOT NULL, name VARCHAR(200) NOT NULL, last_seen TIMESTAMP NOT NULL)",
+        "CREATE INDEX run_output_names_bot ON run_output_names (bot_path, name)",
+    };
+
+    /** Full product test, layer 5: the work items a run holds, found at once when the run fails (many items, many runs). */
+    private static final String[] SCHEMA_V59 = {
+        "CREATE INDEX queue_items_run ON queue_items (run_id)",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 57;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57 };
+    public static final int LATEST = 59;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {
@@ -1052,9 +1404,15 @@ public final class Db implements AutoCloseable {
      * index); H2 and PostgreSQL get it without the WHERE, since their unique indexes let any number of NULLs in.
      */
     static String ddl(String ddl, boolean sqlServer) {
+        // DROP INDEX name ON table: SQL Server names the table, H2 and PostgreSQL do not
+        java.util.regex.Matcher drop = java.util.regex.Pattern.compile("DROP INDEX (\\w+) ON (\\w+)").matcher(ddl);
+        if (drop.matches()) return sqlServer ? ddl : "DROP INDEX " + drop.group(1);
         if (!sqlServer) { java.util.regex.Matcher u = UNIQUE_NOT_NULL.matcher(ddl); return u.matches() ? u.group(1) : ddl; }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("ALTER TABLE (\\w+) ALTER COLUMN (\\w+) DROP NOT NULL").matcher(ddl);
         if (m.matches()) return SqlServerDialect.ddl("ALTER TABLE " + m.group(1) + " ALTER COLUMN " + m.group(2) + " " + columnType(m.group(1), m.group(2)) + " NULL");
+        // a wider column: SQL Server names the type (and that it may be NULL) after the column
+        java.util.regex.Matcher wider = java.util.regex.Pattern.compile("ALTER TABLE (\\w+) ALTER COLUMN (\\w+) SET DATA TYPE (.+)").matcher(ddl);
+        if (wider.matches()) return SqlServerDialect.ddl("ALTER TABLE " + wider.group(1) + " ALTER COLUMN " + wider.group(2) + " " + wider.group(3) + " NULL");
         return SqlServerDialect.ddl(ddl);
     }
 

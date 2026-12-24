@@ -37,7 +37,8 @@ export function Dialog({ open, onClose, title, icon, children, footer, width = 5
   }, [resizable, open, title]);
   const focusFirstField = (e: Event) => {
     // a field marked data-autofocus first (the Create dialog's Name sits right of its other panes), else the first field
-    const field = body.current?.querySelector<HTMLElement>("[data-autofocus]") ?? body.current?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea");
+    const field = body.current?.querySelector<HTMLElement>("[data-autofocus]")
+      ?? body.current?.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)");   // a locked name is passed over (L3-02)
     if (field) { e.preventDefault(); field.focus(); }
   };
   return (

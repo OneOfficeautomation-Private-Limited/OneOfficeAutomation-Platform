@@ -1,5 +1,53 @@
 [
   {
+    "date": "2026-12-23",
+    "title": "Lists that fit your screen",
+    "text": "Every list fits a laptop screen: minor columns show on wide screens only, long folder names shorten without hiding their count, and Apps and Mail accounts use the whole width. On a phone no page scrolls sideways and every tab is in view. Times are written one way everywhere.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Folders, clearer and safer",
+    "text": "Folder permissions can be given to teams, and two people saving at once no longer overwrite each other. A folder you may open is shown even under one you may not. Buttons you may not use in a folder are no longer offered, and import asks for the same license seat as check-in.",
+    "doc": "user-guide/06-administrators-guide"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Private folders stay private",
+    "text": "Dependencies and refusals count agents in folders you cannot see instead of naming them. With approval before production, the person who checked a version in no longer approves it; a setting allows it for small teams.",
+    "doc": "user-guide/01-getting-started"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Triggers that keep going",
+    "text": "A trigger whose agent or folder is gone says so and no longer affects the others. Triggers follow a renamed or moved agent, and Studio names them before you delete one.",
+    "doc": "user-guide/04-studio-running-and-debugging"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "No unseen overwrites",
+    "text": "If an item changed somewhere else, or a colleague checked in a newer version, Studio shows both versions and asks before yours replaces it.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Replacing a live version needs the right to",
+    "text": "At check-in, only people who may put versions in production can replace a live version. Others add their version, and one of them makes it live. An agent without a live version still goes live by itself.",
+    "doc": "user-guide/01-getting-started"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Your work is kept",
+    "text": "Studio asks before you leave with unsaved changes, keeps a draft a few seconds after each change, and keeps the last 20 saves of each item: click the clock beside its name.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Extract table waits for slow pages",
+    "text": "With Lazy load, a page that is slow to add rows no longer gives a short table. The run log says so when rows were still coming at the last scroll.",
+    "doc": "user-guide/10-web-and-desktop-automation"
+  },
+  {
     "date": "2026-12-03",
     "title": "Loading without a blank screen",
     "text": "Placeholder rows show while the workspace loads, with Retry if it fails. Agents you had open come back, read-only until toolkits and checks are ready.",

@@ -42,7 +42,7 @@ Five layers; a module uses only modules in lower layers and the kernel:
 | 0 Foundation | `sdk`, `runner`, `adapters-jackson`, contracts |
 | 1 Toolkits | `packages` (core) and `packages-*`, and the toolkit groups in `platform/toolkits/<group>` (microsoft, google, enterprise, cloud-data, ai, ...), each found with `ServiceLoader` (`ToolkitGroup`) since phase 5 |
 | 2 Command Center kernel | sign-in, users, roles, folders, repository, runs and dispatch, audit, vault, settings, database, cluster, licensing, tenants, and the module contract |
-| 3 Feature modules | document-automation, one-chat, orchestration, governance, insights, notifications, ai-services, low-code, coe, runner-management, integration, enterprise-ops |
+| 3 Feature modules | document-automation, one-chat, orchestration, governance, insights, notifications, feedback, preferences, search, ai-services, low-code, coe, runner-management, integration, enterprise-ops |
 | 4 Applications and packaging | `cli` and Studio, `agent` (the runner), the UI shell, installers, containers, Helm |
 
 `module-map.json` at the repository root says which module owns every file. The most specific path wins, so a
@@ -65,7 +65,7 @@ The kernel finds it with `ServiceLoader` (the `Modules` registry), brings its ta
 with a `ModuleContext`. Without the module on the class path the kernel runs as before, without that feature.
 
 What a module asks the kernel for (`ModuleContext`): the tenant, the data folder, the database, the vault, active
-users, permission checks, folder access, vault folder access, system credentials, the Audit Trail, settings, the
+users, permission checks, folder access, vault folder access, system credentials, the Audit trail, settings, the
 outbound address check, agents' content and inputs, starting runs, a runner's runs, firing triggers, mailboxes, and
 the HTTP helpers its routes need.
 
@@ -82,7 +82,7 @@ What a module adds, in `start`:
 | Trigger kinds | `triggerKind(kind, label, rules)` | lists the kind, stores its settings as the module cleans them, and never polls it |
 | AI assistant tools | `mcpTools(tools)` | offers them through the MCP server before the agent tools |
 | Template content | `templatePart(part)` | asks the part to add to a shared bundle and to create its items on install |
-| A part of every run's job | `jobPart(key, part)` | puts it in the job under the key when a runner takes the run; a refusal fails the run before it starts (Prompt Skills) |
+| A part of every run's job | `jobPart(key, part)` | puts it in the job under the key when a runner takes the run; a refusal fails the run before it starts (Prompt skills) |
 | Requests before sign-in | `publicRoute(prefix, handler)` | sends `/api/{prefix}/...` to it; the module checks its own credential (low-code's embed key) |
 | A page other sites may frame | `embeddablePage(path, origins)` | serves the console page at `/{path}/{id}` with frame-ancestors from the module; an unknown id is 404 |
 | Runs that end | `onRunEnded(listener)` | tells it after the kernel's own follow-up (One Chat tells the chat at once) |
@@ -90,6 +90,7 @@ What a module adds, in `start`:
 | Task inbox stages | `taskStage(stage, rules)` | asks it before such a task is completed and tells it the decision (One Chat's R3 approvals) |
 | Objects for others | `provide(type, object)` | finds it with `Modules.service(type)` (tests, and other modules through a kernel interface) |
 | Check-in rules | `checkinListener(listener)` | asks it before a version is stored (it may refuse) and tells it afterwards (governance's code analysis) |
+| Folder moves | `onFolderRenamed(listener)` | tells it inside the transaction of every repository folder rename or move, so what it keeps by folder moves along; a listener that fails undoes the move (governance's folder policies). `onFolderRenamed(what, mover)` is the same for things people know by name: the mover answers how many it moved, and the rename says so (low-code's entities and buckets, integration's outside tools) |
 | Approval before production | `productionGate(gate)` | turns "make live" into a request the gate keeps (one module) |
 | AI guardrails per run | `guardrails(source)` | puts the run's folder guardrails in its job (governance's policies) |
 | Repository changes | `onRepositoryChanged(listener)` | tells it after every check-in, move or delete (integration's Git sync) |
@@ -141,7 +142,7 @@ kernel, and feature modules plug into them through the contract:
 | --- | --- | --- |
 | P0 | Module map, boundary report (87 crossings on 7 Nov 2026), this record | done |
 | P1 | Module contract, `Modules` registry, schema 46 (`module_schema`), Document Automation moved out, CI `changes` job | done |
-| P2 | coe (automation ideas), ai-services (Prompt Skills, knowledge bases), low-code (apps, embed links, data store), one-chat moved out; contract grows job parts, public routes, embeddable pages, run-ended listeners, task stages, services (boundary crossings 81 -> 59) | done |
+| P2 | coe (automation ideas), ai-services (Prompt skills, knowledge bases), low-code (apps, embed links, data store), one-chat moved out; contract grows job parts, public routes, embeddable pages, run-ended listeners, task stages, services (boundary crossings 81 -> 59) | done |
 | P3 | testing (test sets; removed 26 Nov 2026 with Agent tests), governance (code analysis, policies, production approval), insights (analytics, dashboards, alerts), integration (Agent APIs, MCP server, Git sync), runner-management (pool auto-scaling); contract grows check-in listeners, the production gate, guardrails, repository changes, run requests, the no-runner hook; mixed tests move to the CLI's whole-product tests (boundary crossings 59 -> 26) | done |
 | P4 | orchestration: the workflow engine moves out; the Task inbox (`TaskInbox`) and `FlowFiles` stay the kernel's; contract grows the workflow engine hook (`WorkflowTasks`), definition checks, licence features and task notifications | done |
 | P5 | Toolkit groups in `platform/toolkits/<group>`, found with ServiceLoader (`ToolkitGroup`) instead of one list in `FirstPartyPackages`; One CommandCenter ships every group | done |

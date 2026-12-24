@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiFailure, type CrStatus, type RepoAgent, type RepoVersion, type StudioApi, errorText } from "../api/client";
 import { Button, Dialog, Field, Icon, IconTile, Menu, SidePanel, Splitter, TextInput, Tree, usePanelSize, usePersistent, type TreeNode } from "../components";
-import { Analysis, ColumnsDialog, labelText, listTime, PUBLIC_COLUMNS, PUBLIC_HIDDEN, PUBLIC_HIDDEN_KEY, sizeText, typeOf } from "./columns";
+import { Analysis, ColumnsDialog, labelText, listTime, PUBLIC_COLUMNS, PUBLIC_HIDDEN, PUBLIC_HIDDEN_KEY, sizeText, typeOf, onPhone } from "./columns";
 import { VersionsDialog, type CompareHost } from "./VersionCompare";
+import { repoPathProblem } from "./repoNames";
 
 /** The server's message, with what to do when it says ("Check the address and that One CommandCenter is running."). */
 const message = errorText;
@@ -55,7 +56,9 @@ export function SignIn({ api, status, home, onSignedIn }: { api: StudioApi; stat
   return (
     <form className="st-cr-form" aria-label="Sign in to One CommandCenter" onSubmit={connect}>
       <Field label="One CommandCenter address">{(id) => <TextInput id={id} value={url} onChange={(e) => setUrl(e.target.value)} />}</Field>
-      <Field label="User name">{(id) => <TextInput id={id} autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} />}</Field>
+      {/* RU-005: the account's user name in One CommandCenter, which is often not the e-mail address */}
+      <Field label="User name" hint="Your user name in the One CommandCenter workspace (for example admin), not your e-mail address.">{(id) =>
+        <TextInput id={id} autoComplete="username" placeholder="for example admin" value={user} onChange={(e) => setUser(e.target.value)} />}</Field>
       <Field label="Password">{(id) => <TextInput id={id} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
       {mustAccept && <label className="st-check-line"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> I have read and accept
         the sign-in notice of One CommandCenter (<a href={webAddress(url)} target="ooa-control-room" rel="noopener">read it</a>)</label>}
@@ -152,7 +155,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
     publicListView.expanded = [...next];
     return next;
   });
-  const [foldersHidden, setFoldersHidden] = usePersistent("panel.public.folders.hidden", false);
+  const [foldersHidden, setFoldersHidden] = usePersistent("panel.public.folders.hidden", onPhone());
   const [foldersWidth, setFoldersWidth] = usePanelSize("public.folders");
   const foldersPanel = useRef<HTMLElement | null>(null);
   const [hiddenCols, setHiddenCols] = usePersistent<string[]>(PUBLIC_HIDDEN_KEY, PUBLIC_HIDDEN);
@@ -232,7 +235,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
           <label className={"cc-chip-check" + (deep ? " is-on" : "")}><input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> Include subfolders</label>
           <span className="cc-list-count" aria-live="polite">{list ? agents.length + (agents.length === 1 ? " agent" : " agents") + " shown" : ""}</span>
         </div>
-        <div className="cc-list-right" role="toolbar" aria-label="Agent Repository">
+        <div className="cc-list-right" role="toolbar" aria-label="Agent repository">
           {status.sameServer ? <span className="st-muted">Signed in through One CommandCenter</span>
             : <><span className="st-muted" title={status.url ?? undefined}>Signed in as {me}</span>
               <Button kind="plain" onClick={async () => { try { onStatus(await api.crDisconnect()); setList(null); onNotice("Signed out of One CommandCenter."); } catch (e) { onError(e); } }}>Sign out</Button></>}
@@ -303,7 +306,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
                 <td><input type="radio" name="st-pick-version" aria-label={"Version " + v.version} checked={picking.version === v.version}
                   onChange={() => setPicking({ ...picking, version: v.version })} /></td>
                 <td>v{v.version}{v.version === picking.agent.production_version && <strong> · live</strong>}</td><td>{v.author}</td>
-                <td>{v.created ? new Date(v.created).toLocaleString() : ""}</td><td>{v.comment}</td></tr>))}</tbody>
+                <td>{listTime(v.created)}</td><td>{v.comment}</td></tr>))}</tbody>
           </table>
         </Dialog>
       )}
@@ -327,15 +330,19 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
  */
 export type CheckInDep = { path: string; name: string; status: string };
 const DEP_STATUS: Record<string, string> = { new: "New: checked in with it", checked_out: "Checked out to you", checked_out_edited: "Checked out to you, edited",
-  checked_in: "Already in the repository", linked: "Already in the repository", edited: "Edited, not checked out: check it out first" };
+  checked_in: "Already in the repository", linked: "Already in the repository", edited: "Edited here: check it in on its own" };
 
 /**
  * Check in: the agent (or several items) becomes a new version in the repository; signs in first when needed. Phase 4.4:
  * Suggest beside "What changed" asks the AI assistant for the note (only on a click; the text stays editable); when it
  * cannot be offered there is no button, only the reason on hover.
  */
-export function CheckInDialog({ api, name, status, home, deps = [], onStatus, onClose, onCheckIn, onSuggest, suggestOff }:
+export function CheckInDialog({ api, name, status, home, deps = [], paths = [], progress = null, onStatus, onClose, onCheckIn, onSuggest, suggestOff }:
   { api: StudioApi; name: string; status: CrStatus; home: string; deps?: CheckInDep[]; onStatus: (s: CrStatus) => void; onClose: () => void;
+    /** The items being checked in, to tell before check-in which names the repository refuses (RU-080). */
+    paths?: string[] | null;
+    /** RU-036: how far a check-in of many items has got. */
+    progress?: { done: number; total: number } | null;
     onCheckIn: (comment: string, live: boolean, withDeps: string[]) => Promise<void>;
     /** Writes the note for what changed (names only, never values); given only when Suggest may be offered. */
     onSuggest?: () => Promise<string>;
@@ -349,9 +356,13 @@ export function CheckInDialog({ api, name, status, home, deps = [], onStatus, on
     setSuggesting(true); setSuggestError(null);
     try { setComment(await onSuggest()); } catch (e) { setSuggestError(message(e)); } finally { setSuggesting(false); }
   };
-  const [live, setLive] = useState(false);
+  const [ticked, setLive] = useState(false);
+  const mayReplace = status.user?.may_replace_live !== false;   // an older One CommandCenter does not say
+  const live = ticked && mayReplace;
   const [busy, setBusy] = useState(false);
   const optional = (d: CheckInDep) => d.status === "checked_out" || d.status === "checked_out_edited";
+  // RU-080: names the repository will refuse, with the character, before anything is sent
+  const refused = (paths ?? []).map((p) => ({ p, why: repoPathProblem(p) })).filter((r) => r.why);
   const [extra, setExtra] = useState<string[]>([]);
   // the review's list arrives after the dialog opens: new and checked-out agents are ticked, without losing what was typed
   useEffect(() => { setExtra(deps.filter((d) => d.status === "new" || optional(d)).map((d) => d.path)); }, [deps]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -359,12 +370,16 @@ export function CheckInDialog({ api, name, status, home, deps = [], onStatus, on
   return (
     <Dialog open onClose={onClose} title={"Check in " + name} width={520}
       footer={<><Button kind="secondary" onClick={onClose}>Cancel</Button>
-        {status.connected && <Button kind="primary" onClick={send} disabled={busy}>{busy ? "Checking in…" : "Check in"}</Button>}</>}>
+        {status.connected && <Button kind="primary" onClick={send} disabled={busy}>{busy ? (progress ? `Checking in ${progress.done + 1} of ${progress.total}…` : "Checking in…") : "Check in"}</Button>}</>}>
       {!status.connected
         ? <><p className="st-muted">Sign in to One CommandCenter first. The agent is saved, then checked in as a new version.</p>
             <SignIn api={api} status={status} home={home} onSignedIn={onStatus} /></>
         : <>
             <p className="st-muted">To {status.url}, as {status.user?.username}. Unsaved changes are saved first.</p>
+            {refused.length > 0 && <div className="st-cr-error" role="alert" aria-label="Names the repository refuses">
+              {refused.length === 1 ? "This name is" : refused.length + " names are"} not taken by the repository; rename {refused.length === 1 ? "it" : "them"} first (File properties), or {refused.length === 1 ? "it is" : "they are"} not checked in:
+              <ul className="st-refused">{refused.slice(0, 5).map((r) => <li key={r.p}>{shortName(r.p.split("/").pop()!)}: {r.why}.</li>)}
+                {refused.length > 5 && <li>and {refused.length - 5} more.</li>}</ul></div>}
             <Field label="What changed" hint="Shown in the version history.">{(id) =>
               <div className="st-suggest-row">
                 <TextInput id={id} value={comment} placeholder="What changed in this version?" onChange={(e) => setComment(e.target.value)}
@@ -375,8 +390,10 @@ export function CheckInDialog({ api, name, status, home, deps = [], onStatus, on
                 {suggestOff && <span className="ui-info st-suggest-off" tabIndex={0} role="note" title={suggestOff} aria-label={"Suggest is not offered: " + suggestOff}>i</span>}
               </div>}</Field>
             {suggestError && <p className="st-cr-error" role="alert">{suggestError}</p>}
-            <label className="st-check-line"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Make this the live version (runs, schedules and triggers use it from now on)</label>
-            <p className="ui-field-hint">Leave it off to add a new version only; the live version can be changed later in One CommandCenter. An agent's first version is always live. With approval before production switched on, ticking it sends a request instead.</p>
+            <label className="st-check-line"><input type="checkbox" checked={live} disabled={!mayReplace} onChange={(e) => setLive(e.target.checked)} /> Make this the live version (runs, schedules and triggers use it from now on)</label>
+            <p className="ui-field-hint">{mayReplace
+              ? "Leave it off to add a new version only; the live version can be changed later in One CommandCenter. An agent without a live version goes live. With approval before production switched on, ticking it sends a request instead."
+              : "Your role may not replace a live version. Yours is added as a new version, and someone with that right can make it live under Versions in One CommandCenter. An agent without a live version goes live."}</p>
             {deps.length > 0 && <fieldset className="st-deps">
               <legend>Agents it runs</legend>
               {deps.map((d) => <label key={d.path} className="st-check-line" title={d.path}>

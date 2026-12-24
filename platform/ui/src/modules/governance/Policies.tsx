@@ -1,12 +1,14 @@
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CodePolicy, CrApi, CrUser, ModelConnection, RepoFolder } from "../../api/cr";
-import type { Policy } from "./consoleApi";
-import { Button, ChoiceFilter, DateRange, HelpButton, Menu, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, rangeParams, type DateRangeValue, type HelpTopic, PageError } from "../../components";
+import type { Policy, PolicyVersion } from "./consoleApi";
+import { Button, ChoiceFilter, DateRange, HelpButton, Menu, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, rangeParams, useListState, type DateRangeValue, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick, CloseView } from "../../console/ListParts";
 import { CodeRules, codeReportCsv, ruleText, rulesToSave } from "../../console/RepoTools";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { listDay, listTime } from "../../components/time";
+import { takeFocus } from "../../components/takeFocus";
 
 /**
  * Manage > Policies (item 5, drawn on the design canvas and approved 1 Nov 2026): named policies given
@@ -44,6 +46,7 @@ const HELP: HelpTopic = {
     { name: "Kind", text: "Shows only one kind of policy." },
     { name: "Report (CSV)", text: "Every agent checked against its folder's policy, one line per finding." },
     { name: "Delete…", text: "In a row's ⋯ menu, after asking: the folders then follow the nearest policy above them, or the default." },
+    { name: "Missing folders", text: "A policy names a folder that is no longer in the repository: it applies to nothing there. Renaming or moving a folder keeps its policies." },
   ] };
 const HELP_POLICY: HelpTopic = {
   title: "Policy",
@@ -60,11 +63,12 @@ const HELP_POLICY: HelpTopic = {
     { name: "Allowed data regions", text: "AI guardrails: the data regions (where the provider keeps the data, set on each model connection) the folder's AI steps may use. "
       + "A connection outside them, or with no data region, goes to its fallback in an allowed region, or the step stops. None ticked: any data region." },
     { name: "Folders", text: "Add the folders the policy applies to; sub-folders follow it too. A folder can have one policy of each kind." },
-    { name: "Save changes", text: "Saves the policy. It is used from the next check-in or analysis; every change is recorded in the Audit Trail." },
+    { name: "Save changes", text: "Saves the policy. It is used from the next check-in or analysis; every change is recorded in the Audit trail. If someone else saved it since you opened it, nothing is overwritten: open it again." },
+    { name: "Versions", text: "Every saved state of the policy, who saved it and why (a folder moved, a restore). Restore saves an earlier version as the newest; folders that no longer exist are left out." },
   ] };
 
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const when = (iso?: string) => iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+const when = listDay;
 const summary = (p: Policy) => {
   if (p.kind === "ai") {
     const g = p.rules as unknown as Guardrails;
@@ -81,8 +85,9 @@ const summary = (p: Policy) => {
 export function Policies({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   const [list, setList] = useState<Policy[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState("");
+  // the search and Kind filter live in the address (Manage review PO3), so Back, reload and shared links keep them
+  const filters = useListState({ page: "policies", keys: ["q", "kind"], text: ["q"] });
+  const q = filters.values.q ?? "", kind = filters.values.kind ?? "";
   const [open, setOpen] = useState<Policy | "code" | "ai" | null>(null);
   const [asking, setAsking] = useState<Policy | null>(null);
   const edit = user.permissions.includes("settings.manage");
@@ -113,8 +118,8 @@ export function Policies({ api, user, onNotice }: { api: CrApi; user: CrUser; on
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search policies" placeholder="Search policies" value={q} onChange={(e) => setQ(e.target.value)} /></span>
-          <ChoiceFilter label="Kind" value={choicesOf(kind)} onChange={(v) => setKind(choiceText(v))} options={Object.entries(KINDS).map(([value, label]) => ({ value, label }))} />
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search policies" placeholder="Search policies" value={q} onChange={(e) => filters.set({ q: e.target.value })} /></span>
+          <ChoiceFilter label="Kind" value={choicesOf(kind)} onChange={(v) => filters.set({ kind: choiceText(v) })} options={Object.entries(KINDS).map(([value, label]) => ({ value, label }))} />
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Policies list tools">
           <Button kind="plain" onClick={() => codeReportCsv(api).catch((e) => setError(message(e)))}>Report (CSV)</Button>
@@ -132,7 +137,8 @@ export function Policies({ api, user, onNotice }: { api: CrApi; user: CrUser; on
               {shown.map((p) => <tr key={p.id} onClick={rowClick(() => setOpen(p))}>
                 <td><strong>{p.name}</strong></td>
                 <td><span className={"cc-pill is-" + (p.kind === "code" ? "active" : "pending")}>{KINDS[p.kind]}</span></td>
-                <td>{p.built_in ? <span className="cc-none">Every folder without its own</span> : p.folders.length ? p.folders.map((f) => <span key={f} className="cc-tag">{f}</span>) : <span className="cc-none">None yet</span>}</td>
+                <td>{p.built_in ? <span className="cc-none">Every folder without its own</span> : p.folders.length ? p.folders.map((f) => <span key={f} className="cc-tag">{f}</span>) : <span className="cc-none">None yet</span>}
+                  {!!p.missing_folders?.length && <span className="cc-pill is-failed" title={"No longer in the repository: " + p.missing_folders.join(", ")}>{p.missing_folders.length} missing</span>}</td>
                 <td>{summary(p)}</td>
                 <td>{when(p.updated)}{p.updated_by ? ", " + p.updated_by : ""}</td>
                 <td className="cc-list-menu"><RowMenu label={"Actions for " + p.name} items={menu(p)} /></td>
@@ -151,14 +157,14 @@ export function Policies({ api, user, onNotice }: { api: CrApi; user: CrUser; on
 /** A policy's own page: Rules (and its name), Folders; the default policy keeps its name and covers every other folder. */
 function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete }:
   { api: CrApi; policy: Policy | null; kind: "code" | "ai"; edit: boolean; taken: Policy[]; onClose: () => void; onSaved: (t: string) => void; onDelete: (p: Policy) => void }) {
-  const [tab, setTab] = useState<"rules" | "folders" | "stopped">("rules");
+  const [tab, setTab] = useState<"rules" | "folders" | "stopped" | "versions">("rules");
   const [name, setName] = useState(policy?.name ?? "");
   const [description, setDescription] = useState(policy?.description ?? "");
   const [folders, setFolders] = useState<string[]>(policy?.folders ?? []);
   const [pol, setPol] = useState<CodePolicy | null>(policy && kind === "code" ? policy.rules : null);
   const [guard, setGuard] = useState<Guardrails>(policy && kind === "ai" ? policy.rules as unknown as Guardrails : { mask: true, models: [], content: "off" });
   const [models, setModels] = useState<ModelConnection[]>([]);
-  const [text, setText] = useState<Record<string, string>>(policy ? ruleText(policy.rules) : {});
+  const [text, setText] = useState<Record<string, string>>(policy && kind === "code" ? ruleText(policy.rules) : {});
   const [repoFolders, setRepoFolders] = useState<RepoFolder[]>([]);
   const [adding, setAdding] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -173,13 +179,14 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
   const save = async () => {
     if (kind === "code" && !pol) return;
     try {
-      await api.savePolicy(policy?.id ?? null, { name: name.trim(), kind, description, folders, rules: kind === "code" ? rulesToSave(pol!, text) : guard });
+      await api.savePolicy(policy?.id ?? null, { name: name.trim(), kind, description, folders, rules: kind === "code" ? rulesToSave(pol!, text) : guard,
+        ...(policy?.version ? { version: policy.version } : {}) });
       onSaved((policy ? "Saved the policy " : "Created the policy ") + name.trim() + ".");
     } catch (e) { setError(message(e)); }
   };
   const title = policy ? policy.name : kind === "code" ? "Create code analysis policy" : "Create AI guardrails policy";
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={title}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={title}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Policies</button> ›</span>
         <h1>{title}</h1>
@@ -192,7 +199,8 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
       </div>
       {error && <p className="st-alert" role="alert">{error}</p>}
       <div className="ov-tabs cc-list-tabs cc-agent-tabs" role="tablist" aria-label="About this policy">
-        {([["rules", "Rules"], ["folders", builtIn ? "Folders" : "Folders (" + folders.length + ")"], ...(kind === "ai" && policy ? [["stopped", "What it stopped"]] as const : [])] as const).map(([k, l]) =>
+        {([["rules", "Rules"], ["folders", builtIn ? "Folders" : "Folders (" + folders.length + ")"], ...(kind === "ai" && policy ? [["stopped", "What it stopped"]] as const : []),
+          ...(policy && !builtIn ? [["versions", "Versions"]] as const : [])] as const).map(([k, l]) =>
           <button key={k} type="button" role="tab" className="ov-tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === "rules" && <div className="cc-agent-tab">
@@ -245,9 +253,11 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
           : pol ? <CodeRules pol={pol} text={text} edit={edit} onPol={setPol} onText={setText} /> : <p className="cc-none" role="status">Loading…</p>}
       </div>}
       {tab === "stopped" && policy && <Stopped api={api} policy={policy} />}
+      {tab === "versions" && policy && <Versions api={api} policy={policy} edit={edit} onRestored={onSaved} />}
       {tab === "folders" && <div className="cc-agent-tab">
         {builtIn ? <p>Every folder without its own code analysis policy.</p> : <>
           <p className="cc-list-hint">Agents in these folders, and in the folders below them, follow this policy{kind === "ai" ? " when they run" : ""}.</p>
+          {!!policy?.missing_folders?.length && <p className="st-alert" role="status">No longer in the repository: {policy.missing_folders.join(", ")}. The policy applies to nothing there; remove them, or make the folder again.</p>}
           <ul className="cc-policy-folders" aria-label="Folders it applies to">
             {folders.map((f) => <li key={f}><span className="cc-tag">{f}</span>{edit && <Button kind="plain" onClick={() => setFolders(folders.filter((x) => x !== f))}>Remove</Button>}</li>)}
             {!folders.length && <li className="cc-none">No folders yet: the policy applies nowhere until you add one.</li>}
@@ -314,6 +324,30 @@ function ToolRules({ rules, edit, onChange }: { rules: ToolRule[]; edit: boolean
   </fieldset>;
 }
 
+/** Manage review PO3: a policy's saved states, newest first; Restore saves one as the newest. */
+function Versions({ api, policy, edit, onRestored }: { api: CrApi; policy: Policy; edit: boolean; onRestored: (t: string) => void }) {
+  const [list, setList] = useState<PolicyVersion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api.policyVersions(policy.id).then((l) => { setList(l); setError(null); }, (e) => setError(message(e))); }, [api, policy.id]);
+  const restore = async (v: PolicyVersion) => {
+    try {
+      const r = await api.restorePolicyVersion(policy.id, v.version);
+      onRestored("Restored version " + v.version + " of the policy " + r.name + "." + (r.left_out?.length ? " Left out (no longer in the repository): " + r.left_out.join(", ") + "." : ""));
+    } catch (e) { setError(message(e)); }
+  };
+  const latest = list?.[0]?.version;
+  return <div className="cc-agent-tab">
+    {error && <PageError text={error} />}
+    <table className="st-table" aria-label="Policy versions"><thead><tr><th scope="col">Version</th><th scope="col">Saved</th><th scope="col">By</th><th scope="col">Name</th>
+      <th scope="col">Folders</th><th scope="col">Note</th><th scope="col"><span className="st-sr">Restore</span></th></tr></thead>
+      <tbody>{(list ?? []).map((v) => <tr key={v.version}><td>{v.version}{v.version === latest ? " (current)" : ""}</td><td>{listTime(v.saved)}</td>
+        <td>{v.saved_by ?? ""}</td><td>{v.name}</td><td>{v.folders.join(", ") || <span className="cc-none">None</span>}</td><td>{v.note ?? ""}</td>
+        <td>{edit && v.version !== latest && <Button kind="plain" aria-label={"Restore version " + v.version} onClick={() => restore(v)}>Restore</Button>}</td></tr>)}
+        {list && !list.length && <tr><td colSpan={7} className="cc-none">No versions kept yet.</td></tr>}
+        {!list && !error && <tr><td colSpan={7} className="cc-none" role="status">Loading…</td></tr>}</tbody></table>
+  </div>;
+}
+
 /** Why an AI guardrails policy stopped a step, by the error code (Phase 4.7 adds toxicity, prompt injection and tool rules; 4.8 data regions). */
 const STOP_WHY: Record<string, string> = { "AI.MODEL_NOT_ALLOWED": "A model not allowed", "AI.CONTENT_FLAGGED": "An answer flagged as harmful",
   "AI.TOXIC_PROMPT": "Toxic language in a prompt", "AI.TOXIC_ANSWER": "Toxic language in an answer", "AI.PROMPT_INJECTION": "Prompt injection",
@@ -341,7 +375,7 @@ function Stopped({ api, policy }: { api: CrApi; policy: Policy }) {
       {masked.length > 0 && <table className="st-table" aria-label="Personal data masked"><thead><tr><th scope="col">Kind</th><th scope="col">Masked</th></tr></thead>
         <tbody>{masked.map(([k, v]) => <tr key={k}><td>{ENTITY[k] ?? k}</td><td>{v}</td></tr>)}</tbody></table>}
       <table className="st-table" aria-label="Steps stopped"><thead><tr><th scope="col">Event time</th><th scope="col">Agent</th><th scope="col">Why</th><th scope="col">Run</th></tr></thead>
-        <tbody>{s.stopped.map((x) => <tr key={x.run_id}><td>{new Date(x.created).toLocaleString()}</td><td>{x.agent.replace(/\.(flow|process)\.json$/, "")}</td>
+        <tbody>{s.stopped.map((x) => <tr key={x.run_id}><td>{listTime(x.created)}</td><td>{x.agent.replace(/\.(flow|process)\.json$/, "")}</td>
           <td title={x.message}>{STOP_WHY[x.code] ?? x.code}</td>
           <td><a href={"#/activity?run=" + encodeURIComponent(x.run_id)}>{x.run_id.slice(0, 12)}…</a></td></tr>)}
           {!s.stopped.length && <tr><td colSpan={4} className="cc-none">Nothing stopped in the period.</td></tr>}</tbody></table>

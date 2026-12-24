@@ -1,9 +1,9 @@
-"""Writes the sample items of OneAgentStudio's Create list (every type but Agent) to ../agents/items/<type>/:
+"""Writes the sample items of OneAgentStudio's Create list (every type but Agent) to ../agents/4 Item types/<type>/:
 
     python -I items_platform.py
 
 Each sample uses the features of its type; the "UT Item <type>" agents (cases/item_*.py) use them. In One
-CommandCenter the items are checked in under Commands unit testing folder/items/<type>/ (CC_ITEMS below), which is
+CommandCenter the items are checked in under Product tests/4 Item types/<type>/ (CC_ITEMS below), which is
 where the workflow finds its agent and form.
 """
 from __future__ import annotations
@@ -12,8 +12,8 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ITEMS = os.path.join(HERE, "..", "agents", "items")
-CC_ITEMS = "Commands unit testing folder/items"
+ITEMS = os.path.join(HERE, "..", "agents", "4 Item types")
+CC_ITEMS = "Product tests/4 Item types"
 FLOW = "https://schemas.oneofficeautomation.com/flow/v1.json"
 
 API_AGENT_ID = "ut_api_agent_item"

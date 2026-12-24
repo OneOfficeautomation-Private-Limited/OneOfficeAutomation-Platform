@@ -4,11 +4,12 @@ import type { DocFlowApi, Engine, EngineOption, Plugin } from "../api";
 import { Chip, FilterBar, FilterSelect, Loading, SearchBox, matches, useLoad } from "../ui";
 import { EngineSettings } from "./EngineSettings";
 import { engineStatus } from "./EngineCatalog";
+import { listTime } from "../../../components/time";
 
 /**
  * Engines > Plug-ins (1 Dec 2026, board "DDI · Plug-ins A"): every plug-in DocFlow knows (plug-in contract 2.0), not
  * only the engines: what it does, how it runs (inside DocFlow, as its own service, or in the cloud), whether it works
- * offline, its licence, cost and state. Choosing one opens its facts beside the list: what it reads and gives, a
+ * offline, its license, cost and state. Choosing one opens its facts beside the list: what it reads and gives, a
  * service's address and when it was last checked, who masks personal data, and how to start it.
  */
 const DOES: Record<string, string> = { source: "Brings documents in", reader: "Reads files", classifier: "Recognises the type", extractor: "Reads fields",
@@ -37,9 +38,9 @@ export function runs(p: Plugin): string {
 const cost = (p: Plugin, engine?: Engine) => p.masksPersonalData ? "Per model connection"
   : engine?.price && engine.price !== "—" ? (engine.free ? "Free" : engine.price + " / 1,000 pages")
   : Object.values(p.costPerUnit ?? {}).some((n) => n > 0) ? `${Math.max(...Object.values(p.costPerUnit!))} credits a ${p.costUnit ?? "page"}` : "Free";
-/** The licence's name without the manifest's notes in brackets ("MIT", "Commercial"); the whole text on hover and in the panel. */
-const licenceName = (l?: string | null) => (l ?? "").split(" (")[0].split(" - ")[0].split("; ")[0] || "—";
-const checked = (iso?: string | null) => { const d = new Date(iso ?? ""); return isNaN(d.getTime()) ? "not yet" : d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+/** The license's name without the manifest's notes in brackets ("MIT", "Commercial"); the whole text on hover and in the panel. */
+const licenseName = (l?: string | null) => (l ?? "").split(" (")[0].split(" - ")[0].split("; ")[0] || "—";
+const checked = (iso?: string | null) => listTime(iso) || "not yet";
 
 /** The state in words, from DocFlow's own reason (the reason itself shows on hover and in the panel). */
 export function status(p: Plugin, engine?: Engine): { tone: "ok" | "mute" | "warn"; label: string } {
@@ -86,14 +87,14 @@ export function PluginsSection({ api, options, onChanged }: { api: DocFlowApi; o
         <div className="df-plugins">
           <div className="df-table-wrap">
             <table className="df-table" aria-label="Plug-ins list" style={{ minWidth: 760 }}>
-              <thead><tr><th>Plug-in</th><th>Does</th><th>Runs</th><th>Offline</th><th>Licence</th><th>Cost</th><th>Status</th></tr></thead>
+              <thead><tr><th>Plug-in</th><th>Does</th><th>Runs</th><th>Offline</th><th>License</th><th>Cost</th><th>Status</th></tr></thead>
               <tbody>
                 {rows.map((p) => {
                   const st = status(p, engines.get(p.id));
                   return (
                     <tr key={p.id} className={open === p.id ? "is-selected" : undefined}>
                       <td><button type="button" className="df-linklike" style={{ fontSize: 13.5 }} aria-pressed={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{p.name}</button></td>
-                      <td>{does(p)}</td><td>{runs(p)}</td><td>{p.offline ? "Yes" : "No"}</td><td title={p.license ?? undefined}>{licenceName(p.license)}</td><td>{cost(p, engines.get(p.id))}</td>
+                      <td>{does(p)}</td><td>{runs(p)}</td><td>{p.offline ? "Yes" : "No"}</td><td title={p.license ?? undefined}>{licenseName(p.license)}</td><td>{cost(p, engines.get(p.id))}</td>
                       <td title={p.available ? undefined : p.reason}><Chip tone={st.tone}>{st.label}</Chip></td>
                     </tr>
                   );
@@ -114,7 +115,7 @@ export function PluginsSection({ api, options, onChanged }: { api: DocFlowApi; o
                 <dt>Gives</dt><dd>{media(chosen.outputs)}</dd>
                 <dt>Runs</dt><dd>{runs(chosen)}{chosen.endpoint && <><br /><code className="df-code">{chosen.endpoint}</code></>}</dd>
                 <dt>Offline</dt><dd>{chosen.offline ? "Yes" : "No"}</dd>
-                <dt>Licence</dt><dd>{chosen.license || "—"}</dd>
+                <dt>License</dt><dd>{chosen.license || "—"}</dd>
                 <dt>Cost</dt><dd>{cost(chosen, engines.get(chosen.id))}</dd>
                 <dt>Personal data</dt><dd>{chosen.masksPersonalData ? "Masked by it (the AI gateway): DocFlow does not mask before it"
                   : "Not masked here; DocFlow masks before any AI engine that does not mask itself"}</dd>

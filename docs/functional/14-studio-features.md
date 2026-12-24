@@ -74,6 +74,20 @@ New items go into the selected folder (or the folder of the selected file). Clos
   move after Cut; an open agent follows a move), Copy path, Upload file(s)… (a taken name gets " (2)"), Download (files
   as they are, folders as .zip), Delete (to the workspace trash, after confirmation).
 - **Search** finds agents by name, description or action.
+- **Drafts and earlier saves** (since 23 Dec 2026): `Drafts.java` keeps unsaved changes in `.ooa/drafts` and the last 20
+  saves of each item in `.ooa/history` (at most 40 MB for one item; those of files that are gone go after 30 days).
+  Routes: `GET drafts`, `GET|PUT|DELETE drafts/item`, `POST drafts/set-aside`, `GET history`. The page writes a draft
+  `studio_draft_seconds` after a change (One CommandCenter setting, 5; 0 is off) and removes it after a save; the server
+  never removes a draft on a save, so one still being offered survives. Renames and moves take both along. The console
+  asks before every way out of a page with unsaved work (`shell/leaveGuard.ts`); an idle sign-out or an ended session
+  keeps drafts first.
+- **No unseen overwrites** (since 23 Dec 2026): reading an item returns its file's `hash`; `PUT bot|item` with `base` is
+  refused with `STUDIO.CHANGED_ELSEWHERE` when the file is another one by now (`SaveGuard.java`). A file with the same
+  content in another form is saved without a question. On return to the window, `POST files/hashes` finds changed files
+  (`studio/useFileChanges.ts`). Private copies record the repository version they were made from in `.ooa/bases.json`
+  (`BaseVersions.java`): a check-in over a newer version is refused with `STUDIO.CR_NEWER_VERSION` until the person
+  replaces that version (`replaces` in `POST cr/checkin`), and Revert edits fetches the recorded version. Dialogs:
+  `studio/Conflicts.tsx`.
 - **AGENTS.md for coding assistants** (since 3 Dec 2026): when Studio starts on a workspace without `AGENTS.md`, it
   writes one, and a short `CLAUDE.md` that points to it (`cli/AgentsMd.java`). It says where agents live
   (`*.flow.json`), describes the flow schema (`contracts/flow-schema/flow.v1.json`) in brief, because a customer's
@@ -250,7 +264,7 @@ Text with a bare `$name` inside other text gets a note that it is sent literally
   `{flow, path}`), which uses that folder's code analysis policy (`CodeAnalysis.policyFor`), the same rules as the
   check-in gate. Not signed in, Studio runs the built-in rules itself (`CodeAnalysis.analyzeWithDefaults`) and the tab
   says "Default rules: not signed in". Each problem has a severity (schema problems are errors) and, for analysis
-  findings, a rule chip (`empty_catch`, …) linking to the rule's help (help key `rule:<id>`). The tab counts errors,
+  findings, a rule chip (**Empty catch**, …) linking to the rule's help (help key `rule:<id>`). The tab counts errors,
   warnings and notes, and filters by severity, by rule and by text. The status bar counts errors and warnings apart.
   Automatic checks and Save still run only the schema check.
 
@@ -365,7 +379,7 @@ Rules for Run from here and Run this step only:
 - **Connectors…** imports an OpenAPI, Swagger or Postman file as a custom connector, lists its operations (with a
   filter) and inserts a call step with its parameters filled from defaults.
 - Saved connections of the workspace can be listed, created, edited and deleted (secrets as vault references).
-- **Model Connections…** keeps Studio's own named model settings used by AI actions, Prompt Skills and the assistant.
+- **Model connections…** keeps Studio's own named model settings used by AI actions, Prompt skills and the assistant.
 
 ## 17. The assistant
 
@@ -386,6 +400,12 @@ The Triggers panel keeps Studio's own triggers: file arrives in a folder (patter
 at HH:mm), local webhook (secret shown once). Each can be switched on or off, test-run and deleted; recent activity is
 listed. They work only while Studio runs ([document 04](04-schedules-and-triggers.md)).
 
+Since 23 Dec 2026 triggers are handled one by one (`TriggerList.java`): `PUT|DELETE triggers/{id}` changes one entry of
+`triggers.json` as it is on disk then. `GET triggers` returns every entry; one that cannot work has a `problem` (code,
+message, suggested fix), is not started, and is checked again every 20 seconds. Renames and moves update the agent paths
+and watched workspace folders; watching pauses while a folder with a watched folder inside is renamed, moved or deleted.
+`PUT triggers` (the whole list) stays for older pages.
+
 ## 19. One CommandCenter link
 
 - **Connect** at the bottom of the Explorer (One CommandCenter section) with the address, user name, password and, for
@@ -405,14 +425,15 @@ listed. They work only while Studio runs ([document 04](04-schedules-and-trigger
   approval before it goes live"). An agent with no live version yet gets its first one live even with the tick off. One CommandCenter validates it first; problems open the Problems tab. Check-in
   needs `repo.checkin`, edit access on the folder (manage access too when the tick is on), and a Developer or Citizen
   Developer seat. A new agent checked in with the tick off has no live version until one is set.
-- Workflows and forms are published with **Publish to One CommandCenter** in their editors. Publishing always makes the
-  new version live (or asks for approval).
+- The tick is greyed out, with the reason, for someone without `repo.production` while approval is off: their version is
+  added, and someone with that right makes it live under Versions.
+- Workflows and forms are checked in the same way.
 
 ## 20. Other item editors
 
 Forms (fields and their types), workflows (a diagram editor since 26 Nov 2026: step list, diagram, settings, Start and
 data, Who does what, Problems, Test run; see [06](06-workflows-and-human-tasks.md)), document
-intelligence (fields to extract), Prompt Skills (instructions, prompt, inputs, answer type, temperature), scripts and
+intelligence (fields to extract), Prompt skills (instructions, prompt, inputs, answer type, temperature), scripts and
 text files open in their own editors in the centre area, with Save and, for scripts, Run. Script and text files use the
 code editor of section 8 (colours for Python, PowerShell, JavaScript, VBScript, C#, VB.NET, SQL and JSON by file type).
 

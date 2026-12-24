@@ -35,7 +35,7 @@ One CommandCenter's agent repository. The file name ending decides how the repos
 | Form | `Name.form.json` | `Form` | Fields people fill in: workflow start forms and human tasks | Inside a workflow (the Task inbox) |
 | Workflow | `Name.process.json` | `Process` | Chains agents, forms, approvals, decisions and notifications | One CommandCenter workflow engine |
 | Document intelligence | workspace item | | Defines fields to extract from documents with AI | Used by the document actions of agents |
-| Prompt Skill | workspace item, or kept in One CommandCenter | | A reviewed prompt template run by the Prompt Skills toolkit | Used by agents (see [document 09](09-ai-features.md)) |
+| Prompt Skill | workspace item, or kept in One CommandCenter | | A reviewed prompt template run by the Prompt skills toolkit | Used by agents (see [document 09](09-ai-features.md)) |
 | Python script, PowerShell script, VBScript, JavaScript | script file in the workspace | | A script run by the Scripts toolkit actions | Inside an agent step |
 
 Rules that follow from the file kind:
@@ -222,8 +222,8 @@ Besides One CommandCenter's triggers ([document 04](04-schedules-and-triggers.md
   SHA-256 checksum. Versions are never changed or removed by later check-ins.
 - One version can be the **live production version**. Runs, schedules, triggers, work queues, Agent APIs and workflows
   always use it; an item without one cannot be run (`CR.NO_PRODUCTION`). A check-in sets it only when asked to
-  (Studio: the tick **Make this the live version**; an agent's first Studio check-in always does, and publishing a
-  workflow or form always does).
+  (Studio: the tick **Make this the live version**; an item without a live version always goes live; replacing one needs
+  `repo.production`).
 - A version whose stored content no longer matches its checksum is never sent to a runner or editor (`CR.AGENT_TAMPERED`).
 - Labels, approval, check-out and lifecycle are in [document 08](08-repository-versions-and-templates.md).
 

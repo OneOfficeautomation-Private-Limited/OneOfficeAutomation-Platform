@@ -30,6 +30,7 @@ class OutsideToolsTest {
         cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
         admin = RepositoryLifecycleTest.boot(cr);
         tools = cr.modules.service(OutsideTools.class);
+        cr.createLocker(admin, "Finance", "Finance", "user:admin", null);   // manage review CN3: saving a token needs use of its vault folder
         for (String p : List.of("Finance/Pay.flow.json", "HR/Onboard.flow.json", "Sales/Quote.flow.json", "Finance_old/Old.flow.json"))
             cr.checkin(admin, p, RepositoryLifecycleTest.flow(p.replaceAll("\\W", "-")), "v1", true, null);
         mcp = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -135,7 +136,7 @@ class OutsideToolsTest {
         assertEquals(false, failed.get("ok"));
         assertEquals("MCP.UNREACHABLE", failed.get("code"));
 
-        // every change is in the Audit Trail; deleting needs Manage too
+        // every change is in the Audit trail; deleting needs Manage too
         assertEquals("CR.FORBIDDEN", code(() -> tools.delete(tina, (String) crm.get("id"), null)));
         tools.delete(admin, (String) down.get("id"), null);
         for (String action : List.of("outside_tool.create", "outside_tool.disable", "outside_tool.enable", "outside_tool.test", "outside_tool.delete"))

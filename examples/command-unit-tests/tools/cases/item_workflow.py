@@ -1,9 +1,9 @@
 """UT Item Workflow: starts the sample workflow UT Workflow.process.json through One CommandCenter's workflow API (no
 toolkit command starts a workflow), reads its run back and cancels it. Needs the workflow, its form and UT API agent
-published under Commands unit testing folder/items/, and a session token in the vault."""
+published under Product tests/4 Item types/, and a session token in the vault."""
 from helpers_platform import renumber, credential_var
 
-PATH = "Commands unit testing folder/items/workflow/UT Workflow.process.json"
+PATH = "Product tests/4 Item types/workflow/UT Workflow.process.json"
 REST = "ooa.rest/request"
 
 
@@ -33,7 +33,7 @@ def add(ua):
               query={"reference": "$wf_ref$"}, bearer_token="$cr_token$", out={"body": "wf_text"})
         ua.check("contains", "$wf_text$", "$wf_id$", what="the run read back")
         f.act(REST, desc="Cancel the run (tidy up)", url="${cr_url}/api/workflows/runs/${wf_id}/cancel", method="POST",
-              bearer_token="$cr_token$", out={"status": "wf_status"})
+              json={"reason": "Unit test: tidy up"}, bearer_token="$cr_token$", out={"status": "wf_status"})
         ua.check("eq", "$wf_status$", 200, what="cancel status")
     with ua.case(REST, "the start form's checks apply",
                  "Starting without the required answers of the start form (no name, box not ticked) is refused; "

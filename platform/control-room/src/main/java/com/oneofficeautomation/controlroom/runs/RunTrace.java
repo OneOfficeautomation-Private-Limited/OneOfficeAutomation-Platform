@@ -132,10 +132,9 @@ public final class RunTrace {
         for (Span s : spans) if (s.end == null && s != root) s.status = ended ? "stopped" : s.status == null ? "running" : s.status;
 
         // the AI calls, each under the span of its step (in a loop, the pass it was made in)
-        Map<String, String> currencies = currencies();
         Map<String, Double> costs = new LinkedHashMap<>();
         long calls = 0, in = 0, out = 0;
-        for (Map<String, Object> c : cr.db.query("SELECT ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, cost, step_id, sub_run_id "
+        for (Map<String, Object> c : cr.db.query("SELECT ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, cost, currency, step_id, sub_run_id "
                 + "FROM ai_calls WHERE run_id = ? ORDER BY ts", runId)) {
             String sub = c.get("sub_run_id") instanceof String s && !s.isBlank() ? s : runId;
             Long at = millis(c.get("ts"));
@@ -150,7 +149,7 @@ public final class RunTrace {
             call.put("input_tokens", c.get("input_tokens"));
             call.put("output_tokens", c.get("output_tokens"));
             call.put("latency_ms", c.get("latency_ms"));
-            String currency = c.get("connection") == null ? "" : currencies.getOrDefault(String.valueOf(c.get("connection")), "");
+            String currency = c.get("currency") == null ? "" : String.valueOf(c.get("currency"));   // monitor review AG5: kept with the call
             if (c.get("cost") instanceof Number cost) {
                 double v = cost.doubleValue();
                 call.put("cost", v);
@@ -237,14 +236,6 @@ public final class RunTrace {
             }
             return m;
         }
-    }
-
-    /** The currency of each model connection (its prices are in it); "" when it names none. */
-    Map<String, String> currencies() {
-        Map<String, String> m = new HashMap<>();
-        for (Map<String, Object> r : cr.db.query("SELECT name, currency FROM model_connections"))
-            m.put(String.valueOf(r.get("name")), r.get("currency") == null ? "" : String.valueOf(r.get("currency")));
-        return m;
     }
 
     /** Amounts per currency, rounded to 6 places. */

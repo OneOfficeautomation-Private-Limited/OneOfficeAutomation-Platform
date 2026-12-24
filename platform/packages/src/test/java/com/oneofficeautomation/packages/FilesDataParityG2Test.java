@@ -92,5 +92,29 @@ class FilesDataParityG2Test {
         assertEquals("FILE.EXISTS", assertThrows(ActionException.class, () -> f.getFromCommandCenter(c, "Templates/rates.csv", "in/", false)).code());
         assertEquals("FILE.NO_COMMAND_CENTER", assertThrows(ActionException.class,
                 () -> f.getFromCommandCenter(PackagesTestSupport.ctx(w, Map.of()), "Templates/rates.csv", null, true)).code());
+        assertTrue(r.containsKey("version") && r.get("version") == null, "every listed output is returned, empty for a plain file");
+        // a version given for a plain file is not used, and the run log says so (RU-066)
+        List<String> logged = new ArrayList<>();
+        var logging = new ActionContext("run_test", "s1", "default", w, new HashMap<>(), new HashMap<>(Map.of("command_center", cc)), new AtomicBoolean(), List::of, (l, m) -> logged.add(l + ": " + m));
+        f.getFromCommandCenter(logging, "Templates/rates.csv", "in/", true, "production");
+        assertTrue(logged.stream().anyMatch(m -> m.startsWith("warning") && m.contains("not used")), String.valueOf(logged));
+    }
+
+    @Test void aCheckedInAgentFromOneCommandCenterWithItsVersions() throws Exception {
+        // RU-066: a checked-in item comes as JSON, at the version asked for, with its live production version
+        Path w = tmp();
+        List<Map<String, Object>> asked = new ArrayList<>();
+        Function<Map<String, Object>, Map<String, Object>> cc = req -> {
+            asked.add(req);
+            Map<String, Object> m = new HashMap<>(Map.of("path", "Finance/Invoice approval.process.json", "content_type", "application/json", "version", 3,
+                    "content", Base64.getEncoder().encodeToString("{\"kind\":\"Process\"}".getBytes())));
+            m.put("production_version", null);
+            return m;
+        };
+        Map<String, Object> r = new FilePackage().getFromCommandCenter(PackagesTestSupport.ctx(w, Map.of("command_center", cc)), "Finance/Invoice approval.process.json", null, true, "latest");
+        assertEquals(Map.of("call", "repo_file", "args", Map.of("path", "Finance/Invoice approval.process.json", "version", "latest")), asked.get(0));
+        assertEquals("{\"kind\":\"Process\"}", Files.readString(Path.of(String.valueOf(r.get("path")))));
+        assertEquals(0, new java.math.BigDecimal(3).compareTo((java.math.BigDecimal) r.get("version")));
+        assertTrue(r.containsKey("production_version") && r.get("production_version") == null, "not deployed");
     }
 }

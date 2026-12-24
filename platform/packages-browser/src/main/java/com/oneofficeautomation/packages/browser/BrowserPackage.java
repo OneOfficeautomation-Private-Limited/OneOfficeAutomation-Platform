@@ -671,9 +671,9 @@ public final class BrowserPackage {
             @Input(name = "lazy_load", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
                     description = "The page adds rows as you scroll: scroll to the end and read again until no more rows appear.") boolean lazyLoad,
             @Input(name = "retries", type = OoaType.NUMBER, required = false, defaultValue = "10", min = 1, max = 500,
-                    description = "With lazy_load: the most times to scroll and read again.") double retries,
+                    description = "With lazy_load: the most times to scroll and read again. The run log says so when rows were still coming.") double retries,
             @Input(name = "retry_wait_ms", type = OoaType.NUMBER, required = false, defaultValue = "1000", min = 0, max = 60000,
-                    description = "With lazy_load: how long to wait after each scroll for new rows, in milliseconds.") double retryWaitMs,
+                    description = "With lazy_load: how long to wait after each scroll for new rows, in milliseconds. It ends early when rows come; without new rows it waits three times before it takes the table as complete.") double retryWaitMs,
             @Input(name = "columns", type = OoaType.DICTIONARY, required = false, example = "{\"Name\": \"td[1]\", \"Link\": \".//a/@href\"}",
                     description = "Columns to read instead of the whole table: column name to an XPath inside each row (its text, or an attribute such as .//a/@href).") Map<String, Object> columns,
             @Input(name = "row_xpath", type = OoaType.STRING, required = false, defaultValue = "\".//tr[td]\"",
@@ -686,15 +686,9 @@ public final class BrowserPackage {
             ExtensionBridge.TabSession t = tab(ctx, session);
             Map<String, Object> tb = tabTable(ctx, t, object, sel, timeout);
             if (lazyLoad) {
-                int before = ((List<?>) tb.get("rows")).size();
-                for (int i = 0; i < (int) retries; i++) {
-                    onTab(t, "run_js", Map.of("code", SCROLL_TO_END_JS.replace("$T", "null")), 30000);
-                    sleep(ctx, retryWaitMs);
-                    tb = tabTable(ctx, t, object, sel, timeout);
-                    int now = ((List<?>) tb.get("rows")).size();
-                    if (now <= before) break;
-                    before = now;
-                }
+                loadAllRows(ctx, () -> ((List<?>) tabTable(ctx, t, object, sel, timeout).get("rows")).size(),
+                        js -> onTab(t, "run_js", Map.of("code", js.replace("$T", "null")), 30000), (int) retries, retryWaitMs);
+                tb = tabTable(ctx, t, object, sel, timeout);
             }
             List<String> cols = new ArrayList<>();
             for (Object h : (List<?>) tb.get("columns")) cols.add(String.valueOf(h));
@@ -706,14 +700,8 @@ public final class BrowserPackage {
             Locator l = object != null ? target(ctx, session, object, null, null, timeout) : s(ctx, session).page.locator(sel).first();
             l.waitFor(new Locator.WaitForOptions().setTimeout(timeout));
             if (lazyLoad) {
-                int before = ((Number) l.evaluate(ROW_COUNT_JS)).intValue();
-                for (int i = 0; i < (int) retries; i++) {
-                    l.evaluate("t => { " + SCROLL_TO_END_JS.replace("$T", "t") + " }");
-                    sleep(ctx, retryWaitMs);
-                    int now = ((Number) l.evaluate(ROW_COUNT_JS)).intValue();
-                    if (now <= before) break;
-                    before = now;
-                }
+                loadAllRows(ctx, () -> ((Number) l.evaluate(ROW_COUNT_JS)).intValue(),
+                        js -> l.evaluate("t => { " + js.replace("$T", "t") + " }"), (int) retries, retryWaitMs);
             }
             Object raw = l.evaluate("t => Array.from((t.closest('table') || t).rows).map(r => Array.from(r.cells).map(c => c.innerText.trim()))");
             List<List<Object>> grid = new ArrayList<>();
@@ -761,14 +749,14 @@ public final class BrowserPackage {
                                               boolean lazyLoad, double retries, double retryWaitMs) {
         Map<String, Object> arg = Map.of("rows", spec.get("rows"), "cols", spec.get("cols"));
         java.util.function.Supplier<Object> read;
-        Runnable scroll;
+        java.util.function.Consumer<String> scroll;
         if (tab(ctx, session) != null) {
             ExtensionBridge.TabSession t = tab(ctx, session);
             if (object != null) throw new ActionException("BROWSER.BAD_INPUT", "Custom columns through the browser connector need a selector, not a captured object",
                     "Give the table or container's selector.");
             String code = "const t = document.querySelector(" + JsonLite.write(sel == null || sel.isBlank() ? "table" : sel) + "); if (!t) return null; const spec = " + JsonLite.write(arg) + "; " + COLUMNS_JS;
             read = () -> onTab(t, "run_js", Map.of("code", code), timeout);
-            scroll = () -> onTab(t, "run_js", Map.of("code", SCROLL_TO_END_JS.replace("$T", "null")), 30000);
+            scroll = js -> onTab(t, "run_js", Map.of("code", js.replace("$T", "null")), 30000);
         } else {
             Locator l;
             try {
@@ -776,21 +764,14 @@ public final class BrowserPackage {
                 l.waitFor(new Locator.WaitForOptions().setTimeout(timeout));
             } catch (PlaywrightException e) { throw pw(e, "Reading table " + what(object, sel)); }
             read = () -> l.evaluate("(t, spec) => { " + COLUMNS_JS + " }", arg);
-            scroll = () -> l.evaluate("t => { " + SCROLL_TO_END_JS.replace("$T", "t") + " }");
+            scroll = js -> l.evaluate("t => { " + js.replace("$T", "t") + " }");
         }
         try {
             Object raw = read.get();
             if (raw == null) throw new ActionException("BROWSER.NOT_FOUND", "No element matches " + what(object, sel), "Check the selector.");
             if (lazyLoad) {
-                int before = ((List<?>) raw).size();
-                for (int i = 0; i < (int) retries; i++) {
-                    scroll.run();
-                    sleep(ctx, retryWaitMs);
-                    raw = read.get();
-                    int now = raw instanceof List<?> l2 ? l2.size() : 0;
-                    if (now <= before) break;
-                    before = now;
-                }
+                loadAllRows(ctx, () -> read.get() instanceof List<?> l2 ? l2.size() : 0, scroll, (int) retries, retryWaitMs);
+                raw = read.get();
             }
             List<Object> rows = new ArrayList<>();
             if (raw instanceof List<?> rs) for (Object r : rs) rows.add(new ArrayList<>((List<?>) r));
@@ -828,6 +809,45 @@ public final class BrowserPackage {
     static final String SCROLL_TO_END_JS = "const t0 = $T; if (t0) { t0.scrollIntoView({block: 'end'}); for (let e = t0.parentElement; e; e = e.parentElement) "
             + "{ if (e.scrollHeight > e.clientHeight) e.scrollTop = e.scrollHeight; } } "
             + "const se = document.scrollingElement || document.documentElement; se.scrollTop = se.scrollHeight; window.scrollTo(0, se.scrollHeight);";
+
+    /** Scrolls the same boxes back a little, so that the next scroll to the end is one the page notices. */
+    static final String SCROLL_BACK_JS = "for (let e = $T; e; e = e.parentElement) { if (e.scrollHeight > e.clientHeight) e.scrollTop -= 200; } window.scrollBy(0, -200);";
+
+    /**
+     * Scrolls to the end until no more rows come. One wait without new rows is not the end: a slow page gets a second
+     * wait, and a third after scrolling back and to the end again (it may have missed the first scroll). Rows that come
+     * early end the wait early. Stopping at the most scrolls while rows still came is said in the log.
+     */
+    private static void loadAllRows(ActionContext ctx, java.util.function.IntSupplier count, java.util.function.Consumer<String> run, int retries, double waitMs) {
+        int before = count.getAsInt();
+        for (int i = 0; i < retries; i++) {
+            run.accept(SCROLL_TO_END_JS);
+            int now = moreRows(ctx, count, before, waitMs);
+            if (now <= before) now = moreRows(ctx, count, before, waitMs);
+            if (now <= before) {
+                run.accept(SCROLL_BACK_JS);
+                sleep(ctx, Math.min(100, waitMs));   // a frame between the two, or the page sees no change
+                run.accept(SCROLL_TO_END_JS);
+                now = moreRows(ctx, count, before, waitMs);
+            }
+            if (now <= before) return;
+            before = now;
+        }
+        ctx.warn("Extract table stopped after " + retries + " scrolls while rows were still coming; the table may be incomplete. Raise Retries to read more.");
+    }
+
+    /** Waits for more rows than before, at most waitMs, and then until they stop coming; gives the number of rows. */
+    private static int moreRows(ActionContext ctx, java.util.function.IntSupplier count, int before, double waitMs) {
+        long end = System.currentTimeMillis() + (long) waitMs;
+        int last = before;
+        while (true) {
+            long left = end - System.currentTimeMillis();
+            sleep(ctx, Math.min(last > before ? 300 : 100, Math.max(0, left)));
+            int now = count.getAsInt();
+            if (left <= 0 || (now > before && now == last)) return now;
+            last = now;
+        }
+    }
 
     /** Waits, stopping early when the run is cancelled. */
     private static void sleep(ActionContext ctx, double ms) {
@@ -1378,13 +1398,57 @@ public final class BrowserPackage {
                 if (n >= len) throw new ActionException("BROWSER.HISTORY_TOO_SHORT", "The tab has only " + (len - 1) + " page(s) to go back to, not " + n, "Lower the steps, or turn off error_if_too_many.");
             }
             switch (action) {
-                case "back" -> { for (int i = 0; i < n; i++) p.goBack(new Page.GoBackOptions().setTimeout(timeout)); }
-                case "forward" -> p.goForward(new Page.GoForwardOptions().setTimeout(timeout));
+                case "back" -> { for (int i = 0; i < n; i++) historyStep(p, true, timeout); }
+                case "forward" -> historyStep(p, false, timeout);
                 default -> p.reload(new Page.ReloadOptions().setTimeout(timeout));
             }
-            p.waitForLoadState(LoadState.LOAD, new Page.WaitForLoadStateOptions().setTimeout(timeout));
+            loaded(p, timeout);
         } catch (PlaywrightException e) { throw pw(e, action); }
         return Map.of();
+    }
+
+    /**
+     * One step back or forward. A page Chrome restores from its back-forward cache (Chrome started with a debugging port
+     * keeps that cache on) may never report the navigation as finished, though the tab shows the page (real-user
+     * re-test, 19 Dec): when the wait runs out, the step counts as done if the tab shows another document or address.
+     */
+    static void historyStep(Page p, boolean back, double timeout) {
+        String before = documentMark(p);
+        long end = System.currentTimeMillis() + (long) timeout;
+        double first = Math.min(timeout, HISTORY_FIRST_WAIT_MS);
+        try {
+            if (back) p.goBack(new Page.GoBackOptions().setTimeout(first));
+            else p.goForward(new Page.GoForwardOptions().setTimeout(first));
+            return;
+        } catch (com.microsoft.playwright.TimeoutError t) {
+            while (true) {
+                if (!documentMark(p).equals(before)) return;
+                if (System.currentTimeMillis() >= end) throw t;
+                p.waitForTimeout(200);
+            }
+        }
+    }
+
+    /** Waits for the page's load; when the browser does not report it (a page from the back-forward cache), the document's own state decides. */
+    static void loaded(Page p, double timeout) {
+        long end = System.currentTimeMillis() + (long) timeout;
+        try { p.waitForLoadState(LoadState.LOAD, new Page.WaitForLoadStateOptions().setTimeout(Math.min(timeout, HISTORY_FIRST_WAIT_MS))); }
+        catch (com.microsoft.playwright.TimeoutError t) {
+            while (true) {
+                try { if ("complete".equals(p.evaluate("() => document.readyState"))) return; } catch (PlaywrightException ignored) { }
+                if (System.currentTimeMillis() >= end) throw t;
+                p.waitForTimeout(200);
+            }
+        }
+    }
+
+    /** Milliseconds to wait for the browser's own "navigation finished" before checking the tab itself. */
+    static final double HISTORY_FIRST_WAIT_MS = 5000;
+
+    /** The page's address and the time its document was created: either changes when another page shows. */
+    static String documentMark(Page p) {
+        try { return p.url() + "|" + p.evaluate("() => performance.timeOrigin"); }
+        catch (PlaywrightException e) { return p.url(); }
     }
 
     public Map<String, Object> history(ActionContext ctx, String action, String session, int steps, boolean strict, Object window) {
@@ -2027,7 +2091,7 @@ public final class BrowserPackage {
                     description = "First wait up to this long for the page to finish loading (0: don't wait). Counts as not found when it runs out.") double waitForPage,
             @Input(name = "if_not_found", type = OoaType.STRING, required = false, defaultValue = "\"error\"", enumValues = {"error", "continue"},
                     description = "When the page or the element is not there in time: error stops with an error; continue skips this step (result is empty) and carries on.") String ifNotFound,
-            @Input(name = "row", type = OoaType.NUMBER, required = false, description = "Table cell actions: the row, 1 for the first.") Integer row,
+            @Input(name = "row", type = OoaType.NUMBER, required = false, description = "Table cell actions: the row, 1 for the first. Every row of the table counts, so a heading row is row 1 and the first data row under it is row 2.") Integer row,
             @Input(name = "column", type = OoaType.NUMBER, required = false, description = "Table cell actions: the column, 1 for the first.") Integer column,
             @Input(name = "run_in_background", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
                     description = "Leave the browser window where it is: the tab is not brought to the front and clicks are sent to the page (not with the mouse), so other work on the screen can go on.") boolean runInBackground,

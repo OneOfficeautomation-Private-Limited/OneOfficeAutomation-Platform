@@ -7,7 +7,7 @@ import { PathBrowse } from "./FieldKinds";
 import { parseLoose, showValue } from "./flowEdit";
 import { plainValue } from "./toolkits";
 import {
-  compatible, directionOf, GROUPS, guessType, isInput, isOutput, parseTime, parseTimeSpan, saveVariable, SYS_HELP, TYPE_STYLE, varRef, TYPES, uniqueName, usageCount, type Direction,
+  compatible, directionOf, GROUPS, guessType, isInput, isOutput, parseTime, parseTimeSpan, saveVariable, SYS_HELP, TYPE_STYLE, typeWord, varRef, TYPES, uniqueName, usageCount, type Direction,
 } from "./variables";
 import { renamedIo } from "./variables";
 import { RenameCallers, type OpenTabsHost } from "./RenameCallers";
@@ -72,7 +72,9 @@ export function VarPicker({ want, onPick, onNew, onClose, nameHint, anchor, type
   const box = useRef<HTMLDivElement>(null);
   // under the field (above it when there is no room below), moved in from the window's edges: the menus' rule (3b)
   const at = usePopupPlace(box, anchor, { side: "bottom", align: "start" }).style;
-  useEffect(() => { box.current?.querySelector("input")?.focus(); }, []);
+  // L4-04: only once it is in its place: until then it is hidden, and a hidden field takes no focus
+  const placed = at.visibility !== "hidden";
+  useEffect(() => { if (placed) box.current?.querySelector("input")?.focus(); }, [placed]);
   // closes on a click outside it
   useEffect(() => {
     // (the {x} button that opened it toggles it itself)
@@ -115,19 +117,19 @@ export function VarPicker({ want, onPick, onNew, onClose, nameHint, anchor, type
       <TextInput type="search" aria-label="Find a variable" placeholder={fromDollar ? "Type to narrow; @ for Shared Global values" : "Find a variable (@ for Shared Global values)"}
         value={query} onChange={(e) => setQ(e.target.value)} />
       <div className="st-vp-list" role="listbox" aria-label="Variables">
-        {good.length > 0 && <div className="st-vp-head">{typed && typed !== "String" && !all ? "Your " + typed + " variables" : "Your variables"}</div>}
+        {good.length > 0 && <div className="st-vp-head">{typed && typed !== "String" && !all ? "Your " + typeWord(typed) + " variables" : "Your variables"}</div>}
         {good.map((v) => item(varRef(v.name), v.type, v.direction && v.direction !== "local" ? usedAs(v).toLowerCase() : ""))}
         {sys.length > 0 && <div className="st-vp-head">System values</div>}
         {sys.map(([k, val]) => item(varRef("sys." + k), guessType(val), SYS_HELP[k] ?? preview(val)))}
         {glob.length > 0 && <div className="st-vp-head">Shared Global values</div>}
         {glob.map(([k, val]) => item(varRef("global." + k), guessType(val), preview(val)))}
         {!good.length && !sys.length && !glob.length && <p className="st-vp-empty">{globalsOnly ? "No Shared Global values match (they are managed in One CommandCenter)."
-          : typed && !all ? "No " + typed + " variables yet." : "No variables match."}</p>}
+          : typed && !all ? "No " + typeWord(typed) + " variables yet." : "No variables match."}</p>}
       </div>
       <div className="st-vp-foot">
         {hidden > 0 && <Button kind="plain" onClick={() => setAll(true)}>Show all ({hidden} of another type)</Button>}
         <Button kind="plain" icon="plus" onClick={() => { onClose(); ctx.newVariable({ type: typed ?? "String", name: nameHint, then: onNew && ((n, fl) => onNew(varRef(n), fl)) }); }}>
-          New variable{typed ? " (" + typed + ")" : ""}</Button>
+          New variable{typed ? " (" + typeWord(typed) + ")" : ""}</Button>
       </div>
     </div>, document.body);
 }
@@ -326,13 +328,13 @@ function VariablesTable({ vars, uses, last, onOpen }: { vars: FlowVariable[]; us
           {sorted.map((v) => {
             const n = uses(v);
             return <tr key={v.name} onClick={() => onOpen(v)} title={(v.description ? v.description + "\n" : "") + "Click to change"}>
-              <td><button type="button" className="st-link ui-mono" onClick={(e) => { e.stopPropagation(); onOpen(v); }} aria-label={"Change " + varRef(v.name)}>{varRef(v.name)}</button>
+              <td><button type="button" className="st-link ui-mono st-var-name" onClick={(e) => { e.stopPropagation(); onOpen(v); }} aria-label={"Change " + varRef(v.name)} title={varRef(v.name)}>{varRef(v.name)}</button>
                 {v.private && <PrivateMark />}</td>
               <td>{v.type}</td>
               <td>{USE_WORD[v.direction ?? "local"]}</td>
               <td>{v.required ? "Yes" : ""}</td>
-              <td className="st-var-val">{v.default === undefined ? "" : preview(v.default)}</td>
-              <td className="st-var-val">{last.has(v.name) ? preview(last.get(v.name)) : ""}</td>
+              <td><span className="st-var-val">{v.default === undefined ? "" : preview(v.default)}</span></td>
+              <td><span className="st-var-val">{last.has(v.name) ? preview(last.get(v.name)) : ""}</span></td>
               <td className={n ? undefined : "st-uses is-none"}>{n || "unused"}</td>
             </tr>;
           })}

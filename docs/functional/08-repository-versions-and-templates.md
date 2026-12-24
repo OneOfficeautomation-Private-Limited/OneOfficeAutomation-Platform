@@ -28,7 +28,7 @@ dependencies, code analysis, the Git mirror, moving agents between One CommandCe
 
 ## 1. Workspace and repository
 
-| | Studio workspace (My Workspace) | Agent Repository |
+| | Studio workspace (My Workspace) | Agent repository |
 | --- | --- | --- |
 | Where | The designer's computer | One CommandCenter database |
 | Who sees it | Only the designer | Everyone allowed by role and folder permissions |
@@ -53,10 +53,21 @@ paths are refused (`CR.BAD_PATH`).
 How they apply:
 
 - The nearest folder with permissions decides; a sub-folder without its own follows its parent.
+- Capital letters make no difference to permissions on a database that ignores them (SQL Server): the folder the agent is
+  stored in decides, however its name is typed.
+- A new folder, agent or file whose name differs from one that is there only in capitals is refused, on every database.
+- Characters such as _ and % in a name are taken as written: renaming, moving or deleting "HR_Pay" never touches "HRxPay".
 - A folder with permissions shuts out everyone it does not name. Where no folder up to the root has permissions, the
   roles alone decide.
 - Role permissions still apply: folder access never grants what the role does not allow.
+- Who has access to a folder is told only to people with `repo.permissions` and to those with Manage on that folder.
 - People with `repo.permissions` see everything. An empty permission list removes the folder's own permissions.
+- A folder someone may open under one they may not is still reachable: the folders above it are listed by name only
+  (`above` in `GET /api/repo/folders`), without their agents, counts or any action.
+- The buttons follow the access to the folder: an action the server would refuse is not offered.
+- Folder permissions are picked from the lists of people, teams and roles. The list is saved with the `version` it was
+  read at: when someone else saved it meanwhile, nothing is stored (`CR.CONFLICT`) and the dialog offers to load the
+  list again. The audit trail keeps the list as it was and as it is now.
 - A refused action returns `CR.FORBIDDEN`.
 
 ## 3. Check-out and check-in
@@ -64,10 +75,9 @@ How they apply:
 | Action | Rule |
 | --- | --- |
 | Check-out | Locks a public item for the person and copies its latest version into their workspace. Refused while someone else has it (`CR.LOCKED`, naming who and since when). Others see "Checked out by NAME". Needs folder access edit. |
-| Check-in | Validates the item ([document 01](01-agents-and-automation-items.md), section 11; workflows and forms by their own rules) and applies the code analysis policy. Problems block it (`CR.INVALID_BOT`, with the list). An existing item must be checked out by the same person (`CR.NOT_CHECKED_OUT`). Stores a new version with a comment and releases the lock. Needs a Developer or Citizen Developer seat while a licence is in force. |
-| Check-in as production | Also makes the new version live (needs folder access manage), or asks for approval when approval before production is on. Studio's **Agent check-in** does this only when **Make this the live version** is ticked (off by default); **Publish to One CommandCenter** for workflows and forms always does. |
+| Check-in | Validates the item ([document 01](01-agents-and-automation-items.md), section 11; workflows and forms by their own rules) and applies the code analysis policy. Problems block it (`CR.INVALID_BOT`, with the list). An existing item must be checked out by the same person (`CR.NOT_CHECKED_OUT`). Stores a new version with a comment and releases the lock. Needs a Developer or Citizen Developer seat while a license is in force. |
+| Check-in as production | Also makes the new version live (needs folder access manage, and `repo.production` when it replaces a live version: refused with `CR.FORBIDDEN` before anything is stored), or asks for approval when approval before production is on. Studio's **Agent check-in** does this only when **Make this the live version** is ticked (off by default); it is greyed out, with the reason, for someone who may not replace a live version. An item without a live version always goes live. |
 | Undo check-out | Releases the lock without a new version; by the person who has it, or someone with `repo.production` |
-| Publish to One CommandCenter (workflows, forms) | Checks the item in as the live production version |
 | First check-in | Creates the item at version 1 |
 
 An agent's id must be unique across the repository (`CR.DUPLICATE_ID`). Checking in at the path of a deleted item is
@@ -92,7 +102,9 @@ refused until it is recovered (`CR.DELETED`).
 
 - One version of each item can be live. Runs, schedules, triggers, work queues, Agent APIs, tests and workflows always
   use it; child agents use their own live version unless the step names another.
-- Setting it needs `repo.production` and folder access manage. An item without one cannot run (`CR.NO_PRODUCTION`).
+- Setting it needs `repo.production` and folder access manage. Check-in and import follow the same rule: only an item
+  without a live version may get its first one without `repo.production`. The API makes a check-in live only when
+  `production` is true; without the field the version is stored and the live one stays. An item without one cannot run (`CR.NO_PRODUCTION`).
 - Changes are audited (`repo.set_production`) and reported to the Git mirror.
 
 ## 7. Approval before production
@@ -102,7 +114,9 @@ When **Approval before production** is on (Manage > Settings > Security, setting
 - Check-in "as production", **Ask to make live** in the version list and imports as production create a **request**
   instead of making the version live. Setting the live version directly is refused (`CR.APPROVAL_REQUIRED`).
 - A person with `repo.approve` (administrators, or a custom role) approves or rejects, with an optional note. Nobody
-  decides their own request. Approving makes the version live.
+  decides their own request, and the person who checked the version in does not decide either, also when a colleague
+  asked. For small teams, **Authors may approve their own version** (`production_approval_author`) allows the second.
+  Approving makes the version live; a request for an agent deleted meanwhile is refused and stays waiting.
 
 | Request state | Meaning |
 | --- | --- |
@@ -113,23 +127,25 @@ When **Approval before production** is on (Manage > Settings > Security, setting
 | `replaced` | A newer request for the same item replaced it |
 
 - **Production approvals** in the agent repository lists requests the person can see (folders they can view), pending
-  first. Asking needs `repo.checkin` and edit access; deciding needs `repo.approve`. Every step is audited.
+  first. Asking needs `repo.checkin` and edit access; deciding needs `repo.approve`
+  and view access to the agent's folder. A request follows its agent when that, or its folder, is moved or renamed.
+  Every step is audited.
 
 ## 8. Delete, recover, move, copy and rename
 
 | Action | Rule |
 | --- | --- |
-| Delete | Removes the item from the list and stops it running; versions are kept. Refused while someone else has it checked out, or while a schedule, trigger, work queue or API task uses it (`CR.IN_USE`, listing them, for example "API task NAME"). The answer names agents that call it. |
+| Delete | Removes the item from the list and stops it running; versions are kept. Refused while someone else has it checked out, or while a schedule, trigger, work queue or API task uses it (`CR.IN_USE`, listing them, for example "API task NAME"). Things the person may not see are counted, not named. |
 | Deleted agents / Recover | Lists deleted items and brings one back with its versions (needs `repo.delete`) |
 | Move | Moves one item to another folder with its versions, labels, analysis reports, the schedules, triggers, queues and Agent APIs that run it, its run history and workflow runs. Refused while someone else has it checked out, when an item exists at the target, or while a workflow names it by path. Needs edit access on both folders. |
 | Copy | Makes a new item from the latest version: version 1, not live, agent id = old id + `_copy` (numbered if taken), name "Copy of …". The kind of file is kept. Schedules and history are not copied. |
-| Rename folder | Renames or moves a folder with everything in it and below, including files, permissions and run history. Refused while someone else has an item in it checked out, or a workflow names an item in it by path. |
+| Rename folder | Renames or moves a folder with everything in it and below, including files, permissions, run history, folder policies, and the entities, storage buckets and outside tools kept for it or a folder below it; the message says how many moved. Refused while someone else has an item in it checked out, or a workflow names an item in it by path. |
 | Delete folder | Only an empty folder (no items, deleted ones included, and no files) |
 
 ## 9. Files in the repository
 
 - Templates, workbooks, lists and pictures live next to agents, in the same folders and under the same permissions.
-- The Agent Repository shows the files of the open folder (not those of its subfolders) under its agents. **Upload a
+- The Agent repository shows the files of the open folder (not those of its subfolders) under its agents. **Upload a
   file** adds a file of up to 25 MB; uploading the same name again makes a new version. Download and Delete (with a
   warning that agents needing it will not start) are on each row. Agent files are checked in from Studio instead.
 - With `block_executable_uploads` on (Settings), files ending `.exe`, `.dll`, `.msi`, `.bat`, `.cmd`, `.com`, `.scr`,
@@ -141,11 +157,12 @@ When **Approval before production** is on (Manage > Settings > Security, setting
 ## 10. Dependencies
 
 An item's details show the agents it calls (Run Agent steps and AI agent tools), the agents that call it, and the
-toolkits it uses.
+toolkits it uses. Agents in folders the person may not see are counted, not named ("2 agents in folders you cannot
+see"); the refusals of delete, move and rename do the same.
 
 ## 11. Code analysis
 
-**Agent Repository > Code analysis** sets the policy: a set of rules, each on or off and an error or a warning.
+**Agent repository > Code analysis** sets the policy: a set of rules, each on or off and an error or a warning.
 
 | Rule |
 | --- |
@@ -194,8 +211,8 @@ author. One CommandCenter stays the source of truth: changes made in Git are ove
 | Action | Rule |
 | --- | --- |
 | Export | A bundle of the ticked items at a version (production, latest, a number or a label) and optionally every agent they call. Each item's content carries its SHA-256; the bundle has a checksum. Needs `lifecycle.export` and view access. |
-| Import | First shows what the bundle holds: each agent, its version, whether it was included because another calls it, where it will go (its own folders under the folder chosen) and whether it is already here. Then checks the bundle and validates every item as check-in does, with folder permissions. Stores all of them or none. An existing item is skipped or gets a new version; history is never replaced. Can place items under another folder and make the versions live (or request approval). Needs `lifecycle.import`. |
-| Promote | Export and import in one step against another One CommandCenter, using an API key of someone allowed to import there, kept in a vault folder here; the key is read from the vault and sent only to that address |
+| Import | First shows what the bundle holds: each agent, its version, whether it was included because another calls it, where it will go (its own folders under the folder chosen) and whether it is already here. Then checks the bundle and validates every item as check-in does, with folder permissions and the same license rules (a Developer or Citizen Developer seat, and only toolkits the seat includes; an item that is skipped asks for none). Stores all of them or none. An existing item is skipped or gets a new version; history is never replaced. Can place items under another folder and make the versions live (or request approval). Needs `lifecycle.import`. |
+| Promote | Export and import in one step against another One CommandCenter, using an API key of someone allowed to import there, kept in a vault folder here; the key is read from the vault and sent only to that address. The address must be listed in Settings > Agents and repository > Promote agents only to; an empty list allows none (`CR.TARGET_NOT_ALLOWED`, recorded in the audit trail). Only https, except an address on this computer |
 
 ## 14. Templates
 
@@ -214,7 +231,7 @@ checked first, nothing is installed unless all pass, and agents already there ar
 One CommandCenter notes which version of each catalogue template it installed, and where. When the catalogue has a
 newer version the template shows **Update available**; **Update** installs it into the same folder as new versions of
 its agents and never changes the live version (`TEMPLATES.NOT_INSTALLED` for a template not installed from the
-catalogue). Installs and updates are recorded as `template.install` and `template.update` in the Audit Trail.
+catalogue). Installs and updates are recorded as `template.install` and `template.update` in the Audit trail.
 
 ## 15. Minutes saved
 

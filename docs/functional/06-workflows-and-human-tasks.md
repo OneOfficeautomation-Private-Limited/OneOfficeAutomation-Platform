@@ -28,8 +28,8 @@ notifications by inbox and e-mail, cancellation, and the permissions involved.
 ## 1. Workflows and forms as repository items
 
 - A workflow is a `Name.process.json` item and a form a `Name.form.json` item, designed in OneAgentStudio (Create >
-  Workflow, Create > Form) and published with **Publish to One CommandCenter**, which checks them in as the live
-  production version.
+  Workflow, Create > Form) and checked in like an agent: the first version goes live, a later one when
+  **Make this the live version** is ticked.
 - **The editor** (since 26 Nov 2026): the step list on the left (search it; drag a step onto a **+** in the diagram, or
   double-click it to add it after the selected step), the diagram in the middle (numbered steps; a decision's ways as
   chips that point to their step; a Parallel step's branches side by side), and the selected step's settings on the

@@ -71,10 +71,25 @@ class EventSubscriptionsTest {
 
     @AfterAll void stop() { receiver.stop(0); cr.triggerPollers.stop(); db.close(); }
 
-    @BeforeEach void clean() {
+    /**
+     * A9: an earlier test's delivery (or retry) could still arrive after the lists were cleared and be counted by the
+     * next test; each test now starts once nothing is waiting to be sent.
+     */
+    @BeforeEach void clean() throws InterruptedException {
+        settle();
         for (Map<String, Object> s : db.query("SELECT id FROM event_subscriptions")) cr.events.delete(admin, (String) s.get("id"), null);
+        settle();
         got.clear(); answers.clear(); calls.clear();
     }
+
+    /** Waits (up to 20 seconds) until no event is queued or between attempts. */
+    void settle() throws InterruptedException {
+        long until = System.currentTimeMillis() + WAIT_MS;
+        while (System.currentTimeMillis() < until && cr.events.pending() > 0) Thread.sleep(25);
+    }
+
+    /** How long a test waits for a delivery: it returns as soon as it comes, so only a slow machine waits longer. */
+    static final long WAIT_MS = 20_000;
 
     Map<String, Object> sub(String path, Object events, Map<String, Object> more) {
         Map<String, Object> b = new HashMap<>(Map.of("name", "Sub " + path, "url", base + path, "events", events));
@@ -83,7 +98,7 @@ class EventSubscriptionsTest {
     }
 
     List<Got> waitFor(Predicate<Got> p, int count) throws InterruptedException {
-        long until = System.currentTimeMillis() + 8000;
+        long until = System.currentTimeMillis() + WAIT_MS;
         while (System.currentTimeMillis() < until) {
             List<Got> m = got.stream().filter(p).toList();
             if (m.size() >= count) return m;
@@ -137,7 +152,7 @@ class EventSubscriptionsTest {
         assertEquals(1, waitFor(x -> x.path().equals("/flaky"), 1).size(), "delivered at the third attempt");
         assertEquals(3, calls.get("/flaky").get());
         // the receiver has the event a moment before the result is written: wait for the write (it raced, 14 Nov 2026)
-        long written = System.currentTimeMillis() + 5000;
+        long written = System.currentTimeMillis() + WAIT_MS;
         while (System.currentTimeMillis() < written && db.one("SELECT last_status FROM event_subscriptions WHERE id = ?", id).get("last_status") == null) Thread.sleep(25);
         Map<String, Object> r = db.one("SELECT last_status, failures FROM event_subscriptions WHERE id = ?", id);
         assertEquals("200", r.get("last_status"));
@@ -146,7 +161,7 @@ class EventSubscriptionsTest {
         answers.put("/down", List.of(500));
         String down = (String) sub("/down", List.of("run.finished"), Map.of()).get("id");
         runToEnd("Ev/Hello.flow.json", "success");
-        long until = System.currentTimeMillis() + 8000;
+        long until = System.currentTimeMillis() + WAIT_MS;
         while (System.currentTimeMillis() < until && ((Number) db.one("SELECT failures FROM event_subscriptions WHERE id = ?", down).get("failures")).intValue() == 0) Thread.sleep(25);
         Map<String, Object> d = db.one("SELECT last_status, last_error, failures FROM event_subscriptions WHERE id = ?", down);
         assertEquals(1, ((Number) d.get("failures")).intValue());
@@ -157,7 +172,7 @@ class EventSubscriptionsTest {
         answers.put("/gone", List.of(410));
         String gone = (String) sub("/gone", List.of("run.finished"), Map.of()).get("id");
         runToEnd("Ev/Hello.flow.json", "success");
-        until = System.currentTimeMillis() + 5000;
+        until = System.currentTimeMillis() + WAIT_MS;
         while (System.currentTimeMillis() < until && ((Number) db.one("SELECT failures FROM event_subscriptions WHERE id = ?", gone).get("failures")).intValue() == 0) Thread.sleep(25);
         Thread.sleep(500);
         assertEquals(1, calls.get("/gone").get(), "an answer like 410 is not tried again");
@@ -222,7 +237,7 @@ class EventSubscriptionsTest {
         String id = (String) sub("/ping", List.of("alert.raised"), Map.of()).get("id");
         Map<String, Object> ok = cr.events.test(admin, id, null);
         assertEquals(true, ok.get("ok")); assertEquals(200, ok.get("status"));
-        assertEquals("test", got.get(got.size() - 1).type());
+        assertTrue(got.stream().anyMatch(x -> x.path().equals("/ping") && "test".equals(x.type())), "the test event reached /ping");
         answers.put("/nope", List.of(404));
         String bad = (String) sub("/nope", List.of("alert.raised"), Map.of()).get("id");
         Map<String, Object> no = cr.events.test(admin, bad, null);

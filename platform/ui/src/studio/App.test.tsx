@@ -171,7 +171,6 @@ function fakeServer() {
   routes["GET builtins"] = () => ({ sys: { today: "2026-10-30" }, global: { company: "One Office" } });
   routes["GET model-connections"] = () => connections;
   routes["PUT model-connections"] = (b) => { connections = b; return b; };
-  routes["PUT triggers"] = (b) => { triggers = b.map((t: any) => ({ enabled: true, ...t })); return { triggers }; };
   // saved connections, custom connectors, checking without saving, testing a condition, files
   routes["PUT connections/snow-test"] = (b) => { created.push({ connection: b }); return { ok: true }; };
   routes["DELETE connections/sf"] = () => { created.push({ deletedConnection: "sf" }); return { ok: true }; };
@@ -191,6 +190,11 @@ function fakeServer() {
       if (init.method === "GET") return new Response(JSON.stringify({ path, ...items[path] }), { status: 200 });
       savedItems[path] = JSON.parse(init.body as string).text;
       return new Response(JSON.stringify({ saved: path }), { status: 200 });
+    }
+    if (route.startsWith("triggers/") && init.method !== "POST") {   // one trigger is saved or deleted; the others stay
+      const id = route.slice(9), rest = triggers.filter((t) => t.id !== id);
+      triggers = init.method === "PUT" ? [...rest, { enabled: true, ...JSON.parse(init.body as string) }] : rest;
+      return new Response(JSON.stringify({ triggers }), { status: 200 });
     }
     const handler = routes[`${init.method} ${route}`];
     if (!handler) return new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "No route " + route } }), { status: 404 });
@@ -1034,7 +1038,7 @@ describe("new Studio", () => {
     const box = within(dialog).getByRole("combobox", { name: "Find a command" });
     const labels = () => within(dialog).getAllByRole("option").map((o) => o.querySelector(".ui-palette-label")!.textContent);
     // the step menu, the More menu, the shortcuts and the menu's pages, each once
-    expect(labels()).toEqual(expect.arrayContaining(["Cut", "Find in this agent", "Save the open item", "Agent Activity", "Show these keyboard shortcuts"]));
+    expect(labels()).toEqual(expect.arrayContaining(["Cut", "Find in this agent", "Save the open item", "Agent activity", "Show these keyboard shortcuts"]));
     expect(labels().filter((l) => l === "Move up")).toHaveLength(1);
     expect(labels().filter((l) => l === "Cut")).toHaveLength(1);
     fireEvent.change(box, { target: { value: "find in" } });
@@ -1438,13 +1442,15 @@ describe("new Studio", () => {
       "Take a screenshot when it catches an error", "Raise the error again after these steps"];
     const at = labels.map((l) => screen.getByLabelText(new RegExp("^" + l)));
     for (let i = 1; i < at.length; i++) expect(at[i - 1].compareDocumentPosition(at[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(screen.getByLabelText("Keep the error message in") as HTMLElement).getByRole("option", { name: "+ New String variable" })).toBeTruthy();
+    expect(within(screen.getByLabelText("Keep the error message in") as HTMLElement).getByRole("option", { name: "+ New Text variable" })).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/^On error, continue with the next step/));
     fireEvent.click(screen.getByLabelText(/^Raise the error again/));
     // fold the Try: its line shows how many steps it hides
+    const count = () => steps.querySelector(".st-steps-foot")!.textContent!.match(/\d+ steps?/)![0], before = count();
     fireEvent.click(within(steps).getByRole("button", { name: "Fold line 1" }));
     expect(within(steps).getByText("1 step folded")).toBeTruthy();
     expect(within(steps).queryByRole("button", { name: "Finally (always)" })).toBeNull();
+    expect(count()).toBe(before);   // folded steps still count (L4-05)
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(created.some((c: any) => c.saved?.ui?.collapsed?.length === 1)).toBe(true));
     const saved = (created.filter((c: any) => c.saved).pop() as any).saved;
@@ -1452,6 +1458,20 @@ describe("new Studio", () => {
     fireEvent.keyDown(within(steps).getByRole("button", { name: "More" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Unfold all" }));
     expect(within(steps).getByRole("button", { name: "Finally (always)" })).toBeTruthy();
+  });
+
+  it("F20: folds and unfolds a block from the left of its row as well as from the right", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    expect(within(steps).getByRole("button", { name: "Fold line 2" })).toBeTruthy();   // the right one, with its label, stays
+    const left = () => steps.querySelector<HTMLButtonElement>(".st-step-row .st-fold-left")!;
+    expect(left().getAttribute("title")).toBe("Fold line 2");
+    fireEvent.click(left());
+    expect(within(steps).getByText("1 step folded")).toBeTruthy();
+    expect(left().getAttribute("title")).toBe("Unfold line 2");
+    fireEvent.click(left());
+    expect(within(steps).queryByText("1 step folded")).toBeNull();
+    expect(steps.querySelectorAll(".st-fold-left")).toHaveLength(1);   // only blocks have one
   });
 
   it("builds a State machine: adds and renames a state, adds a transition, picks where it goes and fills it (G29)", async () => {
@@ -1821,7 +1841,7 @@ describe("new Studio", () => {
     render(<App api={fakeServer().api} />);
     await openIntake();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Dependencies" }));
-    for (const g of ["Child agents and agent tools", "Scripts", "Prompt Skills", "Files", "Used by"]) expect(await screen.findByRole("region", { name: g })).toBeTruthy();
+    for (const g of ["Child agents and agent tools", "Scripts", "Prompt skills", "Files", "Used by"]) expect(await screen.findByRole("region", { name: g })).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Files" })).getByText("Not in the workspace")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Child agents and agent tools" })).getByRole("button", { name: "step s3" })).toBeTruthy();
   });
@@ -2058,6 +2078,21 @@ describe("new Studio", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("greys out going live, with the reason, for someone who may not replace a live version", async () => {
+    const { api, routes, created } = fakeServer();
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    routes["GET cr/status"] = () => ({ connected: true, url: "http://cc.example:8720", user: { username: "ravi", may_replace_live: false } });
+    render(<App api={api} />);
+    await openIntake();
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in Invoice intake" });
+    const box = within(dialog).getByRole("checkbox", { name: /Make this the live version/ }) as HTMLInputElement;
+    expect(box.disabled).toBe(true);
+    expect(within(dialog).getByText(/Your role may not replace a live version/)).toBeTruthy();
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Check in" })); });
+    expect(created.filter((c: any) => c.checkin).every((c: any) => c.checkin.production === false)).toBe(true);
+  });
+
   it("suggests What changed from the step diff, sending names only, and leaves it editable (Phase 4.4)", async () => {
     const { api, routes, created } = fakeServer();
     await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); await api.crCheckout("Finance/Invoice intake.flow.json"); });
@@ -2242,7 +2277,7 @@ describe("new Studio", () => {
     expect(created).toContainEqual({ analyzed: "Finance/Invoices/Invoice intake.flow.json" });
     const panel = screen.getByRole("region", { name: "Problems" });
     expect(within(panel).getByText("Default rules: not signed in")).toBeTruthy();
-    const chip = within(panel).getByRole("link", { name: "empty_catch" });
+    const chip = within(panel).getByRole("link", { name: "Empty catch" });
     expect(chip.getAttribute("href")).toMatch(/\/go\?k=rule%3Aempty_catch&/);
     expect(within(panel).getByLabelText("Problems by severity").textContent).toContain("2 warnings");
     fireEvent.change(within(panel).getByLabelText("Show severity"), { target: { value: "error" } });
@@ -2584,5 +2619,69 @@ describe("new Studio", () => {
       await waitFor(() => expect(marks()).toContain("The run is at line 2"));
       expect(scrolled).toContain(stepButton(steps, "Loop"));
     } finally { Element.prototype.scrollIntoView = before; }
+  });
+});
+
+describe("F10: check-in of a library, names and the menu (real-user test, 17 Dec 2026)", () => {
+  const library = (tree: any, names: string[]) => {
+    tree.children.push({ name: "Library", path: "Library", type: "folder", children: names.map((n) => ({ name: n + ".flow.json", path: "Library/" + n + ".flow.json", type: "bot", kind: "TaskBot" })) });
+  };
+
+  it("RU-036: checks in a whole folder of more than 10 items from the folder's menu", async () => {
+    const { api, created, tree } = fakeServer();
+    library(tree, Array.from({ length: 12 }, (_, i) => "Agent " + (i + 1)));
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    render(<App api={api} />);
+    const folders = await screen.findByRole("tree", { name: "Folders" });
+    await within(folders).findByText("Library");
+    fireEvent.keyDown(within(folders).getByRole("button", { name: "Actions for folder Library" }), { key: "Enter" });
+    fireEvent.click(within(await screen.findByRole("menu", { name: "Actions for folder Library" })).getByRole("menuitem", { name: "Check in folder (12 items)…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in 12 items" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Check in" })); });
+    await waitFor(() => expect(created.filter((c: any) => c.checkin).length).toBe(12));
+    expect(await screen.findByText("Checked in 12 items.")).toBeTruthy();
+  });
+
+  it("RU-061: offers Check in for an edited copy nobody has checked out", async () => {
+    const { api, routes } = fakeServer();
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    routes["GET cr/states"] = () => ({ connected: true, states: { "Finance/Invoices/Invoice intake.flow.json": { status: "edited", path: "Finance/Invoice intake.flow.json" } } });
+    render(<App api={api} />);
+    fireEvent.click(await within(await screen.findByRole("tree", { name: "Folders" })).findByText("Finance"));
+    fireEvent.click(await within(screen.getByRole("tree", { name: "Folders" })).findByText("Invoices"));
+    const intake = (await screen.findByRole("button", { name: "Invoice intake" })).closest("tr")!;
+    await waitFor(() => expect(within(intake).getByText(/Edited/)).toBeTruthy());
+    fireEvent.keyDown(within(intake).getByRole("button", { name: "Actions for Invoice intake" }), { key: "Enter" });
+    expect(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Check in…" })).toBeTruthy();
+  });
+
+  it("RU-080: names the character the repository refuses before check-in", async () => {
+    const { api, tree } = fakeServer();
+    library(tree, ["Order desk's knowledge base"]);
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    render(<App api={api} />);
+    const folders = await screen.findByRole("tree", { name: "Folders" });
+    fireEvent.keyDown(within(folders).getByRole("button", { name: "Actions for folder Library" }), { key: "Enter" });
+    fireEvent.click(within(await screen.findByRole("menu", { name: "Actions for folder Library" })).getByRole("menuitem", { name: "Check in folder (1 item)…" }));
+    const dialog = await screen.findByRole("dialog", { name: /Check in Order desk/ });
+    expect(within(dialog).getByRole("alert", { name: "Names the repository refuses" }).textContent).toContain("' (apostrophe)");
+  });
+
+  it("RU-008: signed in on Agents > Public, the console's pages open from the menu when Studio runs on its own", async () => {
+    const { api, routes } = fakeServer();
+    routes["GET info"] = () => ({ product: "Studio", edition: "preview", workspace: "C:/ws", controlRoom: null });
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    render(<App api={api} />);
+    const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
+    fireEvent.click(within(menu).getByRole("button", { name: "Run" }));   // one section open at a time: Build opens again
+    fireEvent.click(within(menu).getByRole("button", { name: "Build" }));
+    await waitFor(() => expect(within(menu).getByText("Apps").closest("a")?.getAttribute("href")).toMatch(/^http:\/\/cc\.example:8720\/next\/#\//));
+  });
+
+  it("RU-005: the sign-in form says it wants the workspace user name, not the e-mail address", async () => {
+    render(<App api={fakeServer().api} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Public" }));
+    const form = await screen.findByRole("form", { name: "Sign in to One CommandCenter" });
+    expect(form.textContent).toContain("not your e-mail address");
   });
 });

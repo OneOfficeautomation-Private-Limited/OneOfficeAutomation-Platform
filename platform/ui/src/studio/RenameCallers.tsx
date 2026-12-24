@@ -29,7 +29,7 @@ export function RenameCallers({ api, path, agentId, from, to, tabs, onDone, onCl
   api: StudioApi; path: string; agentId: string; from: string; to: string; tabs?: OpenTabsHost;
   onDone: (text: string) => void; onClose: () => void;
 }) {
-  const [found, setFound] = useState<{ rows: Row[]; repo: RenameIoResult["repositoryOnly"] } | null>(null);
+  const [found, setFound] = useState<{ rows: Row[]; repo: RenameIoResult["repositoryOnly"]; hidden: number } | null>(null);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,8 +53,8 @@ export function RenameCallers({ api, path, agentId, from, to, tabs, onDone, onCl
       if (!live) return;
       const openPaths = new Set(open.map((t) => t.path));
       const rows = [...r.callers.filter((c) => !openPaths.has(c.path)), ...fromTabs].sort((a, b) => a.path.localeCompare(b.path));
-      if (!rows.length && !r.repositoryOnly.length) { onClose(); return; }   // no other agent uses the name: nothing to ask
-      setFound({ rows, repo: r.repositoryOnly });
+      if (!rows.length && !r.repositoryOnly.length && !r.hiddenCallers) { onClose(); return; }   // no other agent uses the name: nothing to ask
+      setFound({ rows, repo: r.repositoryOnly, hidden: r.hiddenCallers ?? 0 });
       setTicked(new Set(rows.filter((c) => !c.readOnly).map((c) => c.path)));
     }, () => { if (live) onClose(); });   // a new agent not saved yet, or an older server: no callers to update
     return () => { live = false; };
@@ -103,6 +103,7 @@ export function RenameCallers({ api, path, agentId, from, to, tabs, onDone, onCl
         <ul className="st-plain-list" aria-label="In One CommandCenter only">{found.repo.map((r) => <li key={r.path}>{shortName(r.path.split("/").pop()!)} <span className="st-muted">in {r.folder || "(top)"}</span></li>)}</ul>
         <p className="st-muted">Check them out and change their Run agent steps, or they keep giving the old name.</p>
       </>}
+      {found.hidden > 0 && <p className="st-muted">{found.hidden} {found.hidden === 1 ? "agent" : "agents"} in folders you cannot see also {found.hidden === 1 ? "runs" : "run"} this one. An administrator can say which.</p>}
     </Dialog>
   );
 }

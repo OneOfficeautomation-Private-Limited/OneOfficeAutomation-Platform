@@ -90,7 +90,7 @@ public final class WordPackage {
         } else if (Files.exists(p)) {
             try (InputStream in = OfficeCrypto.open(p, pw, "WORD")) { doc = new XWPFDocument(in); }
             catch (ActionException e) { throw e; }
-            catch (IOException | RuntimeException e) { throw new ActionException("WORD.OPEN_FAILED", "Cannot open " + p + ": " + e.getMessage(), "Close it in Word and check it is a .docx file.", true); }
+            catch (IOException | RuntimeException e) { throw new ActionException("WORD.OPEN_FAILED", OfficeFile.cannotOpen("", p, e, OfficeFile.DOCUMENT), "Close it in Word and check it is a .docx file.", true); }
         } else if (create) doc = new XWPFDocument();
         else throw new ActionException("WORD.NOT_FOUND", "Document not found: " + p, "Set create to true or fix the path.");
         String edit = OfficeCrypto.secret(editPassword);
@@ -237,6 +237,21 @@ public final class WordPackage {
         return found[0];
     }
 
+    /** RU-051: the page count Word stored in the file's properties when it last saved it, or null when there is none. */
+    static Integer savedPageCount(XWPFDocument d) {
+        try {
+            var p = d.getProperties().getExtendedProperties().getUnderlyingProperties();
+            if (p == null || !p.isSetPages() || p.getPages() <= 0) return null;
+            // review of RU-051: the count is only right when the word processor itself saved the file last: a file written by
+            // a program (this product's own library included) keeps an old count, so it is not used then
+            String app = p.isSetApplication() ? p.getApplication() : "";
+            if (app == null || app.isBlank() || app.toLowerCase(Locale.ROOT).contains("poi")) return null;
+            // and a file with more stored page breaks than the saved count was changed after that save
+            if (pages(d, "breaks").count() > p.getPages()) return null;
+            return p.getPages();
+        } catch (RuntimeException e) { return null; }
+    }
+
     /** layout or breaks for a page_breaks choice. */
     static boolean useLayout(XWPFDocument d, String mode) {
         String m = mode == null || mode.isBlank() ? "auto" : mode.trim().toLowerCase(Locale.ROOT);
@@ -364,6 +379,16 @@ public final class WordPackage {
             @Input(name = "page_breaks", type = OoaType.STRING, required = false, defaultValue = "\"auto\"", enumValues = {"auto", "layout", "breaks"}, description = D_PAGE_BREAKS) String pageBreaks,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"word\"", description = "Session name.") String session) {
         XWPFDocument doc = s(ctx, session).doc;
+        // RU-051: a one-page document Word saved has no page-break markers, but Word wrote its page count in the file's properties
+        if ("layout".equalsIgnoreCase(pageBreaks == null ? "" : pageBreaks.strip()) && !hasLayout(doc)) {
+            Integer saved = savedPageCount(doc);
+            if (saved != null) {
+                ctx.info("No page layout is stored in the file; the page count is the one saved with the file when it was last saved by the word processor.");
+                return Map.of("pages", BigDecimal.valueOf(saved), "counted_from", "layout");
+            }
+            throw new ActionException("WORD.NO_LAYOUT", "The file holds no page layout: Word has not saved it since it was made or last changed by a program, so where its pages end is not stored",
+                    "Use page_breaks auto or breaks to count from the page and section breaks in the file, or open and save it in Word once.");
+        }
         boolean layout = useLayout(doc, pageBreaks);
         return Map.of("pages", BigDecimal.valueOf(pages(doc, layout ? "layout" : "breaks").count()), "counted_from", layout ? "layout" : "breaks");
     }
@@ -821,7 +846,7 @@ public final class WordPackage {
             if (!Files.isRegularFile(t)) throw new ActionException("WORD.NOT_FOUND", "Template not found: " + t, "Fix the template path.");
             if (com.oneofficeautomation.packages.OfficeConvert.needsConversion("word", com.oneofficeautomation.packages.OfficeConvert.extension(t))) doc = readConverted(ctx, t);
             else try (InputStream in = Files.newInputStream(t)) { doc = new XWPFDocument(in); }
-            catch (IOException | RuntimeException e) { throw new ActionException("WORD.OPEN_FAILED", "Cannot open template " + t + ": " + e.getMessage(), "Use a .docx template.", true); }
+            catch (IOException | RuntimeException e) { throw new ActionException("WORD.OPEN_FAILED", OfficeFile.cannotOpen("template ", t, e, OfficeFile.DOCUMENT), "Use a .docx template.", true); }
         } else {
             doc = new XWPFDocument();
             doc.createParagraph();
@@ -872,7 +897,7 @@ public final class WordPackage {
             try (InputStream in = Files.newInputStream(tmp)) { return new XWPFDocument(in); }
         } catch (IOException | RuntimeException e) {
             if (e instanceof ActionException a) throw a;
-            throw new ActionException("WORD.OPEN_FAILED", "Cannot open " + p + ": " + e.getMessage(), "Check the file opens in Word.", true);
+            throw new ActionException("WORD.OPEN_FAILED", OfficeFile.cannotOpen("", p, e, OfficeFile.DOCUMENT), "Check the file opens in Word.", true);
         } finally { if (tmp != null) try { Files.deleteIfExists(tmp); } catch (IOException ignored) { } }
     }
 

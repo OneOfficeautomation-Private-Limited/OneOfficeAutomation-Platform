@@ -119,3 +119,23 @@ def add(ua):
         f.act("ooa.excel/close")
         ua.check_eq("has", True)
         ua.check_eq("name", "Internal")
+
+    with xcase("ooa.excel/add_link", "a formula that reads another workbook",
+               "Link another workbook makes a second workbook known, so a formula can read its cells. The case makes "
+               "Prices.xlsx, links it, writes a formula to it and lists the links; linking it again gives the same number.") as (f, d):
+        book(f, d, name="Prices.xlsx", sheet="Prices")
+        f.act("ooa.excel/set_cell", desc="Write a price", cell="B2", value=12.5)
+        f.act("ooa.excel/close", desc="Close and save", save=True)
+        book(f, d)
+        f.act("ooa.excel/add_link", desc="Link the price list", workbook=d + "/Prices.xlsx", out={"number": "n"})
+        ua.check_eq("n", 1)
+        f.act("ooa.excel/set_formula", desc="Read the price from it", cell="A1", formula="='[Prices.xlsx]Prices'!B2")
+        f.act("ooa.excel/add_link", desc="Link it again", workbook=d + "/Prices.xlsx", out={"number": "n"})
+        ua.check_eq("n", 1)
+        f.act("ooa.excel/get_links", desc="List the links", out={"links": "names"})
+        ua.check("contains", "${names}", "Prices.xlsx", what="the links")
+        f.act("ooa.excel/close")
+    with xcase("ooa.excel/add_link", "an empty name", "Without a workbook the step fails with what to give.") as (f, d):
+        book(f, d)
+        ua.expect_error("EXCEL.BAD_LINK", lambda ff: ff.act("ooa.excel/add_link", desc="Link nothing", workbook=" "))
+        f.act("ooa.excel/close")

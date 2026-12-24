@@ -26,8 +26,7 @@ public interface CredentialVault {
         public InMemory consumers(String locker, Set<String> users) { consumers.put(locker, Set.copyOf(users)); return this; }
 
         @Override public SecureString getSecret(String ref, String principal) {
-            String[] parts = ref.split("/");
-            if (parts.length != 3) throw new OoaException("VAULT.BAD_REF", "Bad credential reference '" + ref + "'", "Use locker/credential/attribute.");
+            String[] parts = com.oneofficeautomation.sdk.VaultNames.check(ref, 3, 3);
             Set<String> allowed = consumers.get(parts[0]);
             if (allowed != null && !allowed.contains(principal))
                 throw new OoaException("VAULT.DENIED", "'" + principal + "' is not a consumer of vault folder '" + parts[0] + "'",

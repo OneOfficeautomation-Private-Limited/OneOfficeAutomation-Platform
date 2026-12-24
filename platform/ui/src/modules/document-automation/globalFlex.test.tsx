@@ -285,10 +285,10 @@ describe("the leftovers (25 Nov 2026)", () => {
     const saved = await api.processDesign("supplier-invoices-ksa");
     expect(saved.deliveries.find((x) => x.type === "webhook")!.headers).toEqual({ "X-Api-Key": "vault:m365/app/secret", "X-Tenant": "acme" });
     expect(saved.deliveries.find((x) => x.type === "start_bot")).toMatchObject({ target: "Finance/Post invoice to ERP.flow.json", pool: "finance" });
-    expect(within(step).getByLabelText("Last sent: Webhook").textContent).toBe("Not sent yet");
+    expect(within(step).getByLabelText(/^Webhook: /).textContent).toBe("Not sent yet");
     fireEvent.click(within(step).getAllByRole("button", { name: "Send a test" })[1]);
     expect((await within(step).findByRole("status")).textContent).toBe("Test sent: sent to https://erp.example.com/in");
-    await waitFor(() => expect(within(step).getByLabelText("Last sent: Webhook").textContent).toMatch(/^Last sent .+ · OK$/));
+    await waitFor(() => expect(within(step).getByLabelText(/^Webhook: /).textContent).toMatch(/^Last sent .+ · OK$/));
     fireEvent.click(within(step).getByRole("button", { name: "Delivery log (1)" }));
     expect(within(within(step).getByRole("table", { name: "Delivery log" })).getByText("Webhook")).toBeTruthy();
   });

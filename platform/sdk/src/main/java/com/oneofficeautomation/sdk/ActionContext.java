@@ -39,9 +39,7 @@ public final class ActionContext {
 
     /** Replaces every secret value known to this run with ****; use before writing text anywhere outside the run. */
     public String redact(String text) {
-        String out = text == null ? "" : text;
-        for (String s : secrets.get()) if (s != null && !s.isEmpty()) out = out.replace(s, SecureString.MASK);
-        return out;
+        return SecretMask.apply(text == null ? "" : text, secrets.get());   // RU-019: whole values, not inside words
     }
 
     public void info(String message) { log("info", message); }

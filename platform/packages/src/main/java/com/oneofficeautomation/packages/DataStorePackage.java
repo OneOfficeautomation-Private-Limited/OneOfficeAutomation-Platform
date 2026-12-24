@@ -104,12 +104,12 @@ public final class DataStorePackage {
     public Map<String, Object> query(ActionContext ctx,
             @Input(name = "entity", type = OoaType.STRING, description = "The entity's name.") String entity,
             @Input(name = "filters", type = OoaType.LIST, required = false, example = "[{\"field\": \"country\", \"op\": \"=\", \"value\": \"IN\"}]",
-                    description = "Each {field, op, value}; op is =, !=, >, >=, <, <=, contains, starts_with, empty or not_empty. Text compares without case.") List<Object> filters,
+                    description = "Each {field, op, value}; op is " + DataFilterOps.ACCEPTED + ". Text compares without case.") List<Object> filters,
             @Input(name = "sort_by", type = OoaType.STRING, required = false, description = "A field to sort by.") String sort,
             @Input(name = "descending", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Largest or latest first.") boolean desc,
             @Input(name = "limit", type = OoaType.NUMBER, required = false, defaultValue = "1000", min = 1, max = 5000, description = "At most this many records.") int limit,
             @Input(name = "offset", type = OoaType.NUMBER, required = false, defaultValue = "0", min = 0, description = "Skip this many first (for pages).") int offset) {
-        Map<String, Object> r = store(ctx).call(req("query", "entity", need(entity, "entity"), "filters", filters == null ? List.of() : filters, "sort", sort,
+        Map<String, Object> r = store(ctx).call(req("query", "entity", need(entity, "entity"), "filters", DataFilterOps.normalize(filters), "sort", sort,
             "descending", desc, "limit", limit, "offset", offset));
         List<Object> recs = new ArrayList<>();
         LinkedHashSet<String> cols = new LinkedHashSet<>(List.of("id"));
@@ -266,7 +266,7 @@ public final class DataStorePackage {
             return switch (op) {
                 case "=" -> c == 0; case "!=" -> c != 0; case ">" -> c > 0; case ">=" -> c >= 0; case "<" -> c < 0; case "<=" -> c <= 0;
                 case "contains" -> h.contains(w); case "starts_with" -> h.startsWith(w);
-                default -> throw new ActionException("DATA.BAD_FILTER", "Unknown comparison '" + op + "'", "Use one of the comparisons the step offers (equals, not_equals, contains, greater_than and so on).");
+                default -> throw new ActionException("DATA.BAD_FILTER", "Unknown comparison '" + op + "'", "Use " + DataFilterOps.ACCEPTED + ".");
             };
         }
 

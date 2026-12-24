@@ -186,6 +186,31 @@ class G6PackagesTest {
         assertEquals("QUEUE.BAD_STATUS", assertThrows(ActionException.class, () -> work.eachItem(ctx, "q", 10, "done", 1)).code());
     }
 
+    /** RU-025: an item marked failed again inside a data_error loop is not taken again by the same loop. */
+    @Test void anItemIsTakenOncePerLoop(@TempDir Path dir) {
+        ActionContext ctx = RestToolkitTestSupport.ctx(dir);
+        WorkloadPackage.update(ctx, "r", true, items -> { items.add(item("d1", "failed", "business", null)); return null; });
+        List<Object> seen = new ArrayList<>();
+        for (Object o : work.eachItem(ctx, "r", 5, "data_error", 1)) {
+            seen.add(((Map<?, ?>) o).get("item_id"));
+            WorkloadPackage.update(ctx, "r", true, items -> { items.get(0).put("status", "failed"); items.get(0).put("error_kind", "business"); return null; });
+        }
+        assertEquals(List.of("d1"), seen);
+        assertEquals(List.of("d1"), ids(work.eachItem(ctx, "r", 5, "data_error", 1)), "the next loop takes it again");
+    }
+
+    /** A new-items loop retries in the same run: an item a system failure put back (attempts left) is taken again. */
+    @Test void aNewItemsLoopRetriesAnItemPutBack(@TempDir Path dir) {
+        ActionContext ctx = RestToolkitTestSupport.ctx(dir);
+        WorkloadPackage.update(ctx, "s", true, items -> { items.add(item("o1", "new", null, null)); items.get(0).put("attempts", BigDecimal.ZERO); return null; });
+        List<Object> seen = new ArrayList<>();
+        for (Object o : work.eachItem(ctx, "s", 20, "new", 2)) {
+            seen.add(((Map<?, ?>) o).get("item_id"));
+            work.fail(ctx, "s", "o1", "Policy system down", 2);
+        }
+        assertEquals(List.of("o1", "o1"), seen, "tried twice, then failed for good at max_attempts 2");
+    }
+
     @Test void aBatchTakesSeveralItemsAtOneLook(@TempDir Path dir) {
         ActionContext ctx = RestToolkitTestSupport.ctx(dir);
         WorkloadPackage.update(ctx, "b", true, items -> { for (int i = 0; i < 5; i++) items.add(item("i" + i, "new", null, null)); return null; });

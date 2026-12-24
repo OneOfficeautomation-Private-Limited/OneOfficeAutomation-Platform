@@ -23,6 +23,7 @@ class PolicyStoppedTest {
         db = Db.embedded(data);
         cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
         admin = RepositoryLifecycleTest.boot(cr);
+        cr.folders.create(admin, "Finance", null, null);   // a policy names folders that exist (Manage review PO3)
     }
 
     @AfterAll void stop() { db.close(); }

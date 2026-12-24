@@ -56,6 +56,18 @@ public final class AiAgents {
         ctx.db().update("INSERT INTO ai_agent_versions (path, version, ai_steps, indexed) VALUES (?,?,?,?)", path, version, steps.size(), Instant.now());
     }
 
+    /** An agent or folder moved: what was read of its versions goes with it (what an earlier agent left at the new path goes). */
+    void pathMoved(String from, String to) {
+        for (Map<String, Object> r : ctx.db().query("SELECT DISTINCT path FROM ai_agent_versions WHERE path = ? OR SUBSTRING(path, 1, ?) = ?", from, from.length() + 1, from + "/")) {
+            String old = (String) r.get("path"), now = ModuleContext.movedPath(old, from, to);
+            if (now == null) continue;
+            ctx.db().update("DELETE FROM ai_agent_steps WHERE path = ?", now);
+            ctx.db().update("DELETE FROM ai_agent_versions WHERE path = ?", now);
+            ctx.db().update("UPDATE ai_agent_steps SET path = ? WHERE path = ?", now, old);
+            ctx.db().update("UPDATE ai_agent_versions SET path = ? WHERE path = ?", now, old);
+        }
+    }
+
     /** Looks at every live agent version not looked at yet; answers how many it indexed. */
     @SuppressWarnings("unchecked")
     public int fillLive() {
@@ -73,12 +85,19 @@ public final class AiAgents {
         return n;
     }
 
-    /** Every live agent with AI agent steps the person may see, with its figures over the period. */
+    /** Monitor review AG8: the columns the list sorts by. */
+    static final List<String> SORTS = List.of("name", "folder", "runs", "success_rate", "ai_calls", "tokens", "cost", "feedback", "last_run");
+
+    /**
+     * Every live agent with AI agent steps the person may see, with its figures over the period. Monitor review AG8: q
+     * (name or folder), sort (a column, - for the other way), limit and offset; total says how many match and sums the
+     * figures of all of them.
+     */
+    @SuppressWarnings("unchecked")
     public Map<String, Object> overview(User u, Map<String, String> q) {
         ctx.require(u, "audit.view", "see the AI agents overview");
         int days = days(q);
         Instant since = Instant.now().minus(Duration.ofDays(days));
-        Map<String, String> currencies = currencies();
         Map<String, Map<String, Object>> agents = new LinkedHashMap<>();
         for (Map<String, Object> b : ctx.db().query("SELECT b.path, b.name, b.production_version FROM bots b JOIN ai_agent_versions v ON v.path = b.path AND v.version = b.production_version "
                 + "WHERE b.deleted_at IS NULL AND v.ai_steps > 0 ORDER BY b.path")) {
@@ -97,17 +116,87 @@ public final class AiAgents {
             }
             for (Map<String, Object> r : ctx.db().query("SELECT bot_path, status, COUNT(*) AS n FROM runs WHERE created >= ? GROUP BY bot_path, status", since))
                 if (agents.get(String.valueOf(r.get("bot_path"))) instanceof Map<String, Object> a) addRuns(a, String.valueOf(r.get("status")), ((Number) r.get("n")).longValue());
-            for (Map<String, Object> c : ctx.db().query("SELECT bot_path, connection, COUNT(*) AS n, SUM(input_tokens) AS tin, SUM(output_tokens) AS tout, SUM(cost) AS cost "
-                    + "FROM ai_calls WHERE ts >= ? GROUP BY bot_path, connection", since))
-                if (agents.get(String.valueOf(c.get("bot_path"))) instanceof Map<String, Object> a) addCalls(a, c, currencies);
+            // monitor review AG5: cost per the currency kept with each call
+            for (Map<String, Object> c : ctx.db().query("SELECT bot_path, currency, COUNT(*) AS n, SUM(input_tokens) AS tin, SUM(output_tokens) AS tout, SUM(cost) AS cost "
+                    + "FROM ai_calls WHERE ts >= ? GROUP BY bot_path, currency", since))
+                if (agents.get(String.valueOf(c.get("bot_path"))) instanceof Map<String, Object> a) addCalls(a, c);
             for (Map<String, Object> f : ctx.db().query("SELECT bot_path, rating, COUNT(*) AS n FROM ai_feedback WHERE ts >= ? AND bot_path IS NOT NULL GROUP BY bot_path, rating", since))
                 if (agents.get(String.valueOf(f.get("bot_path"))) instanceof Map<String, Object> a) addFeedback(a, ((Number) f.get("rating")).intValue(), ((Number) f.get("n")).longValue());
-            for (Map<String, Object> a : agents.values()) finish(a);
+            finishAll(agents.values());
         }
+        // AG8: search, sort and a page
+        List<Map<String, Object>> rows = new ArrayList<>(agents.values());
+        String text = q == null ? null : q.get("q");
+        if (text != null && !text.isBlank()) {
+            String t = text.strip().toLowerCase(Locale.ROOT);
+            rows.removeIf(a -> !(String.valueOf(a.get("name")) + " " + a.get("path")).toLowerCase(Locale.ROOT).contains(t));
+        }
+        String sort = q == null ? null : q.get("sort");
+        if (sort != null && !sort.isBlank()) {
+            boolean desc = sort.startsWith("-");
+            String key = desc ? sort.substring(1) : sort;
+            if (!SORTS.contains(key)) throw new OoaException("CR.BAD_INPUT", "AI agents sort by " + String.join(", ", SORTS) + ", not " + sort, "Choose a column name, with - for the other way round.");
+            Comparator<Map<String, Object>> by = (x, y) -> compareValues(sortValue(x, key), sortValue(y, key));
+            rows.sort(desc ? by.reversed() : by);
+        }
+        Map<String, Object> sums = new LinkedHashMap<>();
+        long runs = 0, calls = 0, up = 0, down = 0;
+        Map<String, Double> cost = new LinkedHashMap<>();
+        for (Map<String, Object> a : rows) {
+            runs += ((Number) a.get("runs")).longValue(); calls += ((Number) a.get("ai_calls")).longValue();
+            Map<String, Object> f = (Map<String, Object>) a.get("feedback");
+            up += ((Number) f.get("up")).longValue(); down += ((Number) f.get("down")).longValue();
+            for (var e : ((Map<String, Double>) a.get("cost")).entrySet()) cost.merge(e.getKey(), e.getValue(), (x, y) -> Math.round((x + y) * 1_000_000) / 1_000_000.0);
+        }
+        sums.put("agents", (long) rows.size()); sums.put("runs", runs); sums.put("ai_calls", calls); sums.put("cost", cost); sums.put("feedback", Map.of("up", up, "down", down));
+        int total = rows.size();
+        int offset = Math.max(0, intOr(q == null ? null : q.get("offset"), 0)), limit = Math.max(1, Math.min(500, intOr(q == null ? null : q.get("limit"), 500)));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("days", days);
-        out.put("agents", new ArrayList<>(agents.values()));
+        out.put("agents", new ArrayList<>(rows.subList(Math.min(offset, total), Math.min(total, offset + limit))));
+        out.put("total", total);
+        out.put("sums", sums);
         return out;
+    }
+
+    /** AG8: the AI agents the search finds as CSV (needs audit.export; audited). */
+    @SuppressWarnings("unchecked")
+    public String csv(User u, Map<String, String> q, String ip) {
+        ctx.require(u, "audit.export", "export the AI agents list");
+        Map<String, String> all = new HashMap<>(q == null ? Map.of() : q);
+        all.put("limit", "500"); all.put("offset", "0");
+        Map<String, Object> o = overview(u, all);
+        StringBuilder sb = new StringBuilder(ModuleContext.csvRow(List.of("agent", "path", "folder", "version", "ai_steps", "connections", "runs", "succeeded", "failed", "success_rate",
+                "ai_calls", "input_tokens", "output_tokens", "cost", "feedback_up", "feedback_down", "findings_errors", "findings_warnings")));
+        for (Map<String, Object> a : (List<Map<String, Object>>) o.get("agents")) {
+            Map<String, Object> f = (Map<String, Object>) a.get("feedback"), fi = (Map<String, Object>) a.get("findings");
+            List<String> costs = new ArrayList<>();
+            for (var e : ((Map<String, Double>) a.get("cost")).entrySet()) costs.add((e.getKey().isEmpty() ? "unknown currency" : e.getKey()) + " " + e.getValue());
+            sb.append(ModuleContext.csvRow(List.of(String.valueOf(a.get("name")), String.valueOf(a.get("path")), String.valueOf(a.get("folder")), String.valueOf(a.get("version")),
+                    String.valueOf(list(a, "steps").size()), String.join(" ", list(a, "connections")), String.valueOf(a.get("runs")), String.valueOf(a.get("succeeded")),
+                    String.valueOf(a.get("failed")), a.get("success_rate") == null ? "" : String.valueOf(a.get("success_rate")), String.valueOf(a.get("ai_calls")),
+                    String.valueOf(a.get("input_tokens")), String.valueOf(a.get("output_tokens")), String.join(" + ", costs), String.valueOf(f.get("up")), String.valueOf(f.get("down")),
+                    fi == null ? "" : String.valueOf(fi.get("errors")), fi == null ? "" : String.valueOf(fi.get("warnings")))));
+        }
+        ctx.audit(u.username(), "ai_agents.export", "ai", null, Map.of("agents", o.get("total"), "days", o.get("days")), "ok", ip);
+        return sb.toString();
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static int compareValues(Comparable a, Comparable b) { return a == null ? (b == null ? 0 : -1) : b == null ? 1 : a.compareTo(b); }
+
+    @SuppressWarnings("unchecked")
+    private static Comparable<?> sortValue(Map<String, Object> a, String key) {
+        return switch (key) {
+            case "name" -> String.valueOf(a.get("name")).toLowerCase(Locale.ROOT);
+            case "folder" -> String.valueOf(a.get("folder")).toLowerCase(Locale.ROOT);
+            case "success_rate" -> a.get("success_rate") instanceof Number n ? n.doubleValue() : null;
+            case "tokens" -> ((Number) a.get("input_tokens")).longValue() + ((Number) a.get("output_tokens")).longValue();
+            case "cost" -> ((Map<String, Double>) a.get("cost")).values().stream().mapToDouble(Double::doubleValue).sum();
+            case "feedback" -> ((Number) ((Map<String, Object>) a.get("feedback")).get("up")).longValue() - ((Number) ((Map<String, Object>) a.get("feedback")).get("down")).longValue();
+            case "last_run" -> a.get("last_run") instanceof Map<?, ?> m ? String.valueOf(m.get("created")) : null;
+            default -> ((Number) a.get(key)).longValue();
+        };
     }
 
     /** One agent's figures and each AI agent step's (its own calls, runs it took part in, failures there, feedback), with the latest comments. */
@@ -122,7 +211,6 @@ public final class AiAgents {
                 + "WHERE b.path = ? AND b.deleted_at IS NULL AND v.ai_steps > 0", path);
         if (b == null) throw ModuleContext.notFound("The live AI agent " + path);
         int version = ((Number) b.get("production_version")).intValue();
-        Map<String, String> currencies = currencies();
         Map<String, Object> a = agentRow(path, b.get("name"), version);
         Map<String, Map<String, Object>> steps = new LinkedHashMap<>();
         for (Map<String, Object> s : ctx.db().query("SELECT step_id, connection, provider, model, tools, sensitive_tools, max_steps, max_tokens_total, max_duration_seconds "
@@ -139,16 +227,20 @@ public final class AiAgents {
         for (Map<String, Object> r : ctx.db().query("SELECT status, COUNT(*) AS n FROM runs WHERE bot_path = ? AND created >= ? GROUP BY status", path, since))
             addRuns(a, String.valueOf(r.get("status")), ((Number) r.get("n")).longValue());
         // the agent's calls (its tool runs' too), and per step only the step's own calls (no sub-run)
-        for (Map<String, Object> c : ctx.db().query("SELECT connection, COUNT(*) AS n, SUM(input_tokens) AS tin, SUM(output_tokens) AS tout, SUM(cost) AS cost FROM ai_calls "
-                + "WHERE bot_path = ? AND ts >= ? GROUP BY connection", path, since)) addCalls(a, c, currencies);
-        for (Map<String, Object> c : ctx.db().query("SELECT step_id, connection, COUNT(*) AS n, COUNT(DISTINCT run_id) AS runs, SUM(input_tokens) AS tin, SUM(output_tokens) AS tout, SUM(cost) AS cost "
-                + "FROM ai_calls WHERE bot_path = ? AND ts >= ? AND step_id IS NOT NULL AND sub_run_id IS NULL GROUP BY step_id, connection", path, since))
-            if (steps.get(String.valueOf(c.get("step_id"))) instanceof Map<String, Object> st) {
-                addCalls(st, c, currencies);
-                st.put("runs", ((Number) st.get("runs")).longValue() + ((Number) c.get("runs")).longValue());
-            }
-        // failures at a step: failed runs whose error names it
-        for (Map<String, Object> r : ctx.db().query("SELECT error FROM runs WHERE bot_path = ? AND created >= ? AND status = ?", path, since, "failed")) {
+        for (Map<String, Object> c : ctx.db().query("SELECT currency, COUNT(*) AS n, SUM(input_tokens) AS tin, SUM(output_tokens) AS tout, SUM(cost) AS cost FROM ai_calls "
+                + "WHERE bot_path = ? AND ts >= ? GROUP BY currency", path, since)) addCalls(a, c);
+        // monitor review AG11: a step's figures are those of the live version's runs (the steps of older versions may
+        // differ); its runs are the runs that ended (success or failed) it took part in
+        for (Map<String, Object> c : ctx.db().query("SELECT c.step_id, c.currency, COUNT(*) AS n, SUM(c.input_tokens) AS tin, SUM(c.output_tokens) AS tout, SUM(c.cost) AS cost "
+                + "FROM ai_calls c JOIN runs r ON r.id = c.run_id WHERE c.bot_path = ? AND c.ts >= ? AND c.step_id IS NOT NULL AND c.sub_run_id IS NULL AND r.version = ? "
+                + "GROUP BY c.step_id, c.currency", path, since, version))
+            if (steps.get(String.valueOf(c.get("step_id"))) instanceof Map<String, Object> st) addCalls(st, c);
+        for (Map<String, Object> c : ctx.db().query("SELECT c.step_id, COUNT(DISTINCT c.run_id) AS runs FROM ai_calls c JOIN runs r ON r.id = c.run_id "
+                + "WHERE c.bot_path = ? AND c.ts >= ? AND c.step_id IS NOT NULL AND c.sub_run_id IS NULL AND r.version = ? AND r.status IN ('success', 'failed') GROUP BY c.step_id",
+                path, since, version))
+            if (steps.get(String.valueOf(c.get("step_id"))) instanceof Map<String, Object> st) st.put("runs", ((Number) c.get("runs")).longValue());
+        // failures at a step: failed runs of the live version whose error names it
+        for (Map<String, Object> r : ctx.db().query("SELECT error FROM runs WHERE bot_path = ? AND created >= ? AND status = ? AND version = ?", path, since, "failed", version)) {
             Object stepId = null;
             try { if (r.get("error") instanceof String e && JsonLite.parse(e) instanceof Map<?, ?> m) stepId = m.get("stepId"); } catch (RuntimeException ignored) { }
             if (stepId != null && steps.get(String.valueOf(stepId)) instanceof Map<String, Object> st) st.put("failed", ((Number) st.get("failed")).longValue() + 1);
@@ -163,10 +255,11 @@ public final class AiAgents {
             long runs = ((Number) st.get("runs")).longValue(), failed = Math.min(runs, ((Number) st.get("failed")).longValue());
             st.put("success_rate", runs == 0 ? null : Math.round((runs - failed) * 1000.0 / runs) / 1000.0);
         }
-        finish(a);
+        finishAll(List.of(a));
         List<Map<String, Object>> comments = new ArrayList<>();
-        for (Map<String, Object> f : ctx.db().query("SELECT ts, username, kind, rating, comment_text, step_id, run_id FROM ai_feedback WHERE bot_path = ? AND comment_text IS NOT NULL "
-                + "ORDER BY ts DESC LIMIT " + COMMENTS, path)) {
+        // AG11: the comments of the period
+        for (Map<String, Object> f : ctx.db().query("SELECT ts, username, kind, rating, comment_text, step_id, run_id FROM ai_feedback WHERE bot_path = ? AND ts >= ? AND comment_text IS NOT NULL "
+                + "ORDER BY ts DESC LIMIT " + COMMENTS, path, since)) {
             Map<String, Object> c = new LinkedHashMap<>();
             c.put("ts", String.valueOf(f.get("ts")));
             c.put("username", f.get("username"));
@@ -179,6 +272,7 @@ public final class AiAgents {
         }
         a.put("step_details", new ArrayList<>(steps.values()));
         a.put("comments", comments);
+        a.put("steps_version", version);   // AG11: the step figures cover this version's runs only
         a.put("days", days);
         return a;
     }
@@ -205,13 +299,14 @@ public final class AiAgents {
         if (status.equals("failed")) a.put("failed", ((Number) a.get("failed")).longValue() + n);
     }
 
+    /** Adds grouped calls (n, tin, tout, cost in its currency; monitor review AG5: the currency kept with each call, "" unknown). */
     @SuppressWarnings("unchecked")
-    private static void addCalls(Map<String, Object> a, Map<String, Object> c, Map<String, String> currencies) {
+    private static void addCalls(Map<String, Object> a, Map<String, Object> c) {
         a.put("ai_calls", ((Number) a.get("ai_calls")).longValue() + ((Number) c.get("n")).longValue());
         a.put("input_tokens", ((Number) a.get("input_tokens")).longValue() + (c.get("tin") instanceof Number t ? t.longValue() : 0));
         a.put("output_tokens", ((Number) a.get("output_tokens")).longValue() + (c.get("tout") instanceof Number t ? t.longValue() : 0));
         if (c.get("cost") instanceof Number amount) {
-            String cur = c.get("connection") == null ? "" : currencies.getOrDefault(String.valueOf(c.get("connection")), "");
+            String cur = c.get("currency") == null ? "" : String.valueOf(c.get("currency"));
             ((Map<String, Double>) a.get("cost")).merge(cur, amount.doubleValue(), (x, y) -> Math.round((x + y) * 1_000_000) / 1_000_000.0);
         }
     }
@@ -223,23 +318,39 @@ public final class AiAgents {
         f.put(k, ((Number) f.get(k)).longValue() + n);
     }
 
-    /** The success rate (of runs that ended), the last run and the code analysis findings of the live version. */
-    private void finish(Map<String, Object> a) {
-        long ok = ((Number) a.get("succeeded")).longValue(), failed = ((Number) a.get("failed")).longValue();
-        a.put("success_rate", ok + failed == 0 ? null : Math.round(ok * 1000.0 / (ok + failed)) / 1000.0);
-        String path = String.valueOf(a.get("path"));
-        Map<String, Object> last = ctx.db().one("SELECT id, status, created FROM runs WHERE bot_path = ? ORDER BY created DESC LIMIT 1", path);
-        a.put("last_run", last == null ? null : Map.of("id", last.get("id"), "status", last.get("status"), "created", String.valueOf(last.get("created"))));
-        Map<String, Object> f = ctx.db().one("SELECT errors, warnings FROM code_analysis WHERE path = ? AND version = ?", path, a.get("version"));
-        a.put("findings", f == null ? null : Map.of("errors", ((Number) f.get("errors")).intValue(), "warnings", ((Number) f.get("warnings")).intValue()));
+    /**
+     * The success rate (of runs that ended), the last run and the code analysis findings of the live version, read for
+     * all the agents at once (monitor review AG12: it was two queries per agent).
+     */
+    private void finishAll(Collection<Map<String, Object>> agents) {
+        Map<String, Map<String, Object>> byPath = new LinkedHashMap<>();
+        for (Map<String, Object> a : agents) {
+            long ok = ((Number) a.get("succeeded")).longValue(), failed = ((Number) a.get("failed")).longValue();
+            a.put("success_rate", ok + failed == 0 ? null : Math.round(ok * 1000.0 / (ok + failed)) / 1000.0);
+            a.put("last_run", null);
+            a.put("findings", null);
+            byPath.put(String.valueOf(a.get("path")), a);
+        }
+        List<String> paths = new ArrayList<>(byPath.keySet());
+        for (int i = 0; i < paths.size(); i += 200) {
+            List<String> part = paths.subList(i, Math.min(paths.size(), i + 200));
+            String marks = String.join(", ", Collections.nCopies(part.size(), "?"));
+            String where = "bot_path IN (" + marks + ")";
+            for (Map<String, Object> r : ctx.db().query("SELECT r.bot_path, r.id, r.status, r.created FROM runs r JOIN (SELECT bot_path, MAX(created) AS m FROM runs WHERE " + where
+                    + " GROUP BY bot_path) x ON x.bot_path = r.bot_path AND x.m = r.created", part.toArray())) {
+                Map<String, Object> a = byPath.get(String.valueOf(r.get("bot_path")));
+                if (a != null && a.get("last_run") == null) a.put("last_run", Map.of("id", r.get("id"), "status", r.get("status"), "created", String.valueOf(r.get("created"))));
+            }
+            where = "path IN (" + marks + ")";
+            for (Map<String, Object> f : ctx.db().query("SELECT path, version, errors, warnings FROM code_analysis WHERE " + where, part.toArray())) {
+                Map<String, Object> a = byPath.get(String.valueOf(f.get("path")));
+                if (a != null && a.get("version") instanceof Number v && f.get("version") instanceof Number fv && v.intValue() == fv.intValue())
+                    a.put("findings", Map.of("errors", ((Number) f.get("errors")).intValue(), "warnings", ((Number) f.get("warnings")).intValue()));
+            }
+        }
     }
 
-    private Map<String, String> currencies() {
-        Map<String, String> m = new HashMap<>();
-        for (Map<String, Object> r : ctx.db().query("SELECT name, currency FROM model_connections"))
-            m.put(String.valueOf(r.get("name")), r.get("currency") == null ? "" : String.valueOf(r.get("currency")));
-        return m;
-    }
+    private static int intOr(String v, int dflt) { try { return v == null || v.isBlank() ? dflt : Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return dflt; } }
 
     private static int days(Map<String, String> q) {
         String d = q == null ? null : q.get("days");
