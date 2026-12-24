@@ -41,6 +41,8 @@ permissions:
   contents: read
 
 env:
+  # Maven Central sometimes answers "Too Many Requests" (429): Gradle then waits and tries again for about a minute (ci.yml)
+  GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=8 -Dorg.gradle.internal.repository.initial.backoff=500"
   OOA_ENV: dev
   DEPLOY_USER: ooa-deploy
 

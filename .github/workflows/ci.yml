@@ -41,6 +41,12 @@ defaults:
   run:
     working-directory: platform
 
+# Maven Central sometimes answers "Too Many Requests" (429): Gradle then waits and tries again for about a minute, instead of
+# the usual 3 seconds. Each job keeps its own Gradle cache (setup-gradle): written on master, read on branches. With
+# setup-java's "cache: gradle" all jobs shared the copy of whichever finished first, so the others always downloaded.
+env:
+  GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=8 -Dorg.gradle.internal.repository.initial.backoff=500"
+
 jobs:
   build-test:
     name: Build and test (Windows)
@@ -122,7 +128,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - name: Start SQL Server 2022
         run: |
           # a throwaway password for this job's container only
@@ -138,7 +144,7 @@ jobs:
       - name: Command Center tests on SQL Server
         run: |
           chmod +x gradlew
-          ./gradlew :control-room:test --console=plain "-Pooa.test.db=jdbc:sqlserver://localhost:1433;encrypt=false" -Pooa.test.db.user=sa "-Pooa.test.db.password=$MSSQL_PW"
+          ./gradlew :control-room:test --no-build-cache --console=plain "-Pooa.test.db=jdbc:sqlserver://localhost:1433;encrypt=false" -Pooa.test.db.user=sa "-Pooa.test.db.password=$MSSQL_PW"
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
@@ -160,7 +166,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - name: Start PostgreSQL 16
         run: |
           # a throwaway password for this job's container only
@@ -176,7 +182,7 @@ jobs:
       - name: Command Center tests on PostgreSQL
         run: |
           chmod +x gradlew
-          ./gradlew :control-room:test --console=plain "-Pooa.test.db=jdbc:postgresql://localhost:5432/" -Pooa.test.db.user=postgres "-Pooa.test.db.password=$PG_PW"
+          ./gradlew :control-room:test --no-build-cache --console=plain "-Pooa.test.db=jdbc:postgresql://localhost:5432/" -Pooa.test.db.user=postgres "-Pooa.test.db.password=$PG_PW"
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
@@ -204,7 +210,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - name: Start PostgreSQL 16
         if: matrix.db == 'postgres'
         run: |
@@ -235,12 +241,12 @@ jobs:
         if: matrix.db == 'postgres'
         run: |
           chmod +x gradlew
-          ./gradlew featureModuleTests --continue --console=plain "-Pooa.test.db=jdbc:postgresql://localhost:5432/" -Pooa.test.db.user=postgres "-Pooa.test.db.password=$PG_PW"
+          ./gradlew featureModuleTests --continue --no-build-cache --console=plain "-Pooa.test.db=jdbc:postgresql://localhost:5432/" -Pooa.test.db.user=postgres "-Pooa.test.db.password=$PG_PW"
       - name: Feature module tests on SQL Server
         if: matrix.db == 'sqlserver'
         run: |
           chmod +x gradlew
-          ./gradlew featureModuleTests --continue --console=plain "-Pooa.test.db=jdbc:sqlserver://localhost:1433;encrypt=false" -Pooa.test.db.user=sa "-Pooa.test.db.password=$MSSQL_PW"
+          ./gradlew featureModuleTests --continue --no-build-cache --console=plain "-Pooa.test.db=jdbc:sqlserver://localhost:1433;encrypt=false" -Pooa.test.db.user=sa "-Pooa.test.db.password=$MSSQL_PW"
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
@@ -296,7 +302,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
@@ -332,7 +338,7 @@ jobs:
       - name: Command Center against DocFlow
         run: |
           chmod +x gradlew
-          ./gradlew :document-automation:test --tests "*DocFlowLiveTest*" --console=plain -Pooa.test.docflow=http://127.0.0.1:8085 \
+          ./gradlew :document-automation:test --tests "*DocFlowLiveTest*" --no-build-cache --console=plain -Pooa.test.docflow=http://127.0.0.1:8085 \
             "-Pooa.test.docflow.token=$DOCFLOW_TOKEN" -Pooa.test.docflow.port=18766 "-Pooa.test.docflow.samples=$GITHUB_WORKSPACE/docauto/samples"
           # the tests skip themselves without a DocFlow: make sure they really ran
           grep -q 'skipped="0"' modules/document-automation/build/test-results/test/TEST-com.oneofficeautomation.controlroom.DocFlowLiveTest.xml
@@ -381,7 +387,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         if: env.HAS_ONECHAT_TOKEN == 'true'
         with:
@@ -405,7 +411,7 @@ jobs:
         if: env.HAS_ONECHAT_TOKEN == 'true'
         run: |
           chmod +x gradlew
-          ./gradlew :one-chat:test --tests "*OneChatModelLiveTest*" --console=plain -Pooa.test.onechat=http://127.0.0.1:8765 "-Pooa.test.onechat.token=$ONECHAT_TOKEN"
+          ./gradlew :one-chat:test --tests "*OneChatModelLiveTest*" --no-build-cache --console=plain -Pooa.test.onechat=http://127.0.0.1:8765 "-Pooa.test.onechat.token=$ONECHAT_TOKEN"
           # the tests skip themselves without a OneChat: make sure they really ran
           grep -q 'skipped="0"' modules/one-chat/build/test-results/test/TEST-com.oneofficeautomation.controlroom.OneChatModelLiveTest.xml
       - name: OneChat's log
@@ -469,7 +475,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4; the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
@@ -478,7 +484,7 @@ jobs:
       - name: Command Center and runner end to end, runner and SDK tests, conformance cases
         run: |
           chmod +x gradlew
-          ./gradlew :sdk:test :runner:test :agent:test :cli:test --tests "*ControlRoomE2ETest*" --tests "*ConformanceTest*" --tests "*RunnerLifecycleTest*" --tests "*TriggerRunnerE2ETest*" --console=plain
+          ./gradlew :sdk:test :runner:test :agent:test :cli:test --tests "*ControlRoomE2ETest*" --tests "*ConformanceTest*" --tests "*RunnerLifecycleTest*" --tests "*TriggerRunnerE2ETest*" --no-build-cache --console=plain
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
@@ -507,7 +513,7 @@ jobs:
           distribution: graalvm-community
           java-version: "21"
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4; the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
@@ -555,7 +561,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4; the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
@@ -702,7 +708,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4; the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
@@ -747,7 +753,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4; the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
@@ -795,7 +801,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4; the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
