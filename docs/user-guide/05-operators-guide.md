@@ -19,6 +19,12 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 7. [Work queues](#7-work-queues)
 8. [Workflow and the Task inbox](#8-workflow-and-the-task-inbox)
 9. [Agent APIs](#9-agent-apis)
+10. Tools for finding and shaping work:
+    [process mining](#10a-process-mining-how-a-process-really-runs),
+    [communications mining](#10b-communications-mining-what-the-inbox-is-about),
+    [data store](#10c-data-store-business-records-and-files-for-agents),
+    [apps](#10d-apps-pages-for-business-people) and
+    [automation ideas](#10e-automation-ideas-from-suggestion-to-live)
 11. [Operational Insights: Overview, Alerts and Operations](#11-operational-insights-overview-alerts-and-operations)
 12. [Business: agents, value and dashboards](#12-business-agents-value-and-dashboards)
 13. [Handling failures](#13-handling-failures)
@@ -152,13 +158,13 @@ runs and press **Run again**, or choose **Run again** in a run's **⋯** menu.
 Filters (above the table):
 
 - a search box (**Search agent, run id, user or error**);
-- **Period**: Last 24 hours, Last 7 days, Last 90 days (the default) or Chosen dates;
+- **Period**: Today, Yesterday, the last 24 hours, 7, 30 or 90 days (90 is the default), this or last month, or
+  **Custom…** to pick days and times;
 - **Status**: Completed, Failed, Stopped;
 - **Agent**;
 - **More filters** opens a second row: **Runner**, **Trigger** (Run now, Schedule, Trigger, Work queue, API, Run
-  again, AI assistant (MCP)), **Runner kind** (also on In progress), **Healed steps only**, **Started by (user name)**
-  and, for Chosen dates, **From** and **To** (whole days in your time zone). The row stays open while one of them is
-  set;
+  again, AI assistant (MCP)), **Runner kind** (also on In progress), **Healed steps only** and **Started by**.
+  The row stays open while one of them is set;
 - **Group by**, **Columns**, and **Export CSV** (every run that matches the filters, with every column of the tab,
   shown or not; with runs ticked, **Export selected**).
 
@@ -271,6 +277,14 @@ pool** to start one with them. Click a pool (or **Open** in its **⋯** menu) to
 runners** lists them on the **Runners** tab. Administrators handle registering, removing and updating runners; see
 [07 Runner guide](07-runner-guide.md).
 
+Two settings of a pool decide where its runs go:
+
+- **Share the work**: **Least busy runner first**, or **First free runner in the order below**.
+- What happens when no runner is free: **The run waits for the first free runner**, or **The start fails at once**.
+
+**Maintenance…** (in a runner's **⋯** menu, or for ticked runners) keeps a runner from taking new work until you choose
+**End maintenance**. Runs going on finish, or stop after their current step. Its pools use their other runners meanwhile.
+
 ## 5. Schedules
 
 **Run > Schedules** (needs `schedules.view`; changing needs `schedules.manage`).
@@ -291,8 +305,19 @@ runners** lists them on the **Runners** tab. Administrators handle registering, 
 7. **Inputs (JSON, optional)**, for example `{"region": "EU"}`.
 8. **Times missed while One CommandCenter was down**: **Run once for them** (default) or **Skip them** (a time more
    than 15 minutes in the past is not run).
-9. **When the previous run is still going**: **Start another run** (default) or **Skip this time**.
+9. **When the previous run is still going**: **Start another run** (default), **Skip this time**, **Keep one run waiting,
+   start it after**, or **Stop the previous run, start this one**.
 10. Press **Create**. A toast shows the next run time.
+
+**More choices for a schedule:**
+
+- **Repeat** also has **Once, at a time**.
+- **First day** and **Last day** limit the dates it runs on.
+- **On a day of** a holiday calendar: **Skip the run**, **Skip the run, also on its weekend days**, or move it to the next
+  or previous working day.
+- **A time counts as missed after (minutes)** replaces One CommandCenter's setting for this schedule.
+- **When a run cannot start, try again after (minutes)**, and **Tell the owner when a run cannot start**.
+- **Priority of its runs**: above 5 needs permission to manage runner pools.
 
 ### Monthly and cron schedules
 
@@ -333,15 +358,30 @@ work for monthly and cron schedules as for the others.
 Columns: **Schedule**, **Agent**, a tick box, **Runner** (a runner, "Pool: ..." or "default runner of ..."),
 **When**, **Owner** (and "runs as ..."), **Next run**, **Last run**, **Enabled**. Row buttons: **Run now** (queue a
 run at once), **Edit** (name, holiday calendar, owner, run-as user, missed times, previous run still going),
-**Disable**/**Enable**, **Delete**. **When** also says "skips missed times" or "skips while the previous run is going"
+**Disable**/**Enable**, **Delete**. Open a schedule to change when it runs, the agent, where it runs and its inputs in
+place, or to read its **History**. **When** also says "skips missed times" or "skips while the previous run is going"
 when those options are set.
 
 Several at once: tick schedules, then **Enable selected**, **Disable selected** or **Change owner**.
 
+### Upcoming runs
+
+**Run > Start agents > Upcoming runs** (needs `schedules.view`) lists every run your schedules will start, soonest first:
+today, tomorrow, the next 7 or 30 days, or dates you choose (31 days at most).
+
+- A mark shows a run that was **skipped** or **moved** by hand, one that falls on a **holiday**, and one that starts on the
+  same runner in the same minute as another.
+- **Missed** lists schedules whose time passed without a run, for example while One CommandCenter was stopped.
+- **Workflow waits** adds the workflows that go on after a Wait step.
+- With `schedules.manage` you can skip or move one run without changing the schedule, or pause the schedule.
+
+**Schedules > Timeline** draws the same runs per runner, for a day or a week.
+
 ### Holiday calendars
 
 **Holiday calendars** lists calendars with their number of dates, the next one and the **Weekend**. To add or change
-one, type a **Name** and the **Dates** (YYYY-MM-DD, one per line or separated by commas), tick the **Weekend** days
+one, type a **Name** and the **Dates** (YYYY-MM-DD, or `*-MM-DD` for the same day every
+year; one per line or separated by commas) or use **Add dates from a file** (`.ics` or `.csv`), tick the **Weekend** days
 (Saturday and Sunday unless you change them; Friday and Saturday in much of the Middle East; none for teams that work
 every day; at least one day of the week must stay a working day) and press **Save calendar**. **Edit** fills the form
 with a calendar so you can change it. Saving and deleting need permission to manage schedules and are written to the
@@ -413,6 +453,25 @@ happens.
 4. Press **Create**. For a webhook you then see its **URL** and **Secret** (send it in the `X-OOA-Secret` header),
    shown only once.
 
+### Limits on a trigger
+
+Open a trigger to change its event's settings, where it runs and these limits in place. All are optional:
+
+| Setting | What it does |
+| --- | --- |
+| **Runs at once** | At most this many runs of the trigger at a time. Empty: no limit |
+| **Ignore the same event for (minutes)** | A repeat of the same event starts nothing. **Same event means the same** compares the whole event, or one field such as `payload.id` |
+| **Gather events for one run (seconds)** | Events that come within this time start one run, which gets them all in its input `events` |
+| **Starts runs from** ... **Until** | The hours it may start runs in, in the time zone given |
+
+A trigger can send its runs to a runner, a pool, or the run-as person's default runner. With both a runner and a pool,
+the pool takes the run when the runner is off or disabled.
+
+Events that cannot start a run yet are not lost: they are kept under **Waiting to start** and tried again.
+
+**Replace secret** gives a webhook a new secret. The old one stops at once, or works for 1 hour, 24 hours or 7 more days
+so the sender can change over.
+
 ### Key-press and click triggers: privacy
 
 Security teams usually ask what these triggers can see. The rules, which the runner enforces and the tests check:
@@ -442,8 +501,8 @@ Columns: **Trigger**, **Kind** ("Checked by One CommandCenter" or "Watched on th
 ### A trigger's history
 
 Open a trigger and choose the **History** tab, or click its **Times fired** or **Last problem** in the list. Each time
-the trigger fired is one line, newest first: **Time**, **Outcome** (**Started**, or **Failed** when the agent could not
-start), **Run** (click it to open the run in Agent activity), **Run status**, **Duration** and **Problem** (why it could
+the trigger fired is one line, newest first: **Time**, **Outcome** (**Started**; **Failed** when the agent could not
+start; **Held** or **Duplicate** when a limit applied), **Run** (click it to open the run in Agent activity), **Run status**, **Duration** and **Problem** (why it could
 not start; hover for the whole text). Above the list, **Outcome** shows only started or only failed firings, and a line
 says "Started N · Failed N in the last 90 days". The list shows 50 at a time; **‹** and **›** move between pages.
 
@@ -553,6 +612,21 @@ refused (the whole list is then not added), left as it is, or given the new data
 - **Members** (**Change members**): owners manage the queue, participants add and change items, consumers process the
   items (start processing and retry). Without members, roles alone decide. People with `queues.all` see every queue.
 
+### Which items go first, and sharing a pool
+
+In the queue's settings:
+
+- **Share of the pool**: queues on the same pool take turns by share. A queue with 2 starts twice as many items as one
+  with 1.
+- **Items due within (minutes) go first**: items added with a `_deadline` move ahead when it is near. Empty: priority
+  alone decides.
+- **Exception reasons** and **Defer reasons**: the lists people and agents choose from when an item fails or is put off,
+  so you can filter by reason. **Other…** is always offered.
+
+When a filter finds more items than the page shows, tick the page and use **Select all ... that match** to act on all of
+them. An item's **History** shows what happened to it, and **Open run** the run that worked on it. An item that was moved
+to another queue after failing has **Move back to ...** once it is corrected there.
+
 ### Agents that work a queue themselves
 
 Besides processing (one run per item), an agent can use the **Work queues** commands (toolkit `ooa.workload`) on a
@@ -578,8 +652,15 @@ request again, and press **Start**.
 Click a run to monitor it: its **Steps** (done, now with who has it, failed, skipped, to come; a parallel step's
 branches inside), the **Diagram** coloured the same way, the **History** of events, **People's tasks** with their due
 times, and the **Data**. With `runs.stop`: **Remind** tells the people again, **Reassign…** gives the open task to
-someone else, **Skip step…** goes on without it (with a reason), and **Cancel run** stops it; each is recorded in the
-history and the audit trail.
+someone else, **Skip step…** goes on without it (with a reason), and **Cancel run…** stops it (with a reason); each is
+recorded in the history and the audit trail.
+
+**When a run failed**, **Retry failed step…** goes back to that step and carries on with the run's data, and **Restart
+with same data…** starts a new run from the beginning. Both ask for a reason. **Stuck** counts the runs the server could
+not move on.
+
+Tick several runs to remind people, reassign their tasks or cancel them together. **Export CSV** saves the runs that
+match the filters. You see the runs of workflows in folders you may see, with sensitive fields masked.
 
 People's steps arrive in **Run > Task inbox** (tabs **To do** and **Done**). Administrators can tick
 **Everyone's tasks** to see who is holding what. Each task can be taken (**Take it**), given back (**Give back**),
@@ -587,19 +668,33 @@ filled in and submitted, approved or rejected, or marked as read. See [14 Busine
 
 ## 9. Agent APIs
 
-**Run > Start agents > Agent APIs** (needs `apitasks.manage`) put an agent behind its own web address and token for other systems.
+**Run > Start agents > Agent APIs** (needs `apitasks.manage`, and Run on the agent's folder) put an agent behind its own
+web address and token for other systems.
 
-1. Press **New API task**: **Name**, **Agent**, and either a **Runner** / **Or a runner pool**, or tick **Run on the
-   One CommandCenter, with no runner (serverless)** for agents that only call web services and work on data (at most 5
-   minutes per run, four at a time per node, files only in the run's own workspace).
-2. **Wait for the result up to (seconds, 1-300)**.
-3. Press **Create**. Copy the **Address** and the **Token** (shown once) and the example `curl` command.
+1. Press **Create Agent API**. Choose a name, a live agent and where it runs: a runner, a runner pool, or One
+   CommandCenter itself (**serverless**), for agents that only call web services and work on data. A serverless run lasts
+   at most 5 minutes unless an administrator allows longer.
+2. Choose how long a caller waits for the result.
+3. Create it. Copy the address, the **token** (shown once) and the example call.
 
 Callers send `POST` with `X-OOA-Task-Token` (or `Authorization: Bearer`) and `{"inputs": {...}}`. They get 200 with
-`{status, run_id, outputs, error}` when the run finished in time, or 202 and then ask `GET .../runs/<run_id>`. Calls
-run as the person who made the task, at high priority, and show in Agent activity like any run. The list shows **Runs on**,
-**Waits up to**, **Calls** (and last use) and **Status**; buttons **Switch off**/**Switch on**, **New token** (the old
-one stops at once) and **Delete**.
+`{status, run_id, outputs, error}` when the run finished in time, or 202 and then ask `GET .../runs/<run_id>`. A caller
+that does not want to wait sends `Prefer: respond-async`.
+
+**A call that is sent twice.** With an `Idempotency-Key` header, a repeated call with the same key gets the first call's
+run for 24 hours, instead of starting a second one.
+
+**Owner.** Calls run as the API's owner, with that person's permissions. Change the owner when someone leaves: a disabled
+owner stops every call.
+
+**Limits.** A token can expire on a date. Calls can be allowed only from some addresses, such as `203.0.113.7` or
+`10.1.0.0/16`, and limited to a number a minute.
+
+**New token** makes a new token and shows it once. The old one stops at once, or keeps working for the time you choose so
+the caller can change over.
+
+**History** lists every call for 90 days: when, from which address, the run it started and how it ended, or why it was
+refused. The list also counts **Calls** and **Refused**.
 
 ## 10a. Process mining: how a process really runs
 
@@ -659,23 +754,59 @@ an agent's changes as "agent:<agent> for <person>".
 
 ## 10d. Apps: pages for business people
 
-**Build > Apps** makes simple apps that people use in the console without Studio (Make apps: agent creators and
-administrators). An app is one or more pages of components, in order:
+**Build > Apps** makes simple apps that people use in the browser without Studio (needs `apps.manage`: agent builders and
+administrators). The people an app is shared with open it in **Run > My apps**.
 
-- **Heading** and **Text**;
-- **Field**: text, long text, number, date, yes/no or a choice, optionally required; its name is used as `{name}`;
-- **Button**: runs an agent (its inputs from the fields, such as `{"customer": "{customer}"}`, on a runner or a pool;
-  the app follows the run and shows the agent's outputs), adds a data store record, adds a work item to a queue, or
-  opens another page. "Needs fields" keeps it grey until those fields are filled; "Message when done" may use fields;
-- **Records**: a searchable table of a data store entity;
+### Make an app
+
+1. Press **Create app** and choose what to start from: a blank app, a data store entity, an agent's inputs, a Document
+   Automation process or a template.
+2. The builder has three parts. On the left are the pages and the parts you can add: drag one onto the page, or click it.
+   In the middle is the page as its users see it, at computer or phone width. On the right are the settings of the part
+   you chose, the page and the app. **Undo** and **Redo** work throughout.
+3. Press **Save draft** as you go. People keep using the published version.
+4. **Preview** opens the draft as its users see it. Its buttons really run.
+5. Press **Publish…**, with a note about what changed. This makes the next version.
+
+**Versions…** compares two versions and restores an earlier one. **Discard draft…** goes back to the live version.
+**Copy…** makes a new app from an existing one. **Export** and **Import app…** carry an app to another One CommandCenter,
+where it arrives as a draft. **Usage…** shows how much an app is used.
+
+### What an app is made of
+
+- **Heading** and **Text**.
+- **Field**: text, long text, number, date, yes/no, one or several choices, e-mail address, phone number, amount of money,
+  a choice from a data store entity, a person, a file upload, a hidden, read-only or calculated value. Use a field's
+  value elsewhere as `{name}`; a calculated value takes a formula such as `{quantity} * {price}`.
+- **Checks** on a field: a default, the lowest and highest value, the shortest and longest text, or a pattern with its own
+  message. **Conditions** show it, or make it required, only when another field has some value.
+- **Records**: a list of a data store entity, with search, sorting, pages, CSV export and buttons in its rows.
 - **Result**: the message and outputs of the last button pressed.
+- **Button**: does one of these, and can ask a question first:
 
-**Rights.** An app acts with the rights of the person who published it last, checked every time a button is pressed;
+| Action | What it does |
+| --- | --- |
+| **Run an agent** | Its inputs come from the fields, such as `{"customer": "{customer}"}`. The app follows the run and shows its outputs |
+| **Start a workflow** | Starts a live workflow with the fields as its data |
+| **Send a document to a Document Automation process** | Sends a file uploaded in this app |
+| **Add**, **change** or **delete a data store record** | Works on an entity's records |
+| **Add a work item** | Puts an item in a work queue |
+| **Answer a Task inbox task** | As the person who pressed the button, never as the app's owner |
+| **Open a page**, **Open a link** | Goes to another page of the app, or opens an address in a new tab |
+
+### Who may use it, and whose rights it has
+
+**Who may use it** takes people, teams and roles; with nobody chosen, everyone signed in may. **Who may change it** does
+the same for editing; with nobody chosen, every app maker may. Administrators may always change an app.
+
+**Owner…** names the person whose rights the app uses. Without an owner it is the person who published it last.
+
+**Rights.** An app acts with its owner's rights, checked every time a button is pressed;
 publishing checks they may run its agents (with a production version), change its entities and work its queues. The
 browser sends only which button was pressed and the field values; what the button does is kept in One CommandCenter.
-If the publisher's account is switched off, the app stops working until someone publishes it again.
+If the owner's account is switched off, the app stops working until it has a new owner.
 
-**Audience**: everyone signed in, or only the roles ticked. Every button press is audited as `app:<name> for <person>`,
+**Audit.** Every button press, refused ones included, is recorded as `app:<name> for <person>`,
 and runs started from an app have the source `app:<id>`; only the person who started a run follows it in the app.
 
 ### Apps inside other sites (embed links)
@@ -698,6 +829,72 @@ that may show it (https:// addresses, `*.` for every subdomain, up to 10). The l
   One CommandCenter must be reachable over https:// for Teams.
 - The IP allow list (Settings) applies to embedded apps too: allow the addresses of the people who will use them.
 - Each press is audited as `app:<name> for embed:<link name>`, and the link list shows when each link was last used.
+
+## 10e. Automation ideas: from suggestion to live
+
+**Build > Ideas** takes a suggestion through assessment, building and testing until it is live, and retires it at the end.
+How to suggest, vote and comment is in [14 Business users](14-business-users.md#7-suggest-a-process-to-automate). This
+section is for the people who work on ideas.
+
+### Find what is yours
+
+The stages are on the left, grouped **Intake**, **Delivery**, **Testing**, **Live** and **Closed**, each with its number
+of ideas and how many are late. Pick a stage to see its ideas with filters that suit it, **All stages** for the board, or
+**Assigned to me**. **Save as view** keeps a set of filters, and the address in the browser can be sent as a link. Tick
+several ideas to move or reassign them together (200 at most). **Export CSV** saves the ideas shown.
+
+### Move an idea
+
+Open the idea. The buttons at the top are only those you may use now:
+
+| Action | What it does |
+| --- | --- |
+| **Move to ...** | Goes to the next stage, when this stage's checks are met |
+| **Send back to ...** | Returns it to an earlier stage |
+| **Reject…**, **Put on hold…**, **Withdraw…** | Closes it. **Resume in ...** takes an idea off hold, to the stage it was in |
+| **Reassign…** | Gives it to a person, team or role; left empty, it goes back to the stage's team |
+| **Decommission…** | Retires a live automation. Its savings stop from that day; retire or delete the agent yourself if it should no longer run |
+| **Reopen in ...** | Brings back a rejected or withdrawn idea |
+
+Sending back, rejecting, holding, withdrawing, decommissioning and reopening need a reason. It is kept in the idea's
+**History** and told to the people involved.
+
+### Assess it
+
+Mark the **Assessment** questions from 1 to 5 and choose the **Complexity to build**. The **score** (0 to 100) combines
+how automatable the process is, its benefit and how easy it is to build; the card beside it shows each part and what is
+still to mark. An idea must be scored before it leaves **Assessing**. **Team notes** are seen by the automation team only.
+
+Name a **Business owner** and a **Builder** under **Delivery**. The builder gets the idea when it reaches **Building**, and
+the business owner when it reaches **UAT**.
+
+### Build it
+
+**More actions > Start building** makes an agent from the idea and links it. You can also link an agent that exists.
+An idea needs its agent linked before it leaves **Building**.
+
+### Test and sign off
+
+- **SIT** (system integration testing): press **Record test round…**, choose **Passed** or **Failed**, and give the number
+  of tests passed and failed. A failed round needs a line on what failed. The idea can move to UAT once a round passed.
+- **UAT** (user acceptance testing): the business owner presses **Sign off…** and answers whether it does what the
+  business needs. The idea can go live once it is signed off.
+
+Put screenshots and test evidence in the idea's **Files**. The person who built the agent cannot sign it off, and nobody
+approves their own idea.
+
+### Stage dates and the report
+
+**Stage dates** shows for each stage the actual dates and the planned ones, with late stages marked in red. Planned dates
+are filled in when the idea is approved, from each stage's time limit. **Change planned dates…** changes them; once dates
+are planned, a change needs a reason.
+
+**Report** shows for each stage how many ideas it has and how many are late, their hours and value a year, the average
+days spent there against the limit, how often ideas were sent back and how many test rounds passed. Below it, each live
+automation has its expected hours next to those saved in the last 30 days.
+
+The stages, moves, checks, scoring and who may do what are set in
+[Workflow settings](06-administrators-guide.md#automation-ideas-the-workflow-settings).
 
 ## 11. Operational Insights: Overview, Alerts and Operations
 
@@ -730,7 +927,8 @@ The page refreshes every 30 seconds.
 
 ### Alerts
 
-An **alert rule** watches one thing and tells people when it happens: in their **Task inbox**, by e-mail, in a
+An **alert rule** watches one thing and tells people when it happens: in the **bell** (in their **Task inbox** when an
+administrator switched the bell's list off), by e-mail, in a
 **Microsoft Teams** channel, or by a webhook (for example to Slack). For Teams, keep the channel's Teams Workflows (or
 incoming webhook) address in the vault and give its reference, such as `ops/teams-alerts/url`; each alert arrives as a card.
 
@@ -744,10 +942,18 @@ incoming webhook) address in the vault and give its reference, such as `ops/team
 | An AI budget is nearly used | The next month |
 | An agent raises an alert (its **Raise alert** step) | When someone acknowledges it |
 | A schedule did not run (skipped, or could not start; not on holidays) | When someone acknowledges it |
+| A run waits too long to start | When the run starts |
+| A runner runs an older version | When the runner is updated |
+| A runner pool has no free runner | When one of its runners is back |
+| Trigger events could not start | When none is left waiting |
+| A work queue cannot start its agent | When its agent starts |
+
+An alert about a state, such as a silent runner, clears only after the state has been gone for three checks in a row
+(administrators can change this), so a state that comes and goes stays one alert.
 
 **Notify me** (anyone, for themselves): in **Agents**, an agent's menu has **Notify me…**: choose to be told when a run
 fails, succeeds or either. In **Activity**, a running run's menu has **Notify me when it ends**: you are told once, then
-that notice goes. Notices arrive in your own **Task inbox**; the agent's **Notify me…** lists yours with **Remove**.
+that notice goes. Notices arrive in your **bell**; the agent's **Notify me…** lists yours with **Remove**.
 
 An agent can raise an alert itself with the **Jobs and alerts** toolkit's **Raise alert** step: a message, Warning or
 Critical, and what it is about. It goes to the people of the rules of kind **An agent raises an alert** (for every
@@ -761,17 +967,30 @@ To make a rule (needs `alerts.manage`):
 2. In **In**, choose the agent, runner, work queue or model connection to watch, or leave it at any.
 3. Change the limit if you like (for example **Running longer than (minutes)**), and choose the **Severity**:
    **Warning** or **Critical**.
-4. Fill in who to tell: **People, in their task inbox** (`role:NAME` or `user:NAME`), **E-mail addresses** and a
-   **Webhook address**.
-5. Press **Make the rule**. Use **Send a test** in the rule's **⋯** menu to check the people and addresses get it.
+4. Fill in who to tell: **People** (`role:NAME` or `user:NAME`), **E-mail addresses**, **Microsoft Teams** and a **Webhook
+   address**. People who may not see the agent are left out, and outside addresses get a notice without details.
+5. Press **Preview** to see what the rule would match now, then save it. Use **Send a test** in the rule's **⋯** menu to check the people and addresses get it.
 
-On the **Alerts** tab, tick open alerts and press **Acknowledge** to show that someone is on it. Filter by status,
-severity or rule. A new rule only counts what happens after it is made.
+**Fewer interruptions, and nobody overlooked** (in the rule):
+
+- **Quiet from**, **Quiet to** and **Quiet days**: alerts are still raised and listed, but nobody is told.
+- **Snooze 1 hour** or **Snooze 8 hours** in a rule's **⋯** menu does the same for a while; **Wake** ends it. Alerts still
+  open when the snooze ends are told then.
+- **Escalate after (minutes not acknowledged)** and **Escalate to**: an alert nobody acknowledges in that time goes once
+  to a second list of people.
+
+A **webhook** is signed (`X-OOA-Signature`) with a secret shown once, so the receiver can check where it came from. Its
+address is kept in the vault and is not shown again.
+
+On the **Alerts** tab, tick open alerts and press **Acknowledge** to show that it is handled (needs `alerts.acknowledge`
+or `alerts.manage`). An alert's **⋯** menu has **Acknowledge with a comment…**, **Undo acknowledge**, **I'm on it** and
+**History**. Filter by status, severity or rule, and save the list with **Export CSV**. A new rule only counts what happens after it is made.
 
 **The bell** in the top bar lists your notifications: every alert about something you may see, failed runs of the
 agents you may see, and runners that stop reporting (if you manage runners; the notice clears itself when the runner is
 back). The number is what you have not read. **Needs attention** shows only critical ones and errors, **Acknowledge**
-acknowledges an alert in place, and **See all alerts** opens this page. Read state is your own: marking a notification
+acknowledges an alert in place, and **See all alerts** opens this page. The bell's **cog** chooses which events reach you,
+in the app or by e-mail ([14 Business users](14-business-users.md#the-bell-and-choosing-what-you-are-told)). Read state is your own: marking a notification
 read does not change it for anyone else. Administrators switch notifications on or off and set how long they are kept
 (30 days at first) in **Settings**.
 
@@ -938,7 +1157,9 @@ The **⋯** menu next to the dashboard list has:
 4. Press **Add the e-mail**.
 
 Each e-mail holds every widget's figure (or its first ten parts) and a link to the dashboard, and carries the same
-figures as a PDF file, to keep or forward. The figures are worked out as the dashboard's maker sees them. The dialog lists each schedule with its next time and when it was last sent, or
+figures as a PDF file, to keep or forward. Each person gets the figures they may see themselves. An address that belongs
+to nobody here gets them as the person who set up the e-mail sees them, and only when an administrator allowed its domain
+in Settings. The dialog lists each schedule with its next time and when it was last sent, or
 what went wrong. In a schedule's **⋯** menu, **Send now** sends it at once (a good test) and **Stop** ends it.
 
 ### Figures for Power BI, Tableau or a data warehouse

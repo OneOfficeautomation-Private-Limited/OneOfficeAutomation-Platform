@@ -121,6 +121,12 @@ When a task is assigned to a role, several people see it. To avoid two people do
 
 You can also complete a task without taking it first.
 
+### Forward a task, or have someone cover for you
+
+- **Forward…** in a task gives it to another person or role. Give a reason; it is kept in the task's history.
+- **While I am away** (above the list) sends your tasks to another person or a role for the days you choose. They see
+  whose task it is, and you keep seeing it too. Press **End** to stop it early.
+
 ## 6. Notices
 
 A **Notice** tells you that something happened, for example "Order PO-1001 approved". Open it and click
@@ -129,28 +135,92 @@ A **Notice** tells you that something happened, for example "Order PO-1001 appro
 When a workflow sends a notice to an email address instead of a user or role, it arrives as an ordinary email (once
 email is set up in One CommandCenter).
 
+### The bell, and choosing what you are told
+
+The **bell** in the top bar lists your own notifications: runs that failed, alerts, and the notices you asked for with
+**Notify me**. The number is what you have not read. **Needs attention** shows only the critical ones and errors, and
+**Mark all as read** clears the number. Click a notification to open what it is about. You are only told about things
+you may see.
+
+To choose how you are told, open the bell and click the **cog** (**Notification settings**). Each line is one event,
+with three ticks:
+
+| Tick | What it does |
+| --- | --- |
+| **In the app** | The notification appears in the bell |
+| **E-mail at once** | You also get an e-mail when it happens |
+| **In the summary** | It is listed in your summary e-mail |
+
+- **Summary e-mail** sets how often the summary comes: every day, every hour or off. It comes only when there is
+  something to list.
+- A change is saved at once. With all three ticks off, that event no longer reaches you.
+- **Set by** says where a choice comes from: the default, everyone's setting, your role's, or your own. **Back to
+  default** undoes your own choice. An event marked **Your administrator (locked)** cannot be changed.
+- E-mails need an address in **My account**, and a mail account chosen by an administrator. The dialog says so when one
+  of them is missing.
+
+| Event | Who can be told |
+| --- | --- |
+| A run failed; a run has waited long for a runner; a schedule did not start | People who may see the agent |
+| A runner stopped reporting; is back; stopped and was started again | People who manage runners |
+| An alert was raised | People who see alerts, or the agent the alert is about |
+| A license is about to expire | People who change Settings |
+| A saved credential is about to expire | People who manage vault folders |
+| Queue items are overdue | People who see the queue |
+| A notice you asked for (Notify me) | Only you |
+
 ## 7. Suggest a process to automate
 
-If part of your work is repetitive, suggest it: in One CommandCenter open **Build > Agents ideas** and choose
-**Suggest an idea**. Say what should be automated, how it is done today, your department, roughly how many cases a
-month and how many minutes each takes by hand. Everyone signed in can see the ideas and vote for the ones they would
-use (vote again to take a vote back).
+If part of your work is repetitive, suggest it.
 
-The automation team assesses each idea: how rule-based, structured and stable the process is, and how hard it is to
-build. That gives a **score** from 0 to 100, which with the votes decides what is built first. The idea then moves
-through **Assessing**, **Approved**, **Building** and **Live** (or **Rejected** or **On hold**, with the team's notes).
-Once it is live, the list shows the hours the agent actually saved over the last 30 days next to the estimate.
+1. Open **Build > Ideas** and press **Suggest an idea**.
+2. Say **What should be automated**. If a similar idea exists it is shown while you type: vote for that one instead.
+3. Describe **How it is done today**: the steps, the systems and what goes wrong.
+4. Add the **Department**, **Who runs the process**, the **Cases a month**, the **Minutes each by hand** and **What it
+   needs to start** (for example: period, company code). **Other benefits** takes money saved, errors today, compliance
+   risk and the effect on customers.
+5. Press **Suggest**.
 
-You can change or delete your own idea while it is still **Submitted**.
+**Follow it.** Pick a stage on the left to see its ideas, **All stages** for the board, or **Assigned to me** for what
+waits for you. Open an idea to see who has it, since when, its planned and actual dates, its score and its history.
+
+**Vote** for the ideas you would use; vote again to take a vote back. Add a **comment**, and write `@name` to tell
+someone. Add **files** such as a process map or screenshots.
+
+An idea goes through these stages, unless your administrator changed them:
+
+| Stage | What happens |
+| --- | --- |
+| **Submitted**, **Assessing** | The automation team looks at it and gives it a score from 0 to 100 |
+| **Approved**, **Building** | It is planned, then someone builds the agent |
+| **SIT** | Testers check that the agent works with the systems it uses |
+| **UAT** | The business owner checks that it does what the business needs, and signs it off |
+| **Live** | It runs. Its page shows the hours saved in the last 30 days next to the hours expected |
+| **Rejected**, **On hold**, **Withdrawn**, **Decommissioned** | It is closed, with the reason in its history |
+
+You can change the process and its value yourself while your idea is in the first stage, and withdraw it with a reason
+until it is approved. If you are named as an idea's **business owner**, see
+[Test and sign off](05-operators-guide.md#test-and-sign-off) in the operator's guide.
 
 ## 8. Use an app
 
-Your automation team may give you **apps**: simple pages with fields and buttons, in **Build > Apps**. Open one, fill
-in the fields and press its button. A button may start an agent (the app waits and shows what the agent gave back),
-save a record or add a work item for an agent to pick up. A button stays grey until its required fields are filled.
+Your automation team may give you **apps**: simple pages with fields and buttons. Open **Run > My apps** to see those
+shared with you.
 
-You do not need the right to start agents yourself: the app does what it was built to do on behalf of the person who
-published it, and the audit trail records that you pressed the button.
+- **All**, **Favourites** (mark an app with the star), **Recent** and **My submissions** are the views. Search by name,
+  or choose a folder.
+- Open an app, fill in its fields and press its button. A field marked `*` must be filled in first, and a message
+  under a field says what is wrong with it.
+- If you leave a form half filled in, what you typed is kept for when you come back.
+- A button may start an agent or a workflow, send a document, save a record, add a work item for an agent, or answer a
+  task. When it starts an agent, the app waits and shows what the agent gave back.
+
+**My submissions** lists what you sent and what came of it: **Still running**, **Finished**, **Failed** or **Stopped**.
+You can close the app and look here later.
+
+You do not need the right to start agents yourself: the app acts on behalf of its owner, and the audit trail records
+that you pressed the button. An app marked **not working: its owner is switched off** needs a new owner; ask the
+person who made it.
 
 ## 9. One CommandCenter on your phone
 
