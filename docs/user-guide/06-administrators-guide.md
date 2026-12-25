@@ -214,8 +214,8 @@ page unlocks an account at once.
 
 ### Two-step sign-in (MFA)
 
-**Two-step sign-in**: **Optional (each person decides)**, **Required for administrators** or **Required for everyone
-with a password**. People who still need to set it up can do nothing else until they have. Single sign-on users are
+**Two-step sign-in**: **Optional (each person decides)**, **Required for administrators**, **Required for
+everyone with a password** or **Required for the roles chosen below** (tick them in **Roles that must use it**). People who still need to set it up can do nothing else until they have. Single sign-on users are
 left to their identity provider, and API keys are not affected. Each person turns it on in the user menu > **Two-step
 sign-in** and gets ten recovery codes. For a lost phone use **Reset two-step** on the Users page (or `ooa reset-admin`,
 which also clears it).
@@ -694,6 +694,59 @@ that address on another computer and use **Manage > Upload a catalogue file**.
   The live versions do not change: check the new versions in Build > Agents, then make them live. Each install and
   update is in the Audit trail.
 
+## Automation ideas: the workflow settings
+
+**Build > Ideas > Workflow settings** (needs `ideas.configure`) sets how ideas move from a suggestion to a live agent. How
+people work with ideas is in the
+[operator's guide](05-operators-guide.md#10e-automation-ideas-from-suggestion-to-live). Each tab has its own **Save**, and
+**Stages and moves** and **Scoring** have **Put the defaults back**.
+
+**Stages and moves.** Pick a stage on the left to change it:
+
+| Setting | What it does |
+| --- | --- |
+| **Name**, **Kind**, **Colour** | The kind (Intake, Approved, Building, Testing, Live, Closed) decides its group on the page and how the report counts it |
+| **Worked on by**, **Also worked on by** | The permission needed to act here, and the people, teams or roles who work on it. With none named, everyone with the permission may act |
+| **Who an idea goes to when it comes in** | The idea's builder, the business owner, the person who suggested it, or a person, team or role you name |
+| **Time limit (days)** | Used for the planned dates and to mark ideas late |
+| **Exit checks** | What must be true before an idea moves on: scored, agent linked, test round passed, signed off by the business owner |
+| **An approval is needed ...** | The approvers get a task in the Task inbox before an idea comes into this stage |
+| **Moves** | The stages an idea may go to from here, and what each move is called |
+
+The stages you start with:
+
+| Stage | Worked on by | Limit | Before it moves on |
+| --- | --- | --- | --- |
+| Submitted | Assessors | 5 days | |
+| Assessing | Assessors | 10 days | Scored |
+| Approved | Assessors | 10 days | |
+| Building | Builders | 20 days | Agent linked |
+| SIT | Testers | 5 days | Test round passed |
+| UAT | The business owner | 10 days | Signed off |
+| Live | Idea managers | | |
+
+The closed stages are Rejected, On hold, Withdrawn and Decommissioned.
+
+**Scoring**: the weights, the questions (marked 1 to 5) and the levels of complexity. **Departments and money**: the list
+of departments (**Other…** is always offered), the cost of an hour, the currency, and when a live idea is flagged for
+saving less than expected. **Files**: the largest file and the types allowed.
+
+**Access and features**: whether people see all ideas or only their teams' and their own, whether duties are kept apart
+(nobody approves their own idea or signs off what they built), and which features are on.
+
+Who may do what is set on the **Roles** page:
+
+| Permission | Lets a person | Built-in roles that have it |
+| --- | --- | --- |
+| `ideas.view`, `ideas.suggest` | See ideas; suggest one | All |
+| `ideas.assess` | Score ideas and work on the first stages | Administrator |
+| `ideas.build` | Work on ideas in Building | Agent builder, Administrator |
+| `ideas.test` | Record test rounds | Agent builder, Agent operator, Administrator |
+| `ideas.manage` | Do any move, on any idea | Administrator |
+| `ideas.configure` | Change these settings | Administrator |
+
+Give `ideas.assess` to a custom role for your automation team, so they do not need to be administrators.
+
 ## 12. Settings
 
 **Manage > Settings** (needs `settings.manage`) has its sections down the left side. Each section saves on its
@@ -808,6 +861,36 @@ take back. **Export CSV** downloads the list.
 Once e-mail is set up, administrators with an e-mail address (and the extra addresses in Settings) get reminders at 30,
 15, 7, 3, 2 and 1 days, and when it expired.
 
+## Notifications: the defaults for everyone
+
+Each person chooses how they are told of each event, with the cog in the bell
+([14 Business users](14-business-users.md#the-bell-and-choosing-what-you-are-told)). As an administrator you set where
+they start:
+
+1. Open the bell, click the cog and choose the **For everyone** tab.
+2. In **Settings for**, choose **Everyone** or a role.
+3. Tick **In the app**, **E-mail at once** and **In the summary** for each event. **Locked** stops people from changing
+   it. **Remove** takes your setting away again.
+
+A role's setting comes before everyone's, unless everyone's is locked. For a person with several roles, a way of being told is on when any of their
+roles turns it on.
+
+**To send e-mails**, choose the mail account in **Manage > Settings > General > Notification e-mails > Send through**. With
+**None**, no notification e-mails go out. The same group sets how often the summary comes for people who have not chosen,
+and the hour of the daily one (8:00 at first).
+
+These settings decide when some events count; 0 switches the event off:
+
+| Event | At first |
+| --- | --- |
+| A license is about to expire | 30 days before |
+| A saved credential is about to expire | 14 days before |
+| A run has waited long for a runner | After 30 minutes |
+| A schedule did not start | After 15 minutes |
+
+People are told that queue items are overdue at most once a day for each queue. Notifications are kept for 30 days at
+first.
+
 ## 14. Audit trail
 
 **Manage > Audit trail** (needs `audit.view`). Every sign-in, change, run, credential use, task and
@@ -885,13 +968,28 @@ node. The figures and a scrape example are in
    connection's roles may not use; deleting a connection that others fall back to is refused with their names.
 5. **Test connection** sends one tiny request with the key from the vault (audited). **Save connection**.
 
-**Build > Prompt skills**: reviewed prompt templates. People with `skills.all` can mark a skill as a **Template** and
-change anyone's skills.
+**Model names.** Skills and services can ask for a model by a name, such as `document-extract`, instead of a connection.
+In **Manage > Connections**, **Model names** points each name at a first choice and up to five fallbacks. Changing the
+model behind a name changes it for everything that uses the name.
 
-**Monitor > AI governance** (needs `audit.view`) shows every AI call over 7, 30, 90 days or a year: calls, tokens, calls
-with personal data masked, calls where the AI used tools, average answer time, **By model**, **By agent** and **Recent
-AI calls** with the prompt's fingerprint (SHA-256). Prompts are never stored. **Operations > AI usage** opens the same
-page.
+**Build > Prompt skills**: reviewed prompts that agents run ([13 AI in agents](13-ai-in-agents.md#4-prompt-skills)).
+People with `skills.all` can mark a skill as a **Template** and change anyone's skills. **Guardrails** on that page are
+named sets of rules a skill can follow: blocked topics and words, masking, required sources and answer rules.
+
+**Monitor > AI governance** (needs `audit.view`) shows the AI calls of agents in folders you may see, over the period you
+choose:
+
+- calls, tokens, cost and the **error rate**; each call **Succeeded**, **Failed** or was **Blocked** (by a guardrail, a
+  budget or a call limit);
+- **By agent**, **By person** and **By model**; click a row to see its calls, and a call to open its run;
+- **Guardrails**: calls blocked, personal data masked by kind, and the approvals AI agent steps asked for;
+- **Budget**: each connection's use this month, a forecast to the month's end, and models that retire soon.
+
+**Export CSV** saves every call the filters find (needs `audit.export`). **Operations > AI usage** opens the same page.
+
+A prompt is kept only as a fingerprint (SHA-256), unless you turn on full AI logging in Settings. The masked prompt and
+answer are then kept for the days you set, for people with **See prompt content** (`ai_prompts.view`), and each look is
+recorded.
 
 **Monitor > AI agents** (needs `audit.view`, next to AI governance) lists each live agent that has **Run AI agent**
 steps: its folder, steps, model connections, runs and success rate, AI calls, tokens, cost, how many people found its

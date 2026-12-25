@@ -228,7 +228,7 @@ Settings only ever make a tool stricter.
 | **Runner or runner pool id** | Where chat runs go. Empty = any online runner |
 | **Who approves high-impact (R3) requests** | `user:name` and `role:name` entries. Default `role:admin`. Never the person who asked |
 
-People need permission to view runs to see **One Chat**, and permission to run an agent to start it from chat.
+People need the **chat.use** permission to see **One Chat**, and permission to run an agent to start it from chat.
 
 ### Each person's own choices
 

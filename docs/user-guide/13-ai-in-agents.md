@@ -111,6 +111,32 @@ API keys never go into skill files: give the step a **Connection**, or an **API 
 In One CommandCenter (Build > **Prompt skills**), skills are shared, versioned and can start from templates. A skill kept
 there wins over a file of the same name in a runner's workspace.
 
+### Prompt skills in One CommandCenter
+
+Make one with **Create skill**, start **From a template**, use **Draft with AI…** (nothing is saved until you check it and
+create it), or **Import** a skill file or a `SKILL.md`. On the skill's page:
+
+- **Display name** is what people read. **Code name** is what agents call, and cannot change once made.
+- **Model**: a model name (an administrator decides which connection is behind it), a connection, or the run's default.
+- **Prompt**: write `$name$` for each value the agent passes in. **Inputs** gives each value a type, whether it is
+  required, and an example.
+- **Answer**: text, or JSON with a list of fields. Every try, test and run checks that the answer has the fields.
+- **Knowledge base**: grounds the answers in that base's documents.
+- **Safety and guardrails**: the longest answer, a time limit, masking, the connections it may use, a monthly cost cap and
+  the guardrails it follows.
+- **Share with**: everyone, or chosen roles, teams and people. With nobody chosen the skill stays yours.
+
+**Try** runs the skill once as it is on the page, saved or not.
+
+**Tests** are sample inputs with what the answer must contain, equal or match; an **AI check** lets a model mark it. Run
+them before you save, or on two connections to compare. The list shows each skill's **Last test**.
+
+**Versions**: every save is a new version. Compare and restore versions, and choose the live one that agents get. **Use**
+lists the agents that run the skill and every model call with its tokens and cost.
+
+The line above the list shows the connections ready for you and this month's calls and cost. **Details** shows budgets and
+use by person and folder.
+
 ## 5. AI agents that use your agents as tools
 
 **Run AI agent** (group **AI agents**) gives a model a goal and a set of your agents as **tools**. The model decides
@@ -442,6 +468,18 @@ Instead of each agent carrying its own index file, keep shared documents in a **
   once and again only when it has changed.
 - In Studio without One CommandCenter, the same steps keep the base in the work folder (knowledge-bases/), so agents
   can be tried before they are published.
+
+**Without an indexing agent**, a base can fill itself. Open it and use its tabs:
+
+- **Sources**: upload **Files**, add **Web pages** (when an administrator allows them) or data store **Records**. Refresh
+  them by hand, every day or every week.
+- **Documents**: what the base holds. Open a document's passages, remove it, or limit it to the people and agents of one
+  folder.
+- **Settings**: passage size and overlap, the **Embedding connection** (search by meaning; empty: by words only), the file
+  types allowed, and the **No good match cut-off**, under which the model is not asked at all.
+
+**Ask…** tries a question: you see the passages found and how well each matches, from 0 to 1. With a model connection you
+also get the answer, with numbered sources.
 
 ## Related guides
 

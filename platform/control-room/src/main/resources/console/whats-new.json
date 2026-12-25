@@ -1,5 +1,89 @@
 [
   {
+    "date": "2026-12-24",
+    "title": "Names, messages and queues",
+    "text": "Names in any language, plainer messages, password fields that hide what is typed, and pages that fit a phone. Work queues recover better when a runner stops or the line is cut.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Studio keeps unsaved work",
+    "text": "Studio asks before you leave with unsaved changes, keeps drafts and earlier saves of each item, and asks before one person's work replaces another's.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Alerts that interrupt less",
+    "text": "Alert rules have quiet hours, snooze, escalation and a preview. Five new things to watch for include runs that wait too long and pools with no free runner.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "AI governance in more detail",
+    "text": "See failed and blocked calls, use by person, guardrails and a budget forecast, for the folders you may see.",
+    "doc": "user-guide/06-administrators-guide"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "More control over schedules and triggers",
+    "text": "Schedules can run once, move off holidays, try again or keep one run waiting. Triggers can limit runs, ignore duplicates and gather events. Upcoming runs lists every run ahead.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Agent APIs: owner, limits and history",
+    "text": "Change who an API runs as, let a token expire, limit callers, and see every call. Repeated calls no longer start a second run.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Workflow runs: retry and restart",
+    "text": "A failed workflow run can retry the step it failed at, or start again with the same data. Remind, reassign or cancel several runs at once.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "Task inbox: forward tasks and cover for absence",
+    "text": "Forward a task with a reason, or let someone else also see your tasks while you are away.",
+    "doc": "user-guide/14-business-users"
+  },
+  {
+    "date": "2026-12-23",
+    "title": "My apps",
+    "text": "Run > My apps lists the apps shared with you, with favourites, recent apps and My submissions: what you sent and what came of it.",
+    "doc": "user-guide/14-business-users"
+  },
+  {
+    "date": "2026-12-21",
+    "title": "Ideas go all the way to live",
+    "text": "Ideas move through assessment, building, SIT and UAT to live, and can be decommissioned. Each has someone it is with, stage dates, test rounds and a history.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-21",
+    "title": "A new builder for apps",
+    "text": "Drag parts onto the page and see it as its users will. Apps have drafts, versions, more field types, checks and conditions, and buttons that start workflows or send documents.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-21",
+    "title": "Prompt skills with tests and guardrails",
+    "text": "Try and test a skill before you share it, compare versions, set safety limits and guardrails, and let AI draft one for you.",
+    "doc": "user-guide/13-ai-in-agents"
+  },
+  {
+    "date": "2026-12-21",
+    "title": "Knowledge bases that fill themselves",
+    "text": "Add files, web pages or records as sources, refresh them on a schedule, and ask a question to see which passages are found.",
+    "doc": "user-guide/13-ai-in-agents"
+  },
+  {
+    "date": "2026-12-17",
+    "title": "Choose what you are told",
+    "text": "The bell's cog sets, for each event, whether you hear of it in the app, by e-mail at once or in a summary. Administrators set the defaults.",
+    "doc": "user-guide/14-business-users"
+  },
+  {
     "date": "2026-12-05",
     "title": "Lists keep their filters",
     "text": "Filters, tabs, grouping and the page number are kept in the address, so Back, reload and shared links show the same list. Lists can be grouped, and every list has one pager with rows per page.",
